@@ -20,7 +20,17 @@
     - 영양 정보 라벨이 존재하지 않는 데이터는 `식품영양성분DB` [(🔗)](https://various.foodsafetykorea.go.kr/nutrient/)를 연동해 영양정보 라벨링 추가
 
 ### 26.01.13(화)
-추가 예정
+#### Jetson Nano Orin HW 스펙 확인
+    - GPU: NVIDIA Ampere architecture 1,024 CUDA Cores + 32 Tensor Cores
+    - CPU: 6-core Arm Cortex-A78AE v8.2
+    - RAM: LPDDR5 4/8GB
+    - 성능: 최대 67 TOPS (*RAM 8GB 기준)
+    - 전력 소비: 7~25W
+
+
+#### 아이디어 보충
+    - 사회공헌/복지사업 영역의 '공유 냉장고' 개념을 기반으로 한 아이디어 고민
+    - 
 
 ### 26.01.14(수)
 추가 예정

@@ -80,7 +80,301 @@
 3. 보여줄 것이 많은가(프로젝트 결과물을 봤을 때)
 
 ### 26.01.14(수)
-추가 예정
+### 1. 스마트 의약품 냉장고 세부 기능 브레인스토밍(6가지 메인 기능)
+- **약품 재고관리**
+- **온도 센서 기반 실시간 수집**
+- **의약품 보안 관리**
+- **약품 위치 인식 기능**
+- **LLM 분석 기반 통계 or 문서 작성**
+- **리스트에 없는 약품 등록 기능**
+
+### 2. 공공데이터 api 사용법법
+공공데이터 포털(data.go.kr)이나 일반적인 외부 API를 Spring Boot에서 호출할 때,
+과거에는 RestTemplate을 많이 썼지만 최근에는 WebClient (Spring WebFlux) 사용을 권장.
+
+### 3. LLM으로 공공데이터 api 테스트 HTML 만들어보기기
+```HTML
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>의약품 허가정보 API JSON 테스트</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Noto Sans KR", Arial;
+      margin: 20px;
+      line-height: 1.6;
+      color: #333;
+    }
+    h1 { font-size: 18px; }
+    h2 { font-size: 16px; margin-top: 24px; border-left: 4px solid #007bff; padding-left: 8px; }
+    h3 { font-size: 14px; margin-top: 10px; color: #555; }
+    
+    /* 입력 폼 스타일 */
+    label { display: block; margin-top: 10px; font-size: 13px; font-weight: bold; }
+    input { width: 100%; padding: 8px; margin-top: 4px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+    button { margin-top: 12px; padding: 8px 16px; border: 1px solid #aaa; border-radius: 4px; background: #007bff; color: white; cursor: pointer; font-weight: bold; }
+    button:hover { background-color: #0056b3; }
+    
+    /* JSON 원본 박스 */
+    pre {
+      margin-top: 12px; padding: 12px; background: #f1f3f5;
+      border: 1px solid #ddd; border-radius: 6px;
+      max-height: 150px; overflow: auto; font-size: 12px;
+    }
+    
+    .box { border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin-top: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+
+    /* --- [데이터 시각화 스타일] --- */
+    .parsed-box { margin-top: 10px; overflow-x: auto; }
+    
+    /* 기본 테이블 스타일 */
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+    .data-table th, .data-table td { border: 1px solid #ddd; padding: 10px; text-align: left; vertical-align: top; }
+    .data-table th { background-color: #f8f9fa; font-weight: bold; white-space: nowrap; width: 120px; }
+    
+    /* DOC 데이터 파싱 결과 스타일 */
+    .doc-content { max-height: 300px; overflow-y: auto; padding-right: 5px; }
+    .doc-section { margin-bottom: 12px; }
+    .doc-section-title { font-weight: bold; color: #007bff; margin-bottom: 4px; display: block; }
+    .doc-article { margin-left: 10px; margin-bottom: 8px; }
+    .doc-article-title { font-weight: bold; color: #333; display: block; margin-bottom: 2px; }
+    .doc-paragraph { margin-left: 10px; color: #555; font-size: 13px; list-style-type: disc; display: list-item; margin-bottom: 2px; }
+    .doc-paragraph.no-list { list-style-type: none; margin-left: 0; }
+  </style>
+</head>
+<body>
+
+<h1>💊 의약품 허가정보 API (JSON 요청 테스트)</h1>
+<p>
+  - <b>type=json</b> 요청 및 <b>XML 데이터 파싱</b> 적용<br/>
+</p>
+
+<label>serviceKey</label>
+<input id="serviceKey" value="fec073b6712e497f54fb5cd0c0fc5588a0d1267d971a4842854dc36266b1e407" />
+
+<div class="box">
+  <h2>1️⃣ 목록 조회</h2>
+  <label>품목명 (item_name)</label>
+  <input id="inq_item_name" value="백신" />
+  <button onclick="callInq()">목록 조회</button>
+
+  <div id="inqParsed" class="parsed-box"></div>
+  <details>
+      <summary style="cursor:pointer; margin-top:10px; font-size:12px; color:#888;">JSON 원본 보기</summary>
+      <pre id="inqResult">조회 전</pre>
+  </details>
+</div>
+
+<div class="box">
+  <h2>2️⃣ 상세 조회 (세부 내용 파싱)</h2>
+  <label>품목기준코드 (item_seq)</label>
+  <span style="font-size:12px; color:#666;">예시: 199504265 (인슐린), 200906232 (타이레놀)</span>
+  <input id="dtl_item_seq" value="199504265" />
+  <button onclick="callDtl()">상세 조회</button>
+
+  <div id="dtlParsed" class="parsed-box"></div>
+  <details>
+      <summary style="cursor:pointer; margin-top:10px; font-size:12px; color:#888;">JSON 원본 보기</summary>
+      <pre id="dtlResult">조회 전</pre>
+  </details>
+</div>
+
+<script>
+  const BASE = "https://apis.data.go.kr/1471000/DrugPrdtPrmsnInfoService07";
+
+  // --- 1. 목록 조회 ---
+  async function callInq() {
+    const key = document.getElementById("serviceKey").value;
+    const itemName = document.getElementById("inq_item_name").value;
+    
+    document.getElementById("inqParsed").innerHTML = "Loading...";
+
+    try {
+        const url = new URL(BASE + "/getDrugPrdtPrmsnInq07");
+        url.searchParams.set("serviceKey", key);
+        url.searchParams.set("pageNo", "1");
+        url.searchParams.set("numOfRows", "10");
+        url.searchParams.set("item_name", itemName);
+        url.searchParams.set("type", "json");
+
+        const res = await fetch(url);
+        const data = await res.json();
+
+        document.getElementById("inqResult").textContent = JSON.stringify(data, null, 2);
+        renderInqTable(data);
+    } catch (e) {
+        alert("통신 에러: " + e);
+    }
+  }
+
+  // --- 2. 상세 조회 ---
+  async function callDtl() {
+    const key = document.getElementById("serviceKey").value;
+    const itemSeq = document.getElementById("dtl_item_seq").value;
+
+    document.getElementById("dtlParsed").innerHTML = "Loading...";
+
+    try {
+        const url = new URL(BASE + "/getDrugPrdtPrmsnDtlInq06");
+        url.searchParams.set("serviceKey", key);
+        url.searchParams.set("pageNo", "1");
+        url.searchParams.set("numOfRows", "1");
+        url.searchParams.set("item_seq", itemSeq);
+        url.searchParams.set("type", "json");
+
+        const res = await fetch(url);
+        const data = await res.json();
+
+        document.getElementById("dtlResult").textContent = JSON.stringify(data, null, 2);
+        renderDtlTable(data);
+    } catch (e) {
+        alert("통신 에러: " + e);
+    }
+  }
+
+  // [렌더링] 목록 테이블
+  function renderInqTable(data) {
+    const box = document.getElementById("inqParsed");
+    const items = data?.body?.items;
+
+    if (!items || items.length === 0) {
+      box.innerHTML = "<p>검색 결과가 없습니다.</p>";
+      return;
+    }
+
+    let html = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>업체명</th>
+            <th>제품명</th>
+            <th>품목기준코드</th>
+            <th>분류</th>
+          </tr>
+        </thead>
+        <tbody>
+    `;
+    items.forEach(item => {
+      html += `
+        <tr>
+          <td>${item.ENTP_NAME || '-'}</td>
+          <td><b>${item.ITEM_NAME || '-'}</b></td>
+          <td>${item.ITEM_SEQ || '-'}</td>
+          <td>${item.CLASS_NO || '-'}</td>
+        </tr>`;
+    });
+    html += `</tbody></table>`;
+    box.innerHTML = html;
+  }
+
+  // [렌더링] 상세 테이블 (핵심 파싱 로직 적용)
+  function renderDtlTable(data) {
+    const box = document.getElementById("dtlParsed");
+    const items = data?.body?.items;
+
+    if (!items || items.length === 0) {
+      box.innerHTML = "<p>상세 정보가 없습니다.</p>";
+      return;
+    }
+    const item = items[0];
+
+    // 여기서 XML 파싱 함수(parseDocXml)를 호출합니다.
+    let html = `
+      <table class="data-table">
+        <tbody>
+          <tr><th>제품명</th><td><b>${item.ITEM_NAME}</b></td></tr>
+          <tr><th>업체명</th><td>${item.ENTP_NAME}</td></tr>
+          <tr><th>성상</th><td>${item.CHART || '-'}</td></tr>
+          
+          <tr>
+            <th>효능효과</th>
+            <td><div class="doc-content">${parseDocXml(item.EE_DOC_DATA)}</div></td>
+          </tr>
+          <tr>
+            <th>용법용량</th>
+            <td><div class="doc-content">${parseDocXml(item.UD_DOC_DATA)}</div></td>
+          </tr>
+          <tr>
+            <th>사용상주의사항</th>
+            <td><div class="doc-content">${parseDocXml(item.NB_DOC_DATA)}</div></td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+    box.innerHTML = html;
+  }
+
+  /**
+   * [핵심] 식약처 XML 문자열 파싱 함수
+   * API가 주는 데이터 예시: <DOC><SECTION title="..."><ARTICLE title="...">...</ARTICLE></SECTION></DOC>
+   */
+  function parseDocXml(xmlStr) {
+    if (!xmlStr) return "내용 없음";
+
+    try {
+      // 1. XML 파서 생성
+      const parser = new DOMParser();
+      // 가끔 엔티티 코드가 섞여있을 수 있어 1차 방어 (선택사항)
+      const doc = parser.parseFromString(xmlStr, "text/xml");
+
+      // 파싱 에러 체크
+      if (doc.getElementsByTagName("parsererror").length > 0) {
+        return xmlStr; // 파싱 실패시 원본 텍스트 리턴
+      }
+
+      let resultHtml = "";
+
+      // SECTION 태그 순회
+      const sections = doc.getElementsByTagName("SECTION");
+      if (sections.length === 0) {
+        // SECTION이 없는 단순 구조일 경우 본문만 추출 시도
+        return doc.documentElement.textContent || xmlStr;
+      }
+
+      for (let s = 0; s < sections.length; s++) {
+        const section = sections[s];
+        const sTitle = section.getAttribute("title"); // 섹션 제목
+
+        resultHtml += `<div class="doc-section">`;
+        if (sTitle) resultHtml += `<span class="doc-section-title">■ ${sTitle}</span>`;
+
+        // ARTICLE 태그 순회
+        const articles = section.getElementsByTagName("ARTICLE");
+        for (let a = 0; a < articles.length; a++) {
+          const article = articles[a];
+          const aTitle = article.getAttribute("title"); // 아티클 제목
+
+          resultHtml += `<div class="doc-article">`;
+          if (aTitle) resultHtml += `<span class="doc-article-title">${aTitle}</span>`;
+
+          // PARAGRAPH 태그 순회 (실제 내용)
+          const paragraphs = article.getElementsByTagName("PARAGRAPH");
+          for (let p = 0; p < paragraphs.length; p++) {
+            const pText = paragraphs[p].textContent?.trim(); // 태그 안의 텍스트
+            // CDATA 등 불필요한 공백 제거
+            if (pText) {
+                // 맨 앞이 번호나 기호로 시작하지 않으면 불릿 기호 추가 등 스타일링 가능
+                resultHtml += `<li class="doc-paragraph">${pText}</li>`;
+            }
+          }
+          resultHtml += `</div>`; // end article
+        }
+        resultHtml += `</div>`; // end section
+      }
+
+      return resultHtml;
+
+    } catch (e) {
+      console.error("XML Parsing Error", e);
+      return xmlStr; // 에러나면 원본 그대로
+    }
+  }
+</script>
+
+</body>
+</html>
+```
 
 ### 26.01.15(목)
 추가 예정

@@ -7,10 +7,13 @@
   - 세부 기능에 대한 2차 브레인스토밍 [(🔗스프레드 시트)](https://docs.google.com/spreadsheets/d/1vOU8c_g7SrpMxmdPYswuFl_5df8Qq00g7d9AN4KnvOg/edit?usp=sharing)
 
 ### 26.01.13(화)
-추가 예정
+- 2차 아이디어 브레인스토밍 : 스마트 냉장고 도메인 설정
+  - 독스 문서에 냉장고 도메인 탐색 탭 추가 및 아이디어 도출 / 명세 [(🔗구글 독스)](https://docs.google.com/document/d/17E03clmBBMtpL64cy5pCY_IhuDx6DtfH0wdZvKJXvE4/edit?tab=t.tl9r84d4l5kr)
 
 ### 26.01.14(수)
-추가 예정
+- 선별된 도메인에 대한 기획 
+  - 선별 도메인: `스마트 약품 냉장고`
+  - 도메인 관련 리서칭 및 세부 기능에 대한 브레인스토밍 및 구체화 [(🔗스프레드 시트)](https://docs.google.com/spreadsheets/d/1vOU8c_g7SrpMxmdPYswuFl_5df8Qq00g7d9AN4KnvOg/edit?gid=1644735438#gid=1644735438)
 
 ### 26.01.15(목)
 추가 예정

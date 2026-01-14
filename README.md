@@ -14,6 +14,7 @@
 - 선별된 도메인에 대한 기획 
   - 선별 도메인: `스마트 약품 냉장고`
   - 도메인 관련 리서칭 및 세부 기능에 대한 브레인스토밍 및 구체화 [(🔗스프레드 시트)](https://docs.google.com/spreadsheets/d/1vOU8c_g7SrpMxmdPYswuFl_5df8Qq00g7d9AN4KnvOg/edit?gid=1644735438#gid=1644735438)
+- `Raspberri Pi 5` 및 `Jetson Orin Nano` 보드 중심의 교보재 점검
 
 ### 26.01.15(목)
 추가 예정

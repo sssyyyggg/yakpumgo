@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Voice Chat Test</title>
+</head>
+<body>
+    <h2>🎤 음성 챗봇 테스트</h2>
+    <button id="btnRecord">🔴 녹음 시작</button>
+    <button id="btnStop" disabled>⬛ 멈춤 & 전송</button>
+    <p id="status">대기 중...</p>
+
+    <audio id="audioPlayer" controls></audio>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+        const btnRecord = document.getElementById("btnRecord");
+        const btnStop = document.getElementById("btnStop");
+        const status = document.getElementById("status");
+        const audioPlayer = document.getElementById("audioPlayer");
+
+        // 서버 주소 (본인 설정에 맞게 변경)
+        const SERVER_URL = "http://127.0.0.1:8000/process-audio-on-local";
+
+        btnRecord.onclick = async () => {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            audioChunks = [];
+
+            mediaRecorder.ondataavailable = event => {
+                audioChunks.push(event.data);
+            };
+
+            mediaRecorder.onstop = sendAudio;
+
+            mediaRecorder.start();
+            btnRecord.disabled = true;
+            btnStop.disabled = false;
+            status.innerText = "녹음 중... (말씀하세요)";
+        };
+
+        btnStop.onclick = () => {
+            mediaRecorder.stop();
+            btnRecord.disabled = false;
+            btnStop.disabled = true;
+            status.innerText = "서버로 전송 중...";
+        };
+
+        async function sendAudio() {
+            const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+            const formData = new FormData();
+            formData.append("file", audioBlob, "voice.wav");
+
+            const startTime = Date.now();
+
+            try {
+                // Fetch 요청
+                const response = await fetch(SERVER_URL, {
+                    method: "POST",
+                    body: formData
+                });
+
+                if (!response.ok) throw new Error("서버 에러!");
+
+                status.innerText = "응답 수신 중... (스트리밍)";
+
+                // 주의: 브라우저의 기본 <audio> 태그는
+                // 전체 다운로드가 완료되어야 재생되는 경우가 많습니다.
+                // (진짜 실시간 재생은 AudioContext를 써야 하지만, 일단 되는지 확인용)
+                const responseBlob = await response.blob();
+                const audioUrl = URL.createObjectURL(responseBlob);
+
+                const endTime = Date.now();
+                status.innerText = `완료! (걸린 시간: ${(endTime - startTime)/1000}초)`;
+
+                audioPlayer.src = audioUrl;
+                audioPlayer.play();
+
+            } catch (error) {
+                console.error(error);
+                status.innerText = "에러 발생: " + error.message;
+            }
+        }
+    </script>
+</body>
+</html>

@@ -31,6 +31,8 @@ pipeline {
                         --name smart-fridge \
                         --network npm \
                         --restart always \
+                        -e REDIS_HOST=smart-fridge-redis \
+                        -e REDIS_PORT=6379 \
                         smart-fridge
                     '''
                 }

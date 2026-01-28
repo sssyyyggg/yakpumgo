@@ -1,28 +1,35 @@
-import os
-import redis
+from dotenv import load_dotenv
+load_dotenv()
 
 from fastapi import FastAPI
-from app.api import api_router
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from app.domains.inventory.router import router as inventory_router
+from app.domains.temperature.router import router as temperature_router
 
 app = FastAPI(
-        title="Smart Fridge API",
-        root_path="/backend",
-        docs_url="/docs",
-        openapi_url="/openapi.json",
-    )
-app.include_router(api_router)
+    title="Smart Fridge API",
+    docs_url="/docs",
+    openapi_url="/openapi.json",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(temperature_router)
+app.include_router(inventory_router)
 
 
-@app.get("/health")
+class HealthOut(BaseModel):
+    ok: bool
+
+
+@app.get("/health", response_model=HealthOut)
 def health() -> dict:
-    return {"status": "ok"}
-
-
-@app.get("/redis/ping")
-def redis_ping() -> dict:
-    r = redis.Redis(
-        host=os.getenv("REDIS_HOST"),
-        port=int(os.getenv("REDIS_PORT", "6379")),
-        decode_responses=True,
-    )
-    return {"redis": r.ping()}
+    return {"ok": True}

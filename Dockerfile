@@ -8,6 +8,10 @@ WORKDIR /app
 # apt-get update 후 설치하고, 캐시를 지워서 이미지 크기를 줄입니다.
 RUN apt-get update && apt-get install -y \
     ffmpeg \
+    gcc \
+    python3-dev \
+    build-essential \
+    portaudio19-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # 4. 의존성 파일 복사 및 설치

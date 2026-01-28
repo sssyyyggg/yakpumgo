@@ -22,7 +22,7 @@ FROM nginx:1.21-alpine
 
 # 위 'builder' 단계에서 생성된 빌드 결과물(/app/dist)을
 # Nginx의 기본 웹페이지 폴더(/usr/share/nginx/html)로 복사합니다.
-COPY --from=builder /app/build /usr/share/nginx/html
+COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Nginx 설정을 위해 우리가 만든 nginx.conf 파일을 컨테이너 안으로 복사합니다.
 COPY nginx.conf /etc/nginx/conf.d/default.conf

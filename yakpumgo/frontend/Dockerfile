@@ -1,6 +1,6 @@
 # --- 1단계: React 앱 빌드 ---
-# node:18-alpine 이미지를 사용하여 빌드 환경을 구성합니다. 'AS builder'는 이 단계를 'builder'라고 부르겠다는 의미입니다.
-FROM node:18-alpine AS builder
+# node:20-alpine 이미지를 사용하여 빌드 환경을 구성합니다. 'AS builder'는 이 단계를 'builder'라고 부르겠다는 의미입니다.
+FROM node:20-alpine AS builder
 
 # 작업 디렉토리를 /app으로 설정합니다.
 WORKDIR /app
@@ -8,7 +8,7 @@ WORKDIR /app
 # package.json과 package-lock.json을 먼저 복사하여 의존성을 설치합니다.
 # 이렇게 하면 소스 코드가 변경되어도 의존성은 다시 설치하지 않아 효율적입니다.
 COPY package*.json ./
-RUN npm install
+RUN npm ci || npm install
 
 # 나머지 모든 소스 코드를 복사합니다.
 COPY . .
@@ -22,7 +22,7 @@ FROM nginx:1.21-alpine
 
 # 위 'builder' 단계에서 생성된 빌드 결과물(/app/dist)을
 # Nginx의 기본 웹페이지 폴더(/usr/share/nginx/html)로 복사합니다.
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder /app/build /usr/share/nginx/html
 
 # Nginx 설정을 위해 우리가 만든 nginx.conf 파일을 컨테이너 안으로 복사합니다.
 COPY nginx.conf /etc/nginx/conf.d/default.conf

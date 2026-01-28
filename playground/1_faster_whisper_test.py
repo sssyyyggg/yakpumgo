@@ -3,13 +3,13 @@ import asyncio
 from faster_whisper import WhisperModel
 import os, glob
 
-
 # === 설정 ===
-USE_GPU = False     # faster_whisper GPU로 돌리려면 CUDA 12 이상 필요
+USE_GPU = False    # faster_whisper GPU로 돌리려면 CUDA 12 이상 필요
 INPUT_DIR = "../data/sample_questions"
 # tiny, base, small, medium, large
 # deepdml/faster-whisper-large-v3-turbo-ct2
-STT_MODEL_SIZE = "deepdml/faster-whisper-large-v3-turbo-ct2"
+# 'base', 'small', 'medium', 'large-v1', 'large-v2', 'large-v3', 'large', 'large-v3-turbo', 'turbo'
+STT_MODEL_SIZE = 'deepdml/faster-whisper-large-v3-turbo-ct2'
 stt_results = []
 stt_times = []
 
@@ -23,6 +23,7 @@ start_load = time.time()
 device = "cuda" if USE_GPU else "cpu"
 dtype = "float16" if USE_GPU else "int8"
 model = WhisperModel(STT_MODEL_SIZE, device=device, compute_type=dtype)
+
 end_load = time.time()
 print(f"✅ 모델 로딩 완료 ({end_load - start_load:.2f}초)")
 

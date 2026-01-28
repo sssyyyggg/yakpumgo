@@ -11,7 +11,7 @@ FORMAT = pyaudio.paInt16
 CHANNELS = 1
 RATE = 44100
 RECORD_SECONDS = 5  # 5초간 녹음
-WAVE_OUTPUT_FILENAME = "q16.wav"
+WAVE_OUTPUT_FILENAME = "q01.wav"
 
 # 녹음 상태 제어 변수
 is_recording = True

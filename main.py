@@ -49,8 +49,8 @@ async def call_agent_workflow(stt_text: str):
         except Exception as e:
             print(f"An error occurred: {e}")
 
-@app.post("/process-audio")
-async def process_audio(file: UploadFile = File(...)):
+@app.post("/chat")
+async def voice_chat(file: UploadFile = File(...)):
     start_total = time.time()
 
     # 1. [STT] 오디오 -> 텍스트

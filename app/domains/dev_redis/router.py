@@ -1,10 +1,10 @@
 from typing import Optional
 
-import redis
-from fastapi import APIRouter, HTTPException
+import redis as redis_lib
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.core.redis import get_redis
+from app.core.redis import get_redis_dep
 
 router = APIRouter(prefix="/dev/redis", tags=["Dev / Redis"])
 
@@ -27,18 +27,16 @@ class OkRes(BaseModel):
 
 
 @router.get("/ping")
-def ping() -> dict:
+def ping(r: redis_lib.Redis = Depends(get_redis_dep)) -> dict:
     try:
-        r = get_redis()
         return {"redis": bool(r.ping())}
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Redis connection failed: {e}")
 
 
 @router.post("/set", response_model=OkRes)
-def set_value(req: SetReq) -> OkRes:
+def set_value(req: SetReq, r: redis_lib.Redis = Depends(get_redis_dep)) -> OkRes:
     try:
-        r = get_redis()
         if req.ttl_seconds:
             r.setex(req.key, req.ttl_seconds, req.value)
         else:
@@ -49,9 +47,8 @@ def set_value(req: SetReq) -> OkRes:
 
 
 @router.get("/get", response_model=GetRes)
-def get_value(key: str) -> GetRes:
+def get_value(key: str, r: redis_lib.Redis = Depends(get_redis_dep)) -> GetRes:
     try:
-        r = get_redis()
         val = r.get(key)
         return GetRes(key=key, value=val)
     except Exception as e:
@@ -59,9 +56,8 @@ def get_value(key: str) -> GetRes:
 
 
 @router.delete("/del", response_model=OkRes)
-def delete_key(key: str) -> OkRes:
+def delete_key(key: str, r: redis_lib.Redis = Depends(get_redis_dep)) -> OkRes:
     try:
-        r = get_redis()
         deleted = r.delete(key)
         return OkRes(ok=deleted == 1)
     except Exception as e:
@@ -69,18 +65,16 @@ def delete_key(key: str) -> OkRes:
 
 
 @router.get("/ttl")
-def ttl(key: str) -> dict:
+def ttl(key: str, r: redis_lib.Redis = Depends(get_redis_dep)) -> dict:
     try:
-        r = get_redis()
         return {"key": key, "ttl": r.ttl(key)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Redis TTL failed: {e}")
 
 
 @router.get("/keys")
-def keys(prefix: str = "") -> dict:
+def keys(prefix: str = "", r: redis_lib.Redis = Depends(get_redis_dep)) -> dict:
     try:
-        r = get_redis()
         pattern = f"{prefix}*" if prefix else "*"
         return {"pattern": pattern, "keys": r.keys(pattern)}
     except Exception as e:
@@ -88,9 +82,8 @@ def keys(prefix: str = "") -> dict:
 
 
 @router.post("/flush", response_model=OkRes)
-def flush() -> OkRes:
+def flush(r: redis_lib.Redis = Depends(get_redis_dep)) -> OkRes:
     try:
-        r = get_redis()
         r.flushdb()
         return OkRes(ok=True)
     except Exception as e:

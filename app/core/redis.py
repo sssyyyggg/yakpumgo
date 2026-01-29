@@ -2,7 +2,7 @@ import os
 from typing import Optional
 
 import redis
-from fastapi import Request
+from fastapi import Request, HTTPException
 
 
 def _get_env_int(name: str, default: int) -> int:
@@ -45,6 +45,7 @@ def create_redis() -> redis.Redis:
         socket_timeout=socket_timeout,
     )
 
+
 def get_redis_dep(request: Request) -> redis.Redis:
     r = getattr(request.app.state, "redis", None)
     if r is None:
@@ -65,4 +66,4 @@ def close_redis(r: redis.Redis) -> None:
             r.connection_pool.disconnect()
         except Exception:
             pass
-
+        

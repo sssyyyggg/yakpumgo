@@ -30,7 +30,6 @@ app.add_middleware(
 @app.on_event("startup")
 def on_startup() -> None:
     r = create_redis()
-
     try:
         r.ping()
         app.state.redis = r
@@ -55,10 +54,12 @@ class HealthOut(BaseModel):
     ok: bool
     redis: bool
 
+
 @app.get("/health", response_model=HealthOut)
 def health() -> dict:
     r = getattr(app.state, "redis", None)
     redis_ok = False
+
     if r is not None:
         try:
             redis_ok = bool(r.ping())
@@ -66,4 +67,3 @@ def health() -> dict:
             redis_ok = False
 
     return {"ok": True, "redis": redis_ok}
-

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Barcode Server Test Client (Updated)</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background-color: #f4f4f9; }
+        h2 { border-bottom: 2px solid #333; padding-bottom: 10px; }
+
+        /* 상태 표시 영역 */
+        .status-box { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        .indicator { font-weight: bold; padding: 5px 10px; border-radius: 4px; color: white; }
+        .off { background-color: #ccc; color: #666; }
+        .on { background-color: #28a745; } /* Green */
+        .busy { background-color: #ffc107; color: #333; } /* Yellow */
+
+        /* 버튼 영역 */
+        .controls { margin-bottom: 20px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+        button { padding: 12px; font-size: 16px; border: none; border-radius: 6px; cursor: pointer; transition: 0.2s; font-weight: bold; }
+        .btn-connect { background-color: #007bff; color: white; }
+        .btn-start { background-color: #17a2b8; color: white; }
+        .btn-stop { background-color: #dc3545; color: white; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        button:hover:not(:disabled) { opacity: 0.9; transform: translateY(-1px); }
+
+        /* 결과 리스트 영역 */
+        .result-area { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; min-height: 100px; }
+        .result-item { padding: 8px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; animation: flash 1s; }
+        @keyframes flash { from { background-color: #e8f5e9; } to { background-color: white; } }
+
+        /* 로그 영역 */
+        .log-area { background: #222; color: #0f0; padding: 15px; border-radius: 8px; height: 300px; overflow-y: auto; font-family: monospace; font-size: 13px; border: 1px solid #444; }
+        .log-sent { color: #f1c40f; } /* 보낸 메시지 (노랑) */
+        .log-recv { color: #00ff00; } /* 받은 메시지 (초록) */
+        .log-err { color: #ff5555; }  /* 에러 (빨강) */
+        .log-info { color: #aaa; }    /* 시스템 (회색) */
+    </style>
+</head>
+<body>
+
+    <h2>🚀 Jetson Barcode Server Test</h2>
+
+    <div class="status-box">
+        <div>
+            서버 연결: <span id="connStatus" class="indicator off">Disconnected</span>
+        </div>
+        <div>
+            스캔 상태: <span id="scanStatus" class="indicator off">IDLE</span>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button onclick="connect()" class="btn-connect" id="btnConnect">🔌 서버 연결</button>
+        <button onclick="sendAction('START')" class="btn-start" id="btnStart" disabled>▶ 스캔 시작</button>
+        <button onclick="sendAction('STOP')" class="btn-stop" id="btnStop" disabled>⏹ 스캔 중지</button>
+    </div>
+
+    <div class="result-area">
+        <h3>📦 스캔된 바코드 목록 (최신순)</h3>
+        <div id="scanList">
+            <div style="color: #999; text-align: center; margin-top: 20px;">아직 인식된 코드가 없습니다.</div>
+        </div>
+    </div>
+
+    <div class="log-area" id="logConsole">
+        <div>[System] 준비 완료. 연결 버튼을 누르세요.</div>
+    </div>
+
+    <script>
+        let socket;
+        // ★ 서버 주소 설정 (배포 시 IP 변경 필요)
+        const SERVER_URL = "ws://100.77.199.49:8001/ws";
+
+        const btnConnect = document.getElementById("btnConnect");
+        const btnStart = document.getElementById("btnStart");
+        const btnStop = document.getElementById("btnStop");
+        const connStatus = document.getElementById("connStatus");
+        const scanStatus = document.getElementById("scanStatus");
+        const scanList = document.getElementById("scanList");
+        const logConsole = document.getElementById("logConsole");
+
+        // --- 로깅 헬퍼 ---
+        function log(msg, type = 'info') {
+            const div = document.createElement("div");
+            const time = new Date().toLocaleTimeString();
+            div.textContent = `[${time}] ${msg}`;
+            div.className = `log-${type}`;
+            logConsole.prepend(div);
+        }
+
+        // --- 웹소켓 연결 ---
+        function connect() {
+            if (socket && socket.readyState !== WebSocket.CLOSED) {
+                log("이미 연결 중입니다.", "err");
+                return;
+            }
+
+            log(`서버(${SERVER_URL}) 연결 시도 중...`, "info");
+            socket = new WebSocket(SERVER_URL);
+
+            socket.onopen = () => {
+                log("서버 연결 성공!", "info");
+                updateConnStatus(true);
+            };
+
+            socket.onmessage = (event) => {
+                const raw = event.data;
+                log(`수신: ${raw}`, "recv");
+
+                try {
+                    const response = JSON.parse(raw);
+                    handleServerMessage(response);
+                } catch (e) {
+                    log("JSON 파싱 에러", "err");
+                }
+            };
+
+            socket.onclose = () => {
+                log("서버 연결 종료", "err");
+                updateConnStatus(false);
+                updateScanStatus("IDLE");
+            };
+
+            socket.onerror = (error) => {
+                log("소켓 에러 발생", "err");
+            };
+        }
+
+        // --- 메시지 전송 (포맷: { action: "COMMAND" }) ---
+        function sendAction(actionName) {
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                log("서버와 연결되어 있지 않습니다.", "err");
+                return;
+            }
+
+            const payload = JSON.stringify({ action: actionName });
+            socket.send(payload);
+            log(`전송: ${payload}`, "sent");
+        }
+
+        // --- 서버 메시지 처리 로직 ---
+        function handleServerMessage(res) {
+            // 모든 응답 데이터는 이제 res.data 에 들어있습니다.
+            switch (res.type) {
+                case "STATUS_CHANGE":
+                    // res.data => "started" or "stopped"
+                    updateScanStatus(res.data === "started" ? "RUNNING" : "IDLE");
+                    break;
+
+                case "SCAN_RESULT":
+                    // res.data => ["(01)...", ...] (Array of Strings)
+                    const codes = res.data;
+                    if (Array.isArray(codes)) {
+                        codes.forEach(code => addBarcodeToUI(code));
+                    }
+                    break;
+
+                case "ERROR":
+                    // res.data => 에러 메시지 String ("Invalid JSON format" 등)
+                    log(`서버 에러: ${res.data}`, "err");
+                    break;
+
+                default:
+                    log(`알 수 없는 메시지 타입: ${res.type}`, "info");
+            }
+        }
+
+        // --- UI 업데이트 함수들 ---
+        function updateConnStatus(isConnected) {
+            if (isConnected) {
+                connStatus.textContent = "Connected";
+                connStatus.className = "indicator on";
+                btnConnect.textContent = "❌ 연결 끊기";
+                btnConnect.onclick = () => socket.close();
+                btnConnect.classList.replace("btn-connect", "btn-stop");
+                btnStart.disabled = false;
+                btnStop.disabled = false;
+            } else {
+                connStatus.textContent = "Disconnected";
+                connStatus.className = "indicator off";
+                btnConnect.textContent = "🔌 서버 연결";
+                btnConnect.onclick = connect;
+                btnConnect.classList.replace("btn-stop", "btn-connect");
+                btnStart.disabled = true;
+                btnStop.disabled = true;
+            }
+        }
+
+        function updateScanStatus(status) {
+            if (status === "RUNNING") {
+                scanStatus.textContent = "SCANNING...";
+                scanStatus.className = "indicator busy";
+            } else {
+                scanStatus.textContent = "IDLE";
+                scanStatus.className = "indicator off";
+            }
+        }
+
+        function addBarcodeToUI(code) {
+            if (scanList.children[0]?.textContent.includes("아직")) {
+                scanList.innerHTML = "";
+            }
+
+            const div = document.createElement("div");
+            div.className = "result-item";
+            div.innerHTML = `
+                <span>📝 <b>${code}</b></span>
+                <span style="color:gray; font-size:12px;">${new Date().toLocaleTimeString()}</span>
+            `;
+            scanList.prepend(div);
+        }
+    </script>
+</body>
+</html>

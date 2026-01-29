@@ -1,4 +1,5 @@
 import { AlertCircle, Bell, LogOut } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 interface StatusBarProps {
   refrigeratorName: string;
@@ -45,6 +46,14 @@ export function StatusBar({
     });
   };
 
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    onLogout(); // 상태 비우기
+    navigate('/login', { replace: true }); // ✅ 화면도 확실히 로그인으로
+  };
+
+
   return (
     <header className="bg-white border-b-2 border-gray-200 shadow-sm">
       <div className="px-6 py-4">
@@ -66,7 +75,7 @@ export function StatusBar({
                     {currentWorker}
                     {isTagged && (
                       <button
-                        onClick={onLogout}
+                        onClick={handleLogout}
                         className="ml-2 px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 rounded flex items-center gap-1"
                       >
                         <LogOut className="w-3 h-3" />

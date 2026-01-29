@@ -17,18 +17,18 @@ pipeline {
         
         stage('Build Docker Image') {
             steps {
-                dir('yakpumgo/frontend') {
-                    sh 'sudo chown -R $(id -u):$(id -g) .'
-
-                    // 1) Jenkins Credential(front_env)에서 .env.production 꺼내서 주입
-                    withCredentials([file(credentialsId: 'front_env', variable: 'ENV_FILE')]) {
-                        sh '''
-                            cp "$ENV_FILE" .env.production
-                        '''
-                    }
-
-                    // 2) 주입된 .env.production 포함해서 이미지 빌드
-                    sh "docker build -t ${env.DOCKER_IMAGE_NAME}:${env.DOCKER_IMAGE_TAG} ."
+                script {
+                sh '''
+                    rm -rf /tmp/yakpumgo_front_build
+                    mkdir -p /tmp/yakpumgo_front_build
+                    cp -R yakpumgo/frontend/* /tmp/yakpumgo_front_build/
+                '''
+                withCredentials([file(credentialsId: 'front_env', variable: 'ENV_FILE')]) {
+                    sh '''
+                    cp "$ENV_FILE" /tmp/yakpumgo_front_build/.env.production
+                    '''
+                }
+                sh "docker build -t ${env.DOCKER_IMAGE_NAME}:${env.DOCKER_IMAGE_TAG} /tmp/yakpumgo_front_build"
                 }
             }
         }

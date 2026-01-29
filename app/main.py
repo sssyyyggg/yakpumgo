@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.domains.inventory.router import router as inventory_router
 from app.domains.temperature.router import router as temperature_router
+from app.domains.user.router import router as user_router
 
 app = FastAPI(
     title="Smart Fridge API",
@@ -25,6 +26,7 @@ app.add_middleware(
 
 app.include_router(temperature_router)
 app.include_router(inventory_router)
+app.include_router(user_router)
 
 
 class HealthOut(BaseModel):

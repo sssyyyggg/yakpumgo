@@ -28,7 +28,7 @@ pipeline {
                     // --restart always: 서버 재부팅 시 자동 실행
 
                     // ✅ .env를 Jenkins Credentials에서 꺼내서 docker run에 주입
-                    withCredentials([file(credentialsId: 'smart-fridge-backend-env', variable: 'ENVFILE')]) {
+                    withCredentials([file(credentialsId: 'yakpumgo-backend-env', variable: 'ENVFILE')]) {
                         sh '''
                             docker run -d \
                             --name smart-fridge \

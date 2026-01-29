@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import json
+import os
+from typing import Any, Dict, Optional
+from urllib import request, error
+
+# Set your server base URL here or via env var.
+# Default is HTTP based on the current dev server setup.
+BASE_URL = os.getenv("BACKEND_BASE_URL", "http://ssafya101.duckdns.org/backend")
+
+# Fill in endpoints you plan to use.
+ENDPOINTS = {
+    "health": "/health",
+    "temperature_latest": "/temperature/events/latest",
+    "temperature_action": "/temperature/events/{event_id}/actions",
+    "inventory_list": "/inventory",
+    "inventory_update": "/inventory/{instance_id}",
+    "inventory_timeline": "/inventory/{instance_id}/timeline",
+    "user": "/user/{user_id}",
+}
+
+
+def build_url(endpoint: str) -> str:
+    if not BASE_URL:
+        raise ValueError("BASE_URL is empty. Set BACKEND_BASE_URL or edit BASE_URL.")
+    if not endpoint.startswith("/"):
+        endpoint = "/" + endpoint
+    return BASE_URL.rstrip("/") + endpoint
+
+
+class BackendApiClient:
+    def __init__(self, timeout_s: float = 5.0) -> None:
+        self.timeout_s = timeout_s
+
+    def get(self, endpoint: str) -> Dict[str, Any]:
+        url = build_url(endpoint)
+        req = request.Request(url, method="GET")
+        try:
+            with request.urlopen(req, timeout=self.timeout_s) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                return json.loads(body) if body else {}
+        except error.HTTPError as exc:
+            raise RuntimeError(f"HTTP {exc.code} for {url}") from exc
+
+    def post_json(self, endpoint: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        url = build_url(endpoint)
+        data = json.dumps(payload).encode("utf-8")
+        req = request.Request(
+            url,
+            data=data,
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with request.urlopen(req, timeout=self.timeout_s) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                return json.loads(body) if body else {}
+        except error.HTTPError as exc:
+            raise RuntimeError(f"HTTP {exc.code} for {url}") from exc
+
+    def health_check(self) -> Dict[str, Any]:
+        return self.get(ENDPOINTS["health"])
+
+    def send_telemetry(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        raise NotImplementedError("Telemetry endpoint schema not provided yet.")
+
+    def get_temperature_latest(self) -> Dict[str, Any]:
+        return self.get(ENDPOINTS["temperature_latest"])
+
+    def post_temperature_action(self, event_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        endpoint = ENDPOINTS["temperature_action"].format(event_id=event_id)
+        return self.post_json(endpoint, payload)
+
+    def get_inventory_list(self) -> Dict[str, Any]:
+        return self.get(ENDPOINTS["inventory_list"])
+
+    def patch_json(self, endpoint: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        url = build_url(endpoint)
+        data = json.dumps(payload).encode("utf-8")
+        req = request.Request(
+            url,
+            data=data,
+            method="PATCH",
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with request.urlopen(req, timeout=self.timeout_s) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                return json.loads(body) if body else {}
+        except error.HTTPError as exc:
+            raise RuntimeError(f"HTTP {exc.code} for {url}") from exc
+
+    def patch_inventory(self, instance_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        endpoint = ENDPOINTS["inventory_update"].format(instance_id=instance_id)
+        return self.patch_json(endpoint, payload)
+
+    def get_inventory_timeline(self, instance_id: str) -> Dict[str, Any]:
+        endpoint = ENDPOINTS["inventory_timeline"].format(instance_id=instance_id)
+        return self.get(endpoint)
+
+    def get_user(self, user_id: str) -> Dict[str, Any]:
+        endpoint = ENDPOINTS["user"].format(user_id=user_id)
+        return self.get(endpoint)

@@ -50,11 +50,33 @@ export function MainLayout() {
     navigate('/temperature-alert', { state: { alert } });
   };
   
+  const handleLogout = async () => {
+    try {
+      // 현재 태깅된 사용자 id가 있어야 함
+      // 지금은 currentWorker가 "이름"만 들고 있으니,
+      // 우선 백엔드가 USER_TAGGED에 user.id를 보내고,
+      // 프론트 AuthProvider가 userId도 저장하도록 해야 정확해짐.
+      //
+      // 임시로는 "프론트에서 알고 있는 user_id"를 넣어 테스트해.
+      const userId = 1;
+
+      await fetch(`${import.meta.env.VITE_BACKEND_BASE}/user/untag`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId }),
+      });
+    } catch {
+      // 실패해도 로컬 로그아웃은 진행
+    } finally {
+      logout();
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <StatusBar
         {...systemStatus}
-        onLogout={logout}
+        onLogout={handleLogout}
         isTagged={isTagged}
         onHome={() => navigate('/')}
         onViewAlert={() => currentTempAlert && setShowTempAlert(true)}

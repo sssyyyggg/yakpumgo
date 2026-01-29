@@ -2,153 +2,191 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <title>Voice Chat Streaming</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Voice Chat Streaming</title>
     <style>
-        body { font-family: sans-serif; padding: 20px; }
-        button { padding: 10px 20px; font-size: 16px; margin-right: 10px; cursor: pointer; }
-        button:disabled { cursor: not-allowed; opacity: 0.6; }
-        #status { margin-top: 20px; font-weight: bold; color: #333; }
-        audio { display: block; margin-top: 20px; width: 300px; }
+        :root { --primary: #6366f1; --bg: #f3f4f6; --card: #ffffff; --text: #1f2937; }
+        body { font-family: 'Pretendard', -apple-system, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; justify-content: center; align-items: center; margin: 0; }
+        .chat-card { background: var(--card); padding: 2.5rem; border-radius: 1.5rem; box-shadow: 0 10px 30px rgba(0,0,0,0.08); width: 100%; max-width: 380px; text-align: center; }
+        h2 { font-weight: 700; color: var(--text); margin-bottom: 2rem; }
+
+        /* 비주얼라이저 */
+        .visualizer { height: 50px; display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 2rem; }
+        .bar { width: 5px; height: 10px; background: #e5e7eb; border-radius: 10px; transition: 0.2s; }
+        .active .bar { background: var(--primary); animation: wave 0.8s ease-in-out infinite; }
+        .bar:nth-child(1) { animation-delay: 0.1s; } .bar:nth-child(2) { animation-delay: 0.2s; }
+        .bar:nth-child(3) { animation-delay: 0.3s; } .bar:nth-child(4) { animation-delay: 0.2s; }
+        .bar:nth-child(5) { animation-delay: 0.1s; }
+        @keyframes wave { 0%, 100% { height: 10px; } 50% { height: 35px; } }
+
+        /* 버튼 */
+        .btn-group { display: flex; justify-content: center; gap: 10px; }
+        button { border: none; padding: 12px 24px; border-radius: 12px; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 15px; }
+        #btnRecord { background: var(--primary); color: white; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3); }
+        #btnRecord:hover { transform: translateY(-2px); }
+        #btnStop { background: #ef4444; color: white; display: none; }
+        button:disabled { background: #d1d5db; color: #9ca3af; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        #status { margin-top: 1.5rem; font-size: 0.9rem; color: #6b7280; min-height: 20px; }
+        /* 오디오 태그 숨김 (커스텀 UI 사용) */
+        audio { display: none; }
     </style>
 </head>
 <body>
-    <h2>⚡ 스트리밍 TTS 챗봇</h2>
 
-    <button id="btnRecord">🔴 녹음 시작</button>
-    <button id="btnStop" disabled>⬛ 멈춤 & 전송</button>
+<div class="chat-card">
+    <h2>🤖 AI Voice Chat</h2>
 
-    <div id="status">대기 중... (마이크 권한 필요)</div>
+    <div class="visualizer" id="visualizer">
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+    </div>
+
+    <div class="btn-group">
+        <button id="btnRecord">🎙️ 대화 시작</button>
+        <button id="btnStop">🛑 멈춤</button>
+    </div>
+
+    <div id="status">준비됨</div>
     <audio id="audioPlayer" controls></audio>
+</div>
 
-    <script>
-        // 전역 변수 설정
-        let mediaRecorder;
-        let audioChunks = [];
-        let globalStream = null; // 마이크 스트림을 저장해둘 변수
+<script>
+    let mediaRecorder;
+    let audioChunks = [];
 
-        const btnRecord = document.getElementById("btnRecord");
-        const btnStop = document.getElementById("btnStop");
-        const status = document.getElementById("status");
-        const audioPlayer = document.getElementById("audioPlayer");
+    const btnRecord = document.getElementById("btnRecord");
+    const btnStop = document.getElementById("btnStop");
+    const status = document.getElementById("status");
+    const visualizer = document.getElementById("visualizer");
+    const audioPlayer = document.getElementById("audioPlayer");
 
-        const SERVER_URL = "http://100.77.199.49:8000/process-audio";
+    const SERVER_URL = "http://100.77.199.49:8000/chat";
 
-        // 1. 녹음 시작 버튼
-        btnRecord.onclick = async () => {
-            try {
-                // [권한 로직 수정] 스트림이 없으면 최초 1회 요청, 있으면 재사용
-                if (!globalStream) {
-                    globalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // --- 1. 녹음 로직 ---
+    btnRecord.onclick = async () => {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            audioChunks = [];
+
+            mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+            mediaRecorder.onstop = sendAndStream; // 녹음 끝나면 전송
+
+            mediaRecorder.start();
+
+            // UI 업데이트
+            visualizer.classList.add('active');
+            btnRecord.style.display = 'none';
+            btnStop.style.display = 'block';
+            status.innerText = "듣고 있어요...";
+        } catch (err) {
+            status.innerText = "❌ 마이크 권한 필요";
+        }
+    };
+
+    btnStop.onclick = () => {
+        mediaRecorder.stop();
+        // UI 업데이트
+        visualizer.classList.remove('active'); // 녹음 비주얼라이저 끄기
+        btnRecord.style.display = 'block';
+        btnStop.style.display = 'none';
+        btnRecord.disabled = true;
+        status.innerText = "🤔 생각하는 중...";
+    };
+
+    // --- 2. 핵심: 끊김 없는 스트리밍 재생 로직 ---
+    async function sendAndStream() {
+        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+        const formData = new FormData();
+        formData.append("file", audioBlob, "voice.webm");
+
+        try {
+            const response = await fetch(SERVER_URL, { method: "POST", body: formData });
+
+            if (!response.ok) throw new Error("Server Error");
+
+            // MediaSource 준비
+            const mediaSource = new MediaSource();
+            audioPlayer.src = URL.createObjectURL(mediaSource);
+
+            mediaSource.addEventListener('sourceopen', async () => {
+                // edge-tts는 mp3(audio/mpeg) 포맷
+                const sourceBuffer = mediaSource.addSourceBuffer('audio/mpeg');
+
+                // 재생 시작
+                visualizer.classList.add('active'); // 재생 비주얼라이저 켜기
+                status.innerText = "💬 답변하는 중...";
+
+                const reader = response.body.getReader();
+                const queue = []; // 버퍼에 넣을 데이터 대기열
+                let isAppending = false;
+
+                // 큐 처리 함수 (재귀적 호출 아님, 이벤트 기반)
+                function processQueue() {
+                    if (!isAppending && queue.length > 0 && !sourceBuffer.updating) {
+                        isAppending = true;
+                        const chunk = queue.shift();
+                        try {
+                            sourceBuffer.appendBuffer(chunk);
+                        } catch (e) {
+                            console.error("Buffer Error:", e);
+                        }
+                    }
                 }
 
-                mediaRecorder = new MediaRecorder(globalStream);
-                audioChunks = [];
-
-                mediaRecorder.ondataavailable = event => {
-                    if (event.data.size > 0) audioChunks.push(event.data);
-                };
-
-                mediaRecorder.onstop = sendAudioAndStreamPlay; // 전송 및 스트리밍 재생 함수 연결
-
-                mediaRecorder.start();
-
-                btnRecord.disabled = true;
-                btnStop.disabled = false;
-                status.innerText = "🎤 녹음 중... 말씀하세요!";
-
-                // 오디오 플레이어 초기화
-                audioPlayer.src = "";
-
-            } catch (err) {
-                console.error(err);
-                status.innerText = "❌ 마이크 권한이 필요합니다.";
-            }
-        };
-
-        // 2. 멈춤 버튼
-        btnStop.onclick = () => {
-            if (mediaRecorder && mediaRecorder.state !== "inactive") {
-                mediaRecorder.stop(); // 녹음만 중지 (스트림은 살려둠)
-                btnRecord.disabled = false;
-                btnStop.disabled = true;
-                status.innerText = "🚀 서버 전송 중...";
-            }
-        };
-
-        // 3. 서버 전송 및 스트리밍 재생 로직
-        async function sendAudioAndStreamPlay() {
-            // WebM 포맷으로 명시
-            const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
-            const formData = new FormData();
-            formData.append("file", audioBlob, "voice.webm");
-
-            try {
-                const response = await fetch(SERVER_URL, {
-                    method: "POST",
-                    body: formData
+                // 버퍼 업데이트가 끝나면 다음 큐 처리
+                sourceBuffer.addEventListener('updateend', () => {
+                    isAppending = false;
+                    processQueue();
                 });
 
-                if (!response.ok) throw new Error(`Server Error: ${response.status}`);
+                // 스트림 읽기 루프
+                while (true) {
+                    const { done, value } = await reader.read();
 
-                status.innerText = "🔊 답변 재생 중 (스트리밍)...";
-
-                // MediaSource API를 이용한 실시간 스트리밍 재생
-                const mediaSource = new MediaSource();
-                audioPlayer.src = URL.createObjectURL(mediaSource);
-                audioPlayer.play(); // 자동 재생 시작
-
-                mediaSource.addEventListener('sourceopen', async () => {
-                    // 서버가 보내주는 오디오 포맷에 맞춰야 함 (MP3의 경우 audio/mpeg)
-                    const sourceBuffer = mediaSource.addSourceBuffer('audio/mpeg');
-                    const reader = response.body.getReader();
-
-                    // 청크를 순서대로 처리하기 위한 큐
-                    const queue = [];
-                    let isAppending = false;
-
-                    function processQueue() {
-                        if (!isAppending && queue.length > 0 && !sourceBuffer.updating) {
-                            isAppending = true;
-                            const chunk = queue.shift();
-                            try {
-                                sourceBuffer.appendBuffer(chunk);
-                            } catch (e) {
-                                console.error(e);
-                            }
-                        }
-                    }
-
-                    sourceBuffer.addEventListener('updateend', () => {
-                        isAppending = false;
-                        processQueue();
-                    });
-
-                    // 스트림 읽기 루프
-                    while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) {
-                            if (mediaSource.readyState === 'open') {
-                                // 모든 데이터 수신 완료 후 종료 처리
-                                // 큐가 비을 때까지 기다려야 안전하지만 약식으로 처리
+                    if (done) {
+                        // 데이터 수신 완료
+                        if (!sourceBuffer.updating && queue.length === 0) {
+                            mediaSource.endOfStream();
+                        } else {
+                            // 아직 처리 중인 데이터가 있다면 끝날 때 종료하도록 설정
+                            const checkEnd = setInterval(() => {
                                 if (!sourceBuffer.updating && queue.length === 0) {
-                                    mediaSource.endOfStream();
+                                    clearInterval(checkEnd);
+                                    if(mediaSource.readyState === 'open') mediaSource.endOfStream();
                                 }
-                            }
-                            status.innerText = "✅ 재생 완료";
-                            break;
+                            }, 100);
                         }
-
-                        // 데이터가 오면 큐에 넣고 처리 시도
-                        queue.push(value);
-                        processQueue();
+                        break;
                     }
-                });
 
-            } catch (error) {
-                console.error(error);
-                status.innerText = "❌ 에러: " + error.message;
-            }
+                    // 1. 데이터를 큐에 넣음
+                    queue.push(value);
+
+                    // 2. 큐 처리 시도
+                    processQueue();
+
+                    // 3. (중요) 첫 데이터가 들어오고 재생이 안 되어 있다면 재생 시작
+                    if (audioPlayer.paused && sourceBuffer.buffered.length > 0) {
+                        audioPlayer.play().catch(e => console.log("재생 대기"));
+                    }
+                }
+            });
+
+            // 재생이 모두 끝났을 때 이벤트
+            audioPlayer.onended = () => {
+                status.innerText = "✅ 대화 완료";
+                visualizer.classList.remove('active');
+                btnRecord.disabled = false;
+            };
+
+        } catch (err) {
+            console.error(err);
+            status.innerText = "❌ 오류 발생";
+            btnRecord.disabled = false;
         }
-    </script>
+    }
+</script>
+
 </body>
 </html>

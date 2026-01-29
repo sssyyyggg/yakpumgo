@@ -18,18 +18,18 @@ pipeline {
         
         stage('Deploy') {
             steps {
+                withCredentials([file(credentialsId: 'yakpumgo-backend-env', variable: 'ENVFILE')]) {
                 sh '''
-                docker rm -f smart-fridge || true
-                docker run -d \
-                    --name smart-fridge \
-                    --restart always \
-                    --network npm \
-                    --env-file /home/ubuntu/yakpumgo/backend/.env \
+                    set -e
+                    docker rm -f smart-fridge || true
+                    docker run -d --name smart-fridge --restart always --network npm \
+                    --env-file "$ENVFILE" \
                     -e REDIS_HOST=smart-fridge-redis \
                     -e REDIS_PORT=6379 \
                     smart-fridge:latest
-                docker logs --tail 30 smart-fridge
+                    docker logs --tail 30 smart-fridge
                 '''
+                }
             }
         }
     }

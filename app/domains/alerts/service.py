@@ -19,3 +19,16 @@ def create_alert_event_start(
         "start_log_id": event["start_log_id"],
         "event_type": event["event_type"],
     }
+
+def get_unresolved_alerts(db: Session) -> dict:
+    alerts = repository.fetch_active_alerts(db)
+    return {
+        "active_count": len(alerts),
+        "alerts": alerts,
+    }
+
+
+def get_unresolved_count(db: Session) -> dict:
+    cnt = repository.fetch_unresolved_count(db)
+    return {"unresolved_count": cnt}
+

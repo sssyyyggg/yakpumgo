@@ -10,6 +10,7 @@ from app.core.redis import close_redis, create_redis
 from app.domains.inventory.router import router as inventory_router
 from app.domains.temperature.router import router as temperature_router
 from app.domains.dev_redis.router import router as redis_router
+from app.domains.user.router import router as user_router
 
 app = FastAPI(
     title="Smart Fridge API",
@@ -48,7 +49,7 @@ def on_shutdown() -> None:
 app.include_router(temperature_router)
 app.include_router(inventory_router)
 app.include_router(redis_router)
-
+app.include_router(user_router)
 
 class HealthOut(BaseModel):
     ok: bool

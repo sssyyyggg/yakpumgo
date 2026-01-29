@@ -1,23 +1,19 @@
 version: '3.8'
 
 services:
-  voice-bot:
-    # 현재 디렉토리의 Dockerfile로 빌드
-    build: ..
-    container_name: voice-bot
+  agent:
+    container_name: fridge-agent
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
 
-    # 항상 재시작 (오류 발생 시 또는 젯슨 재부팅 시 자동 실행)
     restart: always
 
-    # 포트 포워딩 (호스트:컨테이너)
     ports:
       - "8000:8000"
 
-    # 환경 변수 설정
-    # 젯슨의 프로젝트 폴더에 있는 .env 파일을 읽어서 컨테이너에 주입
     env_file:
       - .env
 
-    # (선택 사항) 로컬 타임존(한국 시간) 맞추기
     environment:
       - TZ=Asia/Seoul

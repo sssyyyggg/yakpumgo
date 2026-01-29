@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 
+# ===== 기존 이벤트/액션 =====
 class ActionType(str, Enum):
     DOOR = "DOOR"
     CALL = "CALL"
@@ -54,3 +55,16 @@ class TemperatureActionCreateIn(BaseModel):
     action_note: Optional[str] = None
     action_at: Optional[datetime] = None
     status: ActionStatus
+ 
+ 
+class TemperatureDeviceIn(BaseModel):
+    temperature: float
+    recorded_at: datetime
+    is_abnormal: bool
+
+
+class TemperatureLatestOut(BaseModel):
+    temp_log_id: int
+    temperature: float
+    recorded_at: datetime
+    is_abnormal: bool

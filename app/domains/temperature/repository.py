@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -100,9 +102,45 @@ def event_exists(db: Session, event_id: int) -> bool:
 
 
 def insert_action(db: Session, payload: dict) -> dict:
-    row = (
-        db.execute(text(INSERT_ACTION_SQL), payload)
-        .mappings()
-        .first()
-    )
+    row = db.execute(text(INSERT_ACTION_SQL), payload).mappings().first()
     return dict(row)
+
+
+INSERT_TEMPERATURE_LOG_SQL = """
+INSERT INTO temperature_log (
+    temperature,
+    recorded_at,
+    is_abnormal
+)
+VALUES (
+    :temperature,
+    :recorded_at,
+    :is_abnormal
+)
+RETURNING
+    temp_log_id,
+    temperature,
+    recorded_at,
+    is_abnormal;
+"""
+
+LATEST_TEMPERATURE_LOG_SQL = """
+SELECT
+    temp_log_id,
+    temperature,
+    recorded_at,
+    is_abnormal
+FROM temperature_log
+ORDER BY recorded_at DESC, temp_log_id DESC
+LIMIT 1;
+"""
+
+
+def insert_temperature_log(db: Session, payload: dict) -> dict:
+    row = db.execute(text(INSERT_TEMPERATURE_LOG_SQL), payload).mappings().first()
+    return dict(row)
+
+
+def fetch_latest_temperature_log(db: Session) -> dict | None:
+    row = db.execute(text(LATEST_TEMPERATURE_LOG_SQL)).mappings().first()
+    return dict(row) if row else None

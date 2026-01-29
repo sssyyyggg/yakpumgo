@@ -10,6 +10,7 @@ from app.domains.temperature.router import router as temperature_router
 
 app = FastAPI(
     title="Smart Fridge API",
+    root_path="/backend",
     docs_url="/docs",
     openapi_url="/openapi.json",
 )

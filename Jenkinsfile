@@ -26,15 +26,19 @@ pipeline {
                     // --name: 컨테이너 이름 (NPM이 이걸로 찾아감)
                     // --network npm: NPM과 같은 네트워크 사용 (중요!)
                     // --restart always: 서버 재부팅 시 자동 실행
-                    sh '''
-                        docker run -d \
-                        --name smart-fridge \
-                        --network npm \
-                        --restart always \
-                        -e REDIS_HOST=smart-fridge-redis \
-                        -e REDIS_PORT=6379 \
-                        smart-fridge
-                    '''
+
+                    // ✅ .env를 Jenkins Credentials에서 꺼내서 docker run에 주입
+                    withCredentials([file(credentialsId: 'smart-fridge-backend-env', variable: 'ENVFILE')]) {
+                        sh '''
+                            docker run -d \
+                            --name smart-fridge \
+                            --network npm \
+                            --restart always \
+                            -e REDIS_HOST=smart-fridge-redis \
+                            -e REDIS_PORT=6379 \
+                            smart-fridge
+                        '''
+                    }
                 }
             }
         }

@@ -14,6 +14,7 @@ ENDPOINTS = {
     "health": "/health",
     "temperature_latest": "/temperature/events/latest",
     "temperature_action": "/temperature/events/{event_id}/actions",
+    "temperature_device": "/temperature/device",
     "inventory_list": "/inventory",
     "inventory_update": "/inventory/{instance_id}",
     "inventory_timeline": "/inventory/{instance_id}/timeline",
@@ -71,6 +72,9 @@ class BackendApiClient:
     def post_temperature_action(self, event_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         endpoint = ENDPOINTS["temperature_action"].format(event_id=event_id)
         return self.post_json(endpoint, payload)
+
+    def post_temperature_device(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        return self.post_json(ENDPOINTS["temperature_device"], payload)
 
     def get_inventory_list(self) -> Dict[str, Any]:
         return self.get(ENDPOINTS["inventory_list"])

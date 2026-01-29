@@ -3,7 +3,7 @@ version: '3.8'
 services:
   voice-bot:
     # 현재 디렉토리의 Dockerfile로 빌드
-    build: .
+    build: ..
     container_name: voice-bot
 
     # 항상 재시작 (오류 발생 시 또는 젯슨 재부팅 시 자동 실행)

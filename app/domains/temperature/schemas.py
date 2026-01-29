@@ -8,7 +8,6 @@ from uuid import UUID
 from pydantic import BaseModel
 
 
-# ===== 기존 이벤트/액션 =====
 class ActionType(str, Enum):
     DOOR = "DOOR"
     CALL = "CALL"

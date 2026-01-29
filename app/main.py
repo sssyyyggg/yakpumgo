@@ -12,6 +12,8 @@ from app.domains.temperature.router import router as temperature_router
 from app.domains.dev_redis.router import router as redis_router
 from app.domains.user.router import router as user_router
 from app.domains.user.sse import router as user_sse_router
+from app.api.routes import sse
+
 
 app = FastAPI(
     title="Smart Fridge API",
@@ -28,6 +30,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(sse.router)
 
 @app.on_event("startup")
 def on_startup() -> None:

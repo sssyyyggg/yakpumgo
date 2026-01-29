@@ -9,7 +9,7 @@ S14P11A101/
     sensor_hub/
       sensor_hub.ino
   rpi/
-    uart_test.py
+    sensor_bridge.py
 ```
 
 ## 하드웨어 구성
@@ -65,11 +65,11 @@ python3 -m pip install pyserial
 
 #### 실행
 ```bash
-python3 rpi/uart_test.py
+python3 rpi/sensor_bridge.py
 ```
 
 #### 포트 설정
-기본 포트는 `rpi/uart_test.py` 상단의 `PORT = "/dev/ttyAMA0"` 입니다.
+기본 포트는 `rpi/sensor_bridge.py` 상단의 `PORT = "/dev/ttyAMA0"` 입니다.
 환경에 따라 아래 중 하나로 변경이 필요할 수 있습니다.
 - `/dev/serial0`
 - `/dev/ttyS0`
@@ -93,7 +93,7 @@ ms: 12345
 ```
 
 ## RFID 사용자 매핑
-`rpi/uart_test.py`에 등록된 UID는 아래와 같습니다.
+`rpi/sensor_bridge.py`에 등록된 UID는 아래와 같습니다.
 
 - 60E04A1A : 김간호사(최고권한)
 - 9DB8D22D : 이간호사(일반권한)

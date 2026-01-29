@@ -1,6 +1,6 @@
 from typing import Set
 import zxingcpp
-from vision.utils.qr_parser import is_valid
+from utils.qr_parser import is_valid
 
 
 class ScannerLogic:

@@ -19,25 +19,23 @@ pipeline {
         stage('Deploy') {
             steps {
                 script {
-                    // 1. 기존에 실행 중인 컨테이너가 있으면 삭제 (|| true로 에러 무시)
                     sh 'docker rm -f smart-fridge || true'
-                    
-                    // 2. 새 컨테이너 실행
-                    // --name: 컨테이너 이름 (NPM이 이걸로 찾아감)
-                    // --network npm: NPM과 같은 네트워크 사용 (중요!)
-                    // --restart always: 서버 재부팅 시 자동 실행
 
-                    // ✅ .env를 Jenkins Credentials에서 꺼내서 docker run에 주입
                     withCredentials([file(credentialsId: 'yakpumgo-backend-env', variable: 'ENVFILE')]) {
-                        sh '''
-                            docker run -d \
-                            --name smart-fridge \
-                            --network npm \
-                            --restart always \
-                            -e REDIS_HOST=smart-fridge-redis \
-                            -e REDIS_PORT=6379 \
+                        sh """
+                            set -eux
+                            echo '[jenkins] ENVFILE='${ENVFILE}
+                            ls -al "${ENVFILE}"
+
+                            docker run -d \\
+                            --name smart-fridge \\
+                            --network npm \\
+                            --restart always \\
+                            -v "${ENVFILE}:/code/.env:ro" \\
+                            -e REDIS_HOST=smart-fridge-redis \\
+                            -e REDIS_PORT=6379 \\
                             smart-fridge
-                        '''
+                        """
                     }
                 }
             }

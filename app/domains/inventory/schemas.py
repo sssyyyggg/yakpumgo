@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel
+from uuid import UUID
 
 
 class InventoryItemOut(BaseModel):
@@ -45,7 +46,7 @@ class InventoryUpdateOut(BaseModel):
 
 class InventoryInboundOut(BaseModel):
     created_at: datetime
-    session_id: str
+    session_id: UUID
     barcode_id: Optional[str] = None
     expires_at: Optional[datetime] = None
     remaining_value: float
@@ -54,7 +55,7 @@ class InventoryInboundOut(BaseModel):
 
 class InventoryOutboundOut(BaseModel):
     created_at: datetime
-    session_id: str
+    session_id: UUID
     remaining_value: float
     note: Optional[str] = None
     disposal_reason: Optional[str] = None

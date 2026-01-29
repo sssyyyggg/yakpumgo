@@ -37,7 +37,7 @@ def read_user(user_id: int, db: Session = Depends(get_db)) -> UserOut:
     return UserOut(name=row[0], role=row[1])
 
 
-@router.post("/tag", status_code=204)
+@router.post("/tag", response_model=UserOut)
 def tag_user(payload: TagEventIn, db: Session = Depends(get_db)):
     """
     '카드 태깅'이라는 행동(이벤트)은 여기서만 발생한다.
@@ -61,7 +61,7 @@ def tag_user(payload: TagEventIn, db: Session = Depends(get_db)):
             "occurred_at": datetime.now().replace(microsecond=0).isoformat() + "Z",
         }
     )
-    return
+    return user
 
 @router.post("/untag", status_code=204)
 def untag_user(payload: UnTagEventIn):

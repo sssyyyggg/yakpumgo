@@ -1,12 +1,15 @@
 from dotenv import load_dotenv
+
 load_dotenv()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from app.core.redis import close_redis, create_redis
 from app.domains.inventory.router import router as inventory_router
 from app.domains.temperature.router import router as temperature_router
+from app.domains.dev_redis.router import router as redis_router
 
 app = FastAPI(
     title="Smart Fridge API",
@@ -23,14 +26,44 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.on_event("startup")
+def on_startup() -> None:
+    r = create_redis()
+
+    try:
+        r.ping()
+        app.state.redis = r
+    except Exception:
+        # Redis down -> degraded mode
+        app.state.redis = None
+
+
+@app.on_event("shutdown")
+def on_shutdown() -> None:
+    r = getattr(app.state, "redis", None)
+    if r is not None:
+        close_redis(r)
+
+
 app.include_router(temperature_router)
 app.include_router(inventory_router)
+app.include_router(redis_router)
 
 
 class HealthOut(BaseModel):
     ok: bool
-
+    redis: bool
 
 @app.get("/health", response_model=HealthOut)
 def health() -> dict:
-    return {"ok": True}
+    r = getattr(app.state, "redis", None)
+    redis_ok = False
+    if r is not None:
+        try:
+            redis_ok = bool(r.ping())
+        except Exception:
+            redis_ok = False
+
+    return {"ok": True, "redis": redis_ok}
+

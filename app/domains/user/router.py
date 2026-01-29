@@ -61,7 +61,7 @@ def tag_user(payload: TagEventIn, db: Session = Depends(get_db)):
             "occurred_at": datetime.now().replace(microsecond=0).isoformat() + "Z",
         }
     )
-    return
+    return user
 
 @router.post("/untag", status_code=204)
 def untag_user(payload: UnTagEventIn):

@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  vision:
+    container_name: fridge-vision
+    build:
+      context: ./vision
+      dockerfile: Dockerfile
+
+    restart: always
+
+    ports:
+      - "8001:8000"
+
+    environment:
+      - TZ=Asia/Seoul
+
+    devices:
+      - /dev/video0:/dev/video0

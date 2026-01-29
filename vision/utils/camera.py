@@ -2,14 +2,10 @@ import cv2
 import threading
 import time
 
-CAMERA_DEV = 0
 
 class CameraStream:
     def __init__(self, debug_mode=False):
-        self.cap = cv2.VideoCapture(CAMERA_DEV)
-        # 카메라 해상도 설정 (속도 향상을 위해 적절히 조절)
-        # self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        # self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        self.cap = cv2.VideoCapture(0)
 
         self.current_frame = None
         self.is_running = False

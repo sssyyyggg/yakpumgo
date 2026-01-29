@@ -4,10 +4,14 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from contextlib import asynccontextmanager
 from utils.camera import CameraStream
 from utils.scanner import ScannerLogic
+# from fastapi.responses import StreamingResponse
+# import time
+# import io
+# import cv2
 
 
 # 전역 인스턴스 생성
-camera_stream = CameraStream(debug_mode=True)
+camera_stream = CameraStream()
 
 # 사용자별 상태 관리가 필요하다면 웹소켓 안에서 인스턴스 생성, 일단 전역으로 구현
 scanner_logic = ScannerLogic()
@@ -121,3 +125,21 @@ async def handle_receive(websocket: WebSocket):
     except WebSocketDisconnect:
         # 여기서 에러가 나면 상위 루프(receive_task.done())에서 감지됨
         print("[WS] 수신 루프 종료")
+
+# 카메라 영상 확인용 엔드포인트
+# def generate_frames():
+#     while True:
+#         frame = camera_stream.get_frame()
+#         if frame is not None:
+#             # 이미지를 jpg로 인코딩
+#             _, buffer = cv2.imencode('.jpg', frame)
+#             frame_bytes = buffer.tobytes()
+#             # MJPEG 포맷으로 전송
+#             yield (b'--frame\r\n'
+#                    b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+#         time.sleep(0.05)
+#
+#
+# @app.get("/video")
+# async def video_feed():
+#     return StreamingResponse(generate_frames(), media_type="multipart/x-mixed-replace; boundary=frame")

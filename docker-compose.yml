@@ -15,5 +15,7 @@ services:
     environment:
       - TZ=Asia/Seoul
 
+    privileged: true
+
     devices:
       - /dev/video0:/dev/video0

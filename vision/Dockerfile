@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # 5. 소스 코드 복사
 # .dockerignore에 정의된 파일은 제외하고 복사됩니다.
-COPY .. .
+COPY . .
 
 # 6. 서버 실행 (Uvicorn)
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

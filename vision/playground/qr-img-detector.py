@@ -1,6 +1,6 @@
 import cv2
 import zxingcpp
-from utils.qr_parser import DrugIdentifier
+from vision.utils.qr_parser import DrugIdentifier
 import os
 
 

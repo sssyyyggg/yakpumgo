@@ -1,4 +1,4 @@
 test*
-./datasets/*
+datasets/*
 !./datasets/*.py
 .env

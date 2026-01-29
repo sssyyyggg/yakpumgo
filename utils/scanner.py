@@ -1,7 +1,7 @@
 from typing import Set
-import cv2
 import zxingcpp
-from parser.qr_parser import DrugIdentifier
+from utils.qr_parser import is_valid
+
 
 class ScannerLogic:
     def __init__(self):
@@ -21,12 +21,8 @@ class ScannerLogic:
 
         results = []
         for obj in decoded_objects:
-
-            try:
-                data = DrugIdentifier.from_string(obj.text)
-                results.append(data)
-                print(data)
-            except:
-                pass
+            if is_valid(obj.text) and obj.text not in self.seen_codes:
+                self.seen_codes.add(obj.text)
+                results.append(obj.text)
 
         return results

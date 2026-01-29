@@ -1,6 +1,6 @@
 import cv2
 import zxingcpp
-from parser.qr_parser import DrugIdentifier
+from utils.qr_parser import DrugIdentifier
 import os
 import numpy as np  # 좌표 처리를 위해 필요할 수 있음
 

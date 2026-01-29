@@ -1,30 +1,37 @@
 import asyncio
 import json
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from camera import CameraStream
-from scanner import ScannerLogic
+from contextlib import asynccontextmanager
+from utils.camera import CameraStream
+from utils.scanner import ScannerLogic
 
-app = FastAPI()
 
 # 전역 인스턴스 생성
-camera_stream = CameraStream()
+camera_stream = CameraStream(debug_mode=True)
 
-
-# --- FastAPI 수명주기 관리 ---
-@app.on_event("startup")
-async def startup_event():
-    # 서버 켜질 때 카메라 워밍업 시작 (반응 속도 극대화)
-    camera_stream.start()
-
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    camera_stream.stop()
-
-
-# 사용자별 상태 관리가 필요하다면 웹소켓 안에서 인스턴스 생성
-# 여기서는 전역 예시
+# 사용자별 상태 관리가 필요하다면 웹소켓 안에서 인스턴스 생성, 일단 전역으로 구현
 scanner_logic = ScannerLogic()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # -----------------------------------------------------
+    # 1. [Startup] 서버 켜질 때 실행될 로직
+    # -----------------------------------------------------
+    print("[System] 📷 카메라 워밍업 시작...")
+    camera_stream.start()  # 스레드 시작
+
+    yield   # FastAPI가 요청을 받을 준비를 마침
+
+    # -----------------------------------------------------
+    # 2. [Shutdown] 서버 꺼질 때 (Ctrl+C 등) 실행될 로직
+    # -----------------------------------------------------
+    print("[System] 💤 카메라 리소스 정리 중...")
+    camera_stream.stop()  # 스레드 종료 및 카메라 자원 해제
+    print("[System] 👋 서버 종료 완료")
+
+
+# FastAPI 앱 생성 시 lifespan 파라미터 주입
+app = FastAPI(lifespan=lifespan)
 
 
 # --- WebSocket 엔드포인트 ---
@@ -32,26 +39,25 @@ scanner_logic = ScannerLogic()
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
 
+    receive_task = None
+
     try:
         # 수신 태스크 생성
         receive_task = asyncio.create_task(handle_receive(websocket))
 
-        # 송신 루프 (직접 구현)
+        # 송신 루프 (Main Loop: 카메라 → 프론트)
         while True:
-            # 1. 스캔 활성화 상태인지 확인
+            # 스캔 로직 수행
             if scanner_logic.active_scan:
-                # 2. 카메라 스레드에서 최신 프레임 빼오기
                 frame = camera_stream.get_frame()
-
                 if frame is not None:
-                    # 3. 인식 로직 수행 (CPU 바운드 작업은 여기서)
-                    # 비동기 루프를 막지 않기 위해 run_in_executor 사용 권장 (선택사항이나 고성능 필수시 적용)
+                    # 블로킹 방지를 위한 Executor 실행
                     loop = asyncio.get_running_loop()
                     new_codes = await loop.run_in_executor(None, scanner_logic.process, frame)
 
                     if new_codes:
                         await websocket.send_json({
-                            "type": "result",
+                            "type": "SCAN_RESULT",
                             "data": new_codes
                         })
 
@@ -61,26 +67,57 @@ async def websocket_endpoint(websocket: WebSocket):
                 # 스캔 중지 상태면 대기
                 await asyncio.sleep(0.1)
 
-            # 연결 확인용 (receive_task가 죽었는지 체크)
+            # 수신 태스크가 죽었는지(연결 끊김 등) 체크
             if receive_task.done():
                 break
-
     except WebSocketDisconnect:
-        print("Client Disconnected")
+        print("[WS] Client Disconnected")
+    except Exception as e:
+        print(f"[WS] Error: {e}")
     finally:
-        receive_task.cancel()
+        if receive_task and not receive_task.done():
+            receive_task.cancel()
+            try:
+                await receive_task
+            except asyncio.CancelledError:
+                pass  # 취소 에러는 자연스러운 것이므로 무시
+        print("[WS] Clean up finished")
 
 
 async def handle_receive(websocket: WebSocket):
+    """클라이언트로부터 명령을 수신하는 전용 태스크"""
     try:
         while True:
             data = await websocket.receive_text()
-            msg = json.loads(data)
-            if msg.get("command") == "START":
+
+            # JSON 파싱 에러 방지
+            try:
+                msg = json.loads(data)
+            except json.JSONDecodeError:
+                await websocket.send_json({
+                    "type": "ERROR",
+                    "data": "Invalid JSON format"
+                })
+                print("[WS] 잘못된 JSON 형식 수신됨", data, sep='\n')
+                continue
+
+            command = msg.get("action", '')
+            if command == "START":
                 scanner_logic.start_scan()
-                await websocket.send_json({"status": "started"})
-            elif msg.get("command") == "STOP":
+                await websocket.send_json({
+                    "type": "STATUS_CHANGE",
+                    "data": "started"
+                })
+                print("[WS] 스캔 시작 명령 수신")
+
+            elif command == "STOP":
                 scanner_logic.stop_scan()
-                await websocket.send_json({"status": "stopped"})
+                await websocket.send_json({
+                    "type": "STATUS_CHANGE",
+                    "data": "stopped"
+                })
+                print("[WS] 스캔 중지 명령 수신")
+
     except WebSocketDisconnect:
-        pass
+        # 여기서 에러가 나면 상위 루프(receive_task.done())에서 감지됨
+        print("[WS] 수신 루프 종료")

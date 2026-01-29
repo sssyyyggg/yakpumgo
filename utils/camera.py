@@ -2,10 +2,11 @@ import cv2
 import threading
 import time
 
+CAMERA_DEV = 0
 
 class CameraStream:
-    def __init__(self):
-        self.cap = cv2.VideoCapture(0)
+    def __init__(self, debug_mode=False):
+        self.cap = cv2.VideoCapture(CAMERA_DEV)
         # 카메라 해상도 설정 (속도 향상을 위해 적절히 조절)
         # self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         # self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -14,6 +15,8 @@ class CameraStream:
         self.is_running = False
         self.lock = threading.Lock()
         self.thread = None
+
+        self.debug_mode = debug_mode
 
     def start(self):
         if self.is_running:
@@ -35,6 +38,12 @@ class CameraStream:
                 # Thread-Safe하게 프레임 교체 (가장 최신 1장만 유지)
                 with self.lock:
                     self.current_frame = frame
+
+                if self.debug_mode:
+                    cv2.imshow("GS1 Reader", frame)
+                    if cv2.waitKey(1) & 0xFF == ord('q'):
+                        self.stop()
+                        break
             else:
                 time.sleep(0.1)  # 카메라 재연결 시도 등을 위한 대기
 
@@ -49,5 +58,10 @@ class CameraStream:
         self.is_running = False
         if self.thread:
             self.thread.join()
-        self.cap.release()
+
+        if self.cap.isOpened():
+            self.cap.release()
+
+        if self.debug_mode:
+            cv2.destroyAllWindows()
         print("Camera Thread Stopped.")

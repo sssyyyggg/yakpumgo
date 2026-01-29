@@ -3,6 +3,15 @@ from dataclasses import dataclass
 from typing import Optional
 
 
+def is_valid(text: str) -> bool:
+    # gs-128 형식이 맞는지 검사(단, 여러 정보가 아닌 GTIN이라도 정보 있으면 일단 True)
+    pattern = re.compile(r"\((\d{2})\)\s*([0-9]+)")
+    matches = pattern.findall(text)
+    if not matches:
+        return False
+    return True
+
+
 @dataclass(frozen=True)
 class DrugIdentifier:
     GTIN: str               # 상품식별코드

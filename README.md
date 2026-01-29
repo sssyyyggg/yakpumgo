@@ -1,29 +1,49 @@
-# Smart Fridge FastAPI (Demo)
+# Smart Fridge FastAPI
 
-스마트 냉장고 하드웨어에서 HTTP로 들어오는 센서 값을 FastAPI가 수신하고,
-받은 값을 터미널에 출력하는 최소 기능 데모입니다.
-
-## 목표
-- 냉장고 문 열림/닫힘 이벤트 수신
-- 수신 값 터미널 출력
-- 간단한 구조 + 본 프로젝트에 맞는 디렉토리 구성
+도메인 분리형 FastAPI 백엔드 예제입니다. `app/domains` 아래에 각 도메인별 라우터/서비스/스키마를 두는 구조이며,
+도메인 은 현재 논의중이여서 온도와, 재고만 존재합니다.
 
 ## 디렉토리 구조
 ```
 app/
-  api/
-    routes/
-      fridge.py
-    __init__.py
   __init__.py
   main.py
+  core/
+    __init__.py
+    config.py
+    db.py
+  domains/
+    __init__.py
+    inventory/
+      __init__.py
+      router.py
+      schemas.py
+      service.py
+      crud.py
+    temperature/
+      __init__.py
+      router.py
+      schemas.py
+      service.py
+      crud.py
 requirements.txt
 ```
 
-## 환경 설정 (Python 3.12 + venv)
+## 실행 환경
+- Python 3.12+
+- FastAPI, SQLAlchemy ORM(Session)
+- `.env` 파일 생성 필요 `.env.sample` 참고하여 postgre 값을 채워넣을것
+
+## 설치
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
@@ -32,30 +52,22 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
+```bash
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
 ## API
-### 문 열림/닫힘 이벤트
-```
-POST /fridge/door
-```
+### 공통
 
-요청 예시:
-```json
-{
-  "door_open": true,
-  "timestamp": "2026-01-19T10:00:00Z",
-  "source": "fridge-01"
-}
-```
+### inventory
 
-응답 예시:
-```json
-{
-  "received": true,
-  "door_open": true
-}
-```
 
-터미널 로그 예시:
+### temperature
+
+
+## DB 설정
+`app/core/config.py`에서 `DATABASE_URL` 환경변수를 읽습니다.
+예시:
 ```
-[FRIDGE] door=OPEN ts=2026-01-19T10:00:00Z src=fridge-01
+DATABASE_URL=postgresql+psycopg2://user:pass@localhost:5432/dbname
 ```

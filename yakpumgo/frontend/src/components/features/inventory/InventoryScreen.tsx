@@ -34,7 +34,6 @@ interface InventoryItem {
 export function InventoryScreen() {
   const navigate = useNavigate();
   const [activeFilters, setActiveFilters] = useState<FilterType[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<TabType>('all');
   const [selectedMasterId, setSelectedMasterId] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<string[]>(['m1', 'm2']); // 마스터 약품 ID 목록
@@ -169,14 +168,6 @@ export function InventoryScreen() {
   const filterInstanceData = (items: InventoryItem[]) => {
     let filtered = items;
 
-    // 검색어 필터
-    if (searchQuery) {
-      filtered = filtered.filter(item =>
-        item.medicineName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.lotNumber?.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-
     // 활성 필터 적용
     if (activeFilters.length > 0) {
       filtered = filtered.filter(item => {
@@ -207,13 +198,6 @@ export function InventoryScreen() {
 
     // 즐겨찾기만 표시
     filtered = filtered.filter(master => favorites.includes(master.id));
-
-    // 검색어 필터
-    if (searchQuery) {
-      filtered = filtered.filter(master =>
-        master.medicineName.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
 
     // 활성 필터 적용 - 해당 마스터에 속한 인스턴스가 있는지 확인
     if (activeFilters.length > 0) {
@@ -249,7 +233,6 @@ export function InventoryScreen() {
   const filterOptions = [
     { id: 'isolated' as FilterType, label: '격리', color: 'orange' },
     { id: 'disposal-pending' as FilterType, label: '폐기 대기', color: 'red' },
-    { id: 'expiry' as FilterType, label: '유효기한 임박/경과', color: 'yellow' },
     { id: 'narcotic' as FilterType, label: '향정', color: 'red' },
     { id: 'opened' as FilterType, label: '개봉', color: 'yellow' },
   ];
@@ -366,12 +349,6 @@ export function InventoryScreen() {
                             유효기한 경과
                           </span>
                         )}
-                        {item.isExpiryWarning && !item.isExpired && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-500 text-white text-xs font-bold rounded">
-                            <AlertTriangle className="w-3 h-3" />
-                            유효기한 임박
-                          </span>
-                        )}
                       </div>
 
                       {/* 정보 그리드 */}
@@ -442,100 +419,76 @@ export function InventoryScreen() {
         </div>
       </div>
 
-      {/* 검색 및 필터 */}
-      <div className="bg-white border-2 border-gray-300 rounded-lg p-4 mb-6">
-        {/* 탭: 전체 / 즐겨찾기 */}
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex gap-2">
-            <button
-              onClick={() => setActiveTab('all')}
-              className={`px-6 py-3 rounded-lg font-bold transition-colors ${
-                activeTab === 'all'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              전체 약품
-            </button>
-            <button
-              onClick={() => setActiveTab('favorites')}
-              className={`flex items-center gap-2 px-6 py-3 rounded-lg font-bold transition-colors ${
-                activeTab === 'favorites'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              <Star className={`w-5 h-5 ${activeTab === 'favorites' ? 'fill-white' : 'fill-none'}`} />
-              즐겨찾기
-            </button>
+      {/* 탭, 목록 요약 및 필터 */}
+      <div className="mb-6">
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    {/* 목록 요약 및 탭: 전체 / 즐겨찾기 */}
+                    <div className="flex items-center gap-4">
+                      <h3 className="text-lg font-bold">
+                        {activeTab === 'all' 
+                          ? `인스턴스 목록 (${filteredInstances.length}개)` 
+                          : `즐겨찾기 약품 (${filteredMasters.length}종)`}
+                      </h3>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setActiveTab('all')}
+                          className={`px-6 py-3 rounded-lg font-bold transition-colors ${
+                            activeTab === 'all'
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          }`}
+                        >
+                          전체 약품
+                        </button>
+                        <button
+                          onClick={() => setActiveTab('favorites')}
+                          className={`flex items-center gap-2 px-6 py-3 rounded-lg font-bold transition-colors ${
+                            activeTab === 'favorites'
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          }`}
+                        >
+                          <Star className={`w-5 h-5 ${activeTab === 'favorites' ? 'fill-white' : 'fill-none'}`} />
+                          즐겨찾기
+                        </button>
+                      </div>
+                    </div>
+          {/* 필터 버튼 */}
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2 text-gray-600">
+              <Filter className="w-5 h-5" />
+              <span className="font-semibold">필터:</span>
+            </div>
+            {filterOptions.map(option => (
+              <button
+                key={option.id}
+                onClick={() => toggleFilter(option.id)}
+                className={`px-4 py-2 rounded-lg font-semibold text-sm border-2 transition-colors ${
+                  activeFilters.includes(option.id)
+                    ? option.color === 'red'
+                      ? 'bg-red-100 border-red-400 text-red-700'
+                      : option.color === 'orange'
+                      ? 'bg-orange-100 border-orange-400 text-orange-700'
+                      : 'bg-yellow-100 border-yellow-400 text-yellow-700'
+                    : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                {option.label}
+                {activeFilters.includes(option.id) && (
+                  <X className="inline-block w-4 h-4 ml-1" />
+                )}
+              </button>
+            ))}
+
+            {activeFilters.length > 0 && (
+              <button
+                onClick={() => setActiveFilters([])}
+                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 underline"
+              >
+                필터 초기화
+              </button>
+            )}
           </div>
-        </div>
-
-        {/* 검색 */}
-        <div className="mb-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <input
-              type="text"
-              placeholder={activeTab === 'all' ? "약품명 또는 LOT 번호 검색..." : "약품명 검색..."}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-3 border-2 border-gray-300 rounded-lg font-semibold focus:outline-none focus:border-blue-500"
-            />
-          </div>
-        </div>
-
-        {/* 필터 버튼 */}
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2 text-gray-600">
-            <Filter className="w-5 h-5" />
-            <span className="font-semibold">필터:</span>
-          </div>
-          {filterOptions.map(option => (
-            <button
-              key={option.id}
-              onClick={() => toggleFilter(option.id)}
-              className={`px-4 py-2 rounded-lg font-semibold text-sm border-2 transition-colors ${
-                activeFilters.includes(option.id)
-                  ? option.color === 'red'
-                    ? 'bg-red-100 border-red-400 text-red-700'
-                    : option.color === 'orange'
-                    ? 'bg-orange-100 border-orange-400 text-orange-700'
-                    : 'bg-yellow-100 border-yellow-400 text-yellow-700'
-                  : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              {option.label}
-              {activeFilters.includes(option.id) && (
-                <X className="inline-block w-4 h-4 ml-1" />
-              )}
-            </button>
-          ))}
-
-          {activeFilters.length > 0 && (
-            <button
-              onClick={() => setActiveFilters([])}
-              className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 underline"
-            >
-              필터 초기화
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 결과 요약 */}
-      <div className="mb-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold">
-            {activeTab === 'all' 
-              ? `인스턴스 목록 (${filteredInstances.length}개)` 
-              : `즐겨찾기 약품 (${filteredMasters.length}종)`}
-          </h3>
-          {searchQuery && (
-            <span className="text-sm text-gray-600">
-              "{searchQuery}" 검색 결과
-            </span>
-          )}
         </div>
       </div>
 
@@ -594,12 +547,6 @@ export function InventoryScreen() {
                           <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
                             <AlertTriangle className="w-3 h-3" />
                             유효기한 경과
-                          </span>
-                        )}
-                        {item.isExpiryWarning && !item.isExpired && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-500 text-white text-xs font-bold rounded">
-                            <AlertTriangle className="w-3 h-3" />
-                            유효기한 임박
                           </span>
                         )}
                       </div>
@@ -681,12 +628,6 @@ export function InventoryScreen() {
                         <div className="flex items-center gap-3 mb-3">
                           <h4 className="font-bold text-lg">{master.medicineName}</h4>
                           <span className="text-sm text-gray-600">{master.category}</span>
-                          {hasIssues && (
-                            <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-100 text-orange-700 text-xs font-bold rounded">
-                              <AlertTriangle className="w-3 h-3" />
-                              주의 필요
-                            </span>
-                          )}
                         </div>
 
                         {/* 통계 정보 */}

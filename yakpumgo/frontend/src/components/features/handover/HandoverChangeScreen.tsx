@@ -181,23 +181,20 @@ export function HandoverChangeScreen() {
 
         <div className="flex-1 overflow-y-auto">
           <div className="max-w-3xl mx-auto space-y-6">
-            {/* 현재 담당자 */}
-            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-              <h3 className="font-bold text-lg mb-3">현재 담당자 (인계자)</h3>
-              <div className="inline-block px-4 py-2 bg-blue-100 border-2 border-blue-300 rounded-lg">
-                <span className="text-lg font-bold text-blue-800">{currentWorker}</span>
+            <div className="flex gap-4">
+              {/* 현재 담당자 */}
+              <div className="bg-white border-2 border-gray-300 rounded-lg p-6 flex-1">
+                <h3 className="font-bold text-lg mb-3">현재 담당자 (인계자)</h3>
+                <div className="inline-block px-4 py-2 bg-blue-100 border-2 border-blue-300 rounded-lg">
+                  <span className="text-lg font-bold text-blue-800">{currentWorker}</span>
+                </div>
               </div>
-            </div>
 
-            {/* 신규 담당자 안내 */}
-            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-              <h3 className="font-bold text-lg mb-3">신규 담당자 (인수자)</h3>
-              <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
-                <div className="flex items-start gap-3">
-                  <CreditCard className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
-                  <div className="text-sm text-blue-800">
-                    <strong>안내:</strong> 신규 담당자는 인수자 카드 태깅 시 자동으로 매핑됩니다.
-                  </div>
+              {/* 신규 담당자 안내 */}
+              <div className="bg-white border-2 border-gray-300 rounded-lg p-6 flex-1">
+                <h3 className="font-bold text-lg mb-3">신규 담당자 (인수자)</h3>
+                <div className="inline-block px-4 py-2 bg-gray-100 border-2 border-gray-300 rounded-lg">
+                  <span className="text-lg font-bold text-gray-700">카드 태깅 시 매핑</span>
                 </div>
               </div>
             </div>
@@ -210,7 +207,7 @@ export function HandoverChangeScreen() {
                   <button
                     key={reason}
                     onClick={() => setChangeReason(reason)}
-                    className={`px-6 py-4 rounded-lg font-semibold text-lg border-2 transition-all ${
+                    className={`px-6 py-4 rounded-lg font-semibold text-lg border-2 shadow-md hover:shadow-lg transition-all ${
                       changeReason === reason
                         ? 'bg-purple-600 text-white border-purple-600'
                         : 'bg-white text-gray-700 border-gray-300 hover:border-purple-400'

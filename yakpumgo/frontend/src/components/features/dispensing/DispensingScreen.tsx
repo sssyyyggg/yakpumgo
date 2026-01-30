@@ -6,7 +6,6 @@ import { useAuth } from '@/providers/AuthProvider';
 import { PartialUseModal } from '@/components/features/dispensing/PartialUseModal';
 import { DispensingDisposalModal } from '@/components/features/dispensing/DispensingDisposalModal';
 import { DispensingSummaryScreen } from '@/components/features/dispensing/DispensingSummaryScreen';
-import { SessionCompleteModal } from '@/components/features/auth/SessionCompleteModal';
 
 interface MedicineItem {
   id: string;
@@ -101,7 +100,6 @@ export function DispensingScreen() {
   const [selectedItem, setSelectedItem] = useState<MedicineItem | null>(null);
   const [disposingItem, setDisposingItem] = useState<MedicineItem | null>(null);
   const [showSummary, setShowSummary] = useState(false);
-  const [showCompleteModal, setShowCompleteModal] = useState(false);
 
   const dispensingItems = items.filter(item => !item.isDisposed);
   const disposedItems = items.filter(item => item.isDisposed);
@@ -209,17 +207,8 @@ export function DispensingScreen() {
 
   const handleFinalConfirm = () => {
     setShowSummary(false);
-    setShowCompleteModal(true);
-  };
-
-  const handleSessionComplete = (continueWork: boolean) => {
-    setShowCompleteModal(false);
-    if (continueWork) {
-      navigate('/');
-    } else {
-      logout();
-      navigate('/login');
-    }
+    // 업무 완료 후 모달을 띄우지 않고 바로 메인 화면으로 이동합니다.
+    navigate('/');
   };
 
   const handleBack = () => {
@@ -238,7 +227,7 @@ export function DispensingScreen() {
   const renderItemCard = (item: MedicineItem, isDisposedTab: boolean) => (
     <div
       key={item.id}
-      className={`bg-white border-2 rounded-lg p-4 ${
+      className={`bg-white border-2 rounded-lg p-2 flex flex-col justify-between h-48 shadow-md hover:shadow-lg transition-all ${
         item.isExpired
           ? 'border-red-400 bg-red-50'
           : item.isDispensed
@@ -246,171 +235,100 @@ export function DispensingScreen() {
           : 'border-gray-200'
       }`}
     >
-      <div className="flex items-start justify-between">
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <h4 className="font-bold text-lg">{item.medicineName}</h4>
-
-            {/* 상태 뱃지들 */}
-            {item.isPriority && !isDisposedTab && !item.isExpired && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-600 text-white text-xs font-bold rounded">
-                <Package className="w-3 h-3" />
-                우선 출고 대상
-              </span>
-            )}
-            {item.isNarcotic && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                <Shield className="w-3 h-3" />
-                향정
-              </span>
-            )}
-            {item.isExpired && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                유효기한 경과
-              </span>
-            )}
-            {item.isExpiryWarning && !item.isExpired && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-500 text-white text-xs font-bold rounded">
-                <AlertTriangle className="w-3 h-3" />
-                유효기한 임박
-              </span>
-            )}
-            {item.isOpened && !isDisposedTab && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-yellow-600 text-white text-xs font-bold rounded">
-                개봉됨
-              </span>
-            )}
-            {item.isDispensed && !isDisposedTab && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-600 text-white text-xs font-bold rounded">
-                <Check className="w-3 h-3" />
-                출고 완료
-              </span>
-            )}
-            {isDisposedTab && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-600 text-white text-xs font-bold rounded">
-                폐기 완료
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 text-sm mb-2">
-            <div>
-              <span className="text-gray-600">잔량:</span>
-              <span className="font-semibold ml-2">{item.remainingPercent}%</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-gray-500" />
-              <span className="text-gray-600">유효기한:</span>
-              <span className={`font-semibold ${item.isExpired ? 'text-red-600' : ''}`}>
-                {item.expiryDate}
-              </span>
-            </div>
-          </div>
-
-          {item.lotNumber && (
-            <div className="text-sm mb-2">
-              <span className="text-gray-600">LOT:</span>
-              <span className="font-semibold ml-2">{item.lotNumber}</span>
-            </div>
-          )}
-
-          {/* 출고 정보 */}
-          {item.isDispensed && !isDisposedTab && (
-            <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded">
-              <div className="text-sm space-y-1">
-                <div>
-                  <span className="text-gray-600">출고 유형:</span>
-                  <span className="font-semibold ml-2">
-                    {item.isFullyDispensed ? '전량 출고' : '부분 사용'}
-                  </span>
-                </div>
-                {!item.isFullyDispensed && (
-                  <>
-                    <div>
-                      <span className="text-gray-600">출고량:</span>
-                      <span className="font-semibold ml-2">{item.dispensedPercent}%</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-600">남은 잔량:</span>
-                      <span className="font-semibold ml-2">{item.remainingPercent}%</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 약품 주의 사항 */}
-          {item.warnings && item.warnings.length > 0 && !isDisposedTab && (
-            <div className="mt-3 p-3 bg-yellow-50 border border-yellow-300 rounded">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-yellow-600 flex-shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <div className="font-semibold text-yellow-800 text-sm mb-1">약품 주의 사항</div>
-                  <div className="space-y-1">
-                    {item.warnings.map((warning, idx) => (
-                      <div key={idx} className="text-sm text-yellow-700">• {warning}</div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 폐기 정보 */}
+      <div>
+        <div className="relative mb-1">
+          <h4 className="font-bold text-base line-clamp-2">{item.medicineName}</h4>
           {isDisposedTab && (
-            <div className="mt-3 p-3 bg-gray-50 border border-gray-300 rounded">
-              <div className="text-sm space-y-1">
-                <div>
-                  <span className="text-gray-600">폐기 사유:</span>
-                  <span className="font-semibold ml-2">{item.disposalReason}</span>
-                </div>
-                {item.disposalMemo && (
-                  <div>
-                    <span className="text-gray-600">메모:</span>
-                    <span className="ml-2">{item.disposalMemo}</span>
-                  </div>
-                )}
-                <div>
-                  <span className="text-gray-600">처리자:</span>
-                  <span className="font-semibold ml-2">{item.disposalBy}</span>
-                </div>
-              </div>
+            <span className="absolute bottom-0 right-0 inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-600 text-white text-xs font-bold rounded">
+              폐기 완료
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-1 text-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-gray-600">잔량:</span>
+            <span className="font-semibold">{item.remainingPercent}%</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <Calendar className="w-3 h-3 text-gray-500" />
+            <span className="text-gray-600">유효기한:</span>
+            <span className={`font-semibold ${item.isExpired ? 'text-red-600' : ''}`}>
+              {item.expiryDate}
+            </span>
+          </div>
+          {item.lotNumber && (
+            <div className="text-gray-600">
+              LOT: <span className="font-semibold">{item.lotNumber}</span>
             </div>
           )}
         </div>
 
-        {/* 액션 버튼 */}
-        {!isDisposedTab && (
-          <div className="flex items-center gap-2 ml-4">
-            {!item.isExpired && !item.isDispensed && (
-              <button
-                onClick={() => handlePartialUse(item)}
-                className="flex items-center gap-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded font-semibold text-white"
-              >
-                <Package className="w-5 h-5" />
-                출고
-              </button>
-            )}
-            {item.isExpired && (
-              <button
-                onClick={() => handleDispose(item)}
-                className="flex items-center gap-1 px-3 py-2 bg-red-100 hover:bg-red-200 rounded font-semibold text-red-600"
-              >
-                <Trash2 className="w-5 h-5" />
-                폐기
-              </button>
-            )}
-            <button
-              onClick={() => handleDelete(item.id)}
-              className="p-2 bg-gray-100 hover:bg-gray-200 rounded"
-              title="목록 제거"
-            >
-              <Trash2 className="w-5 h-5 text-gray-600" />
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap gap-1 mt-2">
+          {item.isPriority && !isDisposedTab && !item.isExpired && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-blue-600 text-white text-xs font-bold rounded">
+              <Package className="w-2.5 h-2.5" />
+              우선
+            </span>
+          )}
+          {item.isNarcotic && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+              <Shield className="w-2.5 h-2.5" />
+              향정
+            </span>
+          )}
+          {item.isExpired && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+              경과
+            </span>
+          )}
+          {item.isExpiryWarning && !item.isExpired && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-500 text-white text-xs font-bold rounded">
+              임박
+            </span>
+          )}
+          {item.isOpened && !isDisposedTab && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-yellow-600 text-white text-xs font-bold rounded">
+              개봉
+            </span>
+          )}
+          {item.isDispensed && !isDisposedTab && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-green-600 text-white text-xs font-bold rounded">
+              완료
+            </span>
+          )}
+        </div>
       </div>
+
+      {!isDisposedTab && (
+        <div className="flex items-center gap-2 mt-auto pt-2">
+          {!item.isExpired && !item.isDispensed && (
+            <button
+              onClick={() => handlePartialUse(item)}
+              className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-blue-600 hover:bg-blue-700 rounded font-semibold text-white text-sm"
+            >
+              <Package className="w-4 h-4" />
+              출고
+            </button>
+          )}
+          {item.isExpired && (
+            <button
+              onClick={() => handleDispose(item)}
+              className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-red-100 hover:bg-red-200 rounded font-semibold text-red-600 text-sm"
+            >
+              <Trash2 className="w-4 h-4" />
+              폐기
+            </button>
+          )}
+          <button
+            onClick={() => handleDelete(item.id)}
+            className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded"
+            title="목록 제거"
+          >
+            <Trash2 className="w-4 h-4 text-gray-600" />
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -459,43 +377,7 @@ export function DispensingScreen() {
             </div>
           </div>
 
-          {/* 스캔 영역 */}
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-4 mb-4">
-            <div className="flex items-center gap-6">
-              <div className="flex-shrink-0">
-                <motion.div
-                  animate={isScanning ? {
-                    scale: [1, 1.1, 1],
-                    opacity: [0.7, 1, 0.7],
-                  } : {}}
-                  transition={{
-                    duration: 1,
-                    repeat: isScanning ? Infinity : 0,
-                  }}
-                  className="bg-gray-100 rounded-lg p-4"
-                >
-                  <QrCode className="w-16 h-16 text-gray-600" />
-                </motion.div>
-              </div>
 
-              <div className="flex-1">
-                <h3 className="text-xl font-bold mb-2">
-                  {isScanning ? '스캔 중...' : 'QR 코드 또는 바코드를 스캔하세요'}
-                </h3>
-                <p className="text-gray-600 text-sm mb-3">
-                  출고할 약품의 QR 코드나 바코드를 스캐너에 인식시켜주세요.
-                </p>
-                <button
-                  onClick={handleScan}
-                  disabled={isScanning}
-                  className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300"
-                >
-                  <Plus className="w-5 h-5" />
-                  추가 스캔
-                </button>
-              </div>
-            </div>
-          </div>
 
           {/* 탭 영역 */}
           <div className="flex gap-2 mb-4">
@@ -524,35 +406,38 @@ export function DispensingScreen() {
           {/* 항목 리스트 */}
           <div className="flex-1 overflow-y-auto mb-4">
             {activeTab === 'dispensing' ? (
-              <>
-                <h3 className="text-lg font-bold mb-3">
-                  출고 리스트 ({dispensingItems.length}건)
-                </h3>
-                {dispensingItems.length === 0 ? (
-                  <div className="text-center py-12 text-gray-500">
-                    스캔된 항목이 없습니다
-                  </div>
-                ) : (
-                  <div className="space-y-3">
+              dispensingItems.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 py-12">
+                  <QrCode className="w-16 h-16 mb-4" />
+                  <p className="text-lg font-semibold">QR 코드 또는 바코드를 스캔하세요</p>
+                  <p className="text-sm">출고할 약품 목록이 여기에 표시됩니다</p>
+                </div>
+              ) : (
+                <>
+                  <h3 className="text-lg font-bold mb-3">
+                    출고 리스트 ({dispensingItems.length}건)
+                  </h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {dispensingItems.map((item) => renderItemCard(item, false))}
                   </div>
-                )}
-              </>
+                </>
+              )
             ) : (
-              <>
-                <h3 className="text-lg font-bold mb-3">
-                  폐기 리스트 ({disposedItems.length}건)
-                </h3>
-                {disposedItems.length === 0 ? (
-                  <div className="text-center py-12 text-gray-500">
-                    폐기 처리된 항목이 없습니다
-                  </div>
-                ) : (
-                  <div className="space-y-3">
+              disposedItems.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 py-12">
+                  <Trash2 className="w-16 h-16 mb-4" />
+                  <p className="text-lg font-semibold">폐기 처리된 항목이 없습니다</p>
+                </div>
+              ) : (
+                <>
+                  <h3 className="text-lg font-bold mb-3">
+                    폐기 리스트 ({disposedItems.length}건)
+                  </h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {disposedItems.map((item) => renderItemCard(item, true))}
                   </div>
-                )}
-              </>
+                </>
+              )
             )}
           </div>
 
@@ -574,14 +459,6 @@ export function DispensingScreen() {
               출고 확정 ({dispensingItems.filter(item => !item.isExpired).length}건)
             </button>
           </div>
-
-          {/* 세션 완료 모달 */}
-          <SessionCompleteModal
-            isOpen={showCompleteModal}
-            sessionType="출고"
-            onContinue={handleSessionComplete}
-            onComplete={handleSessionComplete}
-          />
 
           {/* 폐기 처리 모달 */}
           <DispensingDisposalModal

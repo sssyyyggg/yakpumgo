@@ -41,7 +41,7 @@ export function LogViewerScreen() {
   const [selectedMedicine, setSelectedMedicine] = useState('all');
   const [selectedSeverity, setSelectedSeverity] = useState<SeverityLevel>('all');
   const [selectedLog, setSelectedLog] = useState<SessionTimeline | null>(null);
-  const [showFilters, setShowFilters] = useState(true);
+  const [showFilters, setShowFilters] = useState(false);
 
   // 샘플 로그 데이터
   const logEntries: LogEntry[] = [

@@ -204,19 +204,7 @@ export function ExpiryManagementScreen() {
       </div>
 
       {/* 상태 배너 */}
-      <div className="grid grid-cols-2 gap-4 mb-6 flex-shrink-0">
-        <div className="bg-orange-50 border-2 border-orange-300 rounded-lg p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm text-gray-600 mb-1">유효기한 임박</div>
-              <div className="text-4xl font-bold text-orange-600">{warningItems.length}건</div>
-              <div className="text-xs text-gray-600 mt-1">30일 이내 만료 예정</div>
-            </div>
-            <div className="p-3 bg-orange-100 rounded-lg">
-              <AlertTriangle className="w-12 h-12 text-orange-600" />
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 gap-4 mb-6 flex-shrink-0">
 
         <div className="bg-red-50 border-2 border-red-300 rounded-lg p-6">
           <div className="flex items-center justify-between">

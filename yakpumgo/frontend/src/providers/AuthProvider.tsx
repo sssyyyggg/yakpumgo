@@ -1,16 +1,21 @@
 import React, {
   createContext,
   useContext,
-  useEffect,
-  useRef,
   useState,
   ReactNode,
-  useCallback,
 } from "react";
+
+// 백엔드에서 오는 사용자 정보 타입 정의
+export interface User {
+  id: number;
+  name: string;
+  role: string;
+}
 
 interface AuthContextType {
   isTagged: boolean;
-  currentWorker: string | null;
+  currentUser: User | null; // currentWorker 대신 currentUser 사용
+  login: (user: User) => void; // string 대신 User 객체를 받음
   logout: () => void;
 }
 
@@ -18,81 +23,46 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isTagged, setIsTagged] = useState(false);
-  const [currentWorker, setCurrentWorker] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null); // state 변경
 
-  // SSE 연결 객체를 AuthProvider가 소유 (어디서든 logout하면 끊을 수 있게)
-  const esRef = useRef<EventSource | null>(null);
+  const login = (user: User) => {
+    setIsTagged(true);
+    setCurrentUser(user); // user 객체 전체를 저장
+  };
 
-  // 로그아웃 상태에선 SSE 이벤트가 와도 무시하기 위한 플래그
-  const isLoggedOutRef = useRef<boolean>(false);
-
-  const stopSSE = useCallback(() => {
-    if (esRef.current) {
-      esRef.current.close();
-      esRef.current = null;
+  const logout = async () => {
+    if (!currentUser) {
+      // 이미 로그아웃 상태이거나 유저 정보가 없는 경우 즉시 종료
+      setIsTagged(false);
+      setCurrentUser(null);
+      return;
     }
-  }, []);
 
-  const startSSE = useCallback(() => {
-    // 이미 연결되어 있으면 중복 연결 방지
-    if (esRef.current) return;
+    try {
+      // 백엔드의 untag 엔드포인트 호출
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_BASE_URL}/user/untag`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ user_id: currentUser.id }),
+      });
 
-    const es = new EventSource(import.meta.env.VITE_SSE_URL);
-    esRef.current = es;
-
-    es.addEventListener("USER_TAGGED", (e: MessageEvent) => {
-      // 로그아웃 직후(또는 로그아웃 상태) 이벤트 무시
-      if (isLoggedOutRef.current) return;
-
-      try {
-        const payload = JSON.parse(e.data);
-        const name =
-          payload?.user?.name ??
-          payload?.name ??
-          payload?.user_name ??
-          null;
-
-        if (!name) return;
-
-        setIsTagged(true);
-        setCurrentWorker(name);
-
-        // 로그인 완료되면 SSE는 끊어도 됨(태깅은 “로그인 순간”만 필요)
-        stopSSE();
-      } catch {
-        // ignore
+      if (!response.ok) {
+        // API 호출이 실패한 경우
+        // 필요하다면 사용자에게 에러를 알리는 로직을 추가할 수 있습니다.
       }
-    });
+    } catch (error) {
+      // untag API 호출 중 에러 발생
+    } finally {
+      // API 호출 성공 여부와 관계없이 프론트엔드에서는 로그아웃 처리
+      setIsTagged(false);
+      setCurrentUser(null);
+    }
+  };
 
-    es.onerror = () => {
-      // 필요하면 로그만
-      // console.log("SSE error");
-    };
-  }, [stopSSE]);
+  const value = { isTagged, currentUser, login, logout }; // provider value 변경
 
-  // 앱 시작 시: 로그인 상태면 SSE 필요 없음 / 로그아웃 상태면 SSE 시작
-  // 여기서는 "항상 태깅 대기" 컨셉으로: 기본은 로그아웃 상태 → SSE 켬
-  useEffect(() => {
-    isLoggedOutRef.current = false;
-    if (!isTagged) startSSE();
-
-    return () => stopSSE();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 로그아웃: SSE 끊고 상태 초기화 (완전한 로그아웃)
-  const logout = useCallback(() => {
-    isLoggedOutRef.current = true; // 이벤트 무시
-    stopSSE();                     // SSE 즉시 끊기
-    setIsTagged(false);            // 상태 초기화
-    setCurrentWorker(null);
-    isLoggedOutRef.current = false;
-
-    // 로그아웃 후 다시 태깅 대기를 위해 SSE 다시 시작
-    startSSE();
-  }, [startSSE, stopSSE]);
-
-  const value = { isTagged, currentWorker, logout };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 

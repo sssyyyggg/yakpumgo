@@ -8,7 +8,7 @@ import { TemperatureAlertModal } from '@/components/features/temperature/Tempera
 // This component now acts as the main layout for all authenticated pages.
 // It contains the shared UI elements like the status bar and floating buttons.
 export function MainLayout() {
-  const { isTagged, currentWorker, logout } = useAuth();
+  const { isTagged, currentUser, logout } = useAuth();
   const navigate = useNavigate();
 
   // TODO: The state for temperature alerts should ideally be managed in a dedicated global state (e.g., a separate context or Zustand store).
@@ -36,7 +36,7 @@ export function MainLayout() {
     refrigeratorName: '3병동 약품냉장고',
     zone: 'A구역',
     manager: '김주임',
-    currentWorker: currentWorker,
+    currentWorker: currentUser,
     temperature: 4.2,
     temperatureStatus: 'normal' as const,
     lastCollectedAt: new Date(),

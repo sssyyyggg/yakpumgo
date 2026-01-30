@@ -111,18 +111,6 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm }: ReceivingSu
               </div>
             )}
 
-            {expiryWarningCount > 0 && (
-              <div className="flex items-start gap-3 p-4 bg-orange-50 border-2 border-orange-300 rounded-lg">
-                <AlertTriangle className="w-6 h-6 text-orange-600 flex-shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-orange-800 mb-1">유효기한 임박 ({expiryWarningCount}건)</p>
-                  <p className="text-sm text-orange-700">
-                    유효기한이 임박한 약품이 있습니다. 우선 사용 대상으로 관리해주세요.
-                  </p>
-                </div>
-              </div>
-            )}
-
             {temporaryItems.length > 0 && (
               <div className="flex items-start gap-3 p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg">
                 <Clock className="w-6 h-6 text-yellow-600 flex-shrink-0 mt-0.5" />

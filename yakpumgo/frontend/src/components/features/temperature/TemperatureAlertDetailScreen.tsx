@@ -500,38 +500,38 @@ export function TemperatureAlertDetailScreen() {
         </div>
       )}
 
-      {/* 헤더 */}
+      {/* 헤더 및 알림 정보 */}
       <div className={`${colors.bg} border-2 ${colors.border} rounded-lg p-6 mb-6`}>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <div className={`p-3 ${colors.iconBg} rounded-lg`}>
               <Thermometer className="w-8 h-8 text-white" />
             </div>
             <div>
               <h2 className="text-2xl font-bold">온도 이상 조치 입력</h2>
-              <p className="text-sm text-gray-600">발생한 온도 이상에 대한 원인과 조치를 기록합니다</p>
+              <p className="text-sm text-gray-600 mt-1">발생한 온도 이상에 대한 원인과 조치를 기록합니다</p>
             </div>
           </div>
-        </div>
-
-        {/* 알림 정보 */}
-        <div className="bg-white border-2 border-gray-300 rounded-lg p-4">
-          <div className="grid grid-cols-4 gap-4">
+          {/* 알림 정보 - 한 줄 배치 */}
+          <div className="flex items-center gap-6">
             <div className="text-center">
               <p className="text-xs text-gray-600 mb-1">현재 온도</p>
-              <p className={`text-2xl font-bold ${colors.text}`}>{alert.currentTemp.toFixed(1)}°C</p>
+              <p className={`text-xl font-bold ${colors.text}`}>{alert.currentTemp.toFixed(1)}°C</p>
             </div>
+            <div className="h-10 w-px bg-gray-400 opacity-50" />
             <div className="text-center">
               <p className="text-xs text-gray-600 mb-1">임계치</p>
-              <p className="text-2xl font-bold text-gray-700">{alert.threshold.toFixed(1)}°C</p>
+              <p className="text-xl font-bold text-gray-700">{alert.threshold.toFixed(1)}°C</p>
             </div>
+            <div className="h-10 w-px bg-gray-400 opacity-50" />
             <div className="text-center">
               <p className="text-xs text-gray-600 mb-1">발생 시각</p>
-              <p className="text-lg font-bold text-gray-900">{alert.startTime}</p>
+              <p className="text-base font-bold text-gray-900">{alert.startTime}</p>
             </div>
+            <div className="h-10 w-px bg-gray-400 opacity-50" />
             <div className="text-center">
               <p className="text-xs text-gray-600 mb-1">이탈 지속</p>
-              <p className="text-lg font-bold text-gray-900">{alert.duration}</p>
+              <p className="text-base font-bold text-gray-900">{alert.duration}</p>
             </div>
           </div>
         </div>
@@ -606,11 +606,11 @@ export function TemperatureAlertDetailScreen() {
               점검 체크리스트
               <span className="text-red-600">*</span>
             </h3>
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {checklistItems.map((item) => (
                 <label
                   key={item}
-                  className={`flex items-start gap-3 p-3 border-2 rounded-lg cursor-pointer transition-all ${
+                  className={`flex items-start gap-3 p-3 border-2 rounded-lg cursor-pointer transition-all h-full ${
                     checkedItems.includes(item)
                       ? 'border-green-500 bg-green-50'
                       : 'border-gray-300 hover:border-gray-400'

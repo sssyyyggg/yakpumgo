@@ -5,7 +5,7 @@ interface StatusBarProps {
   refrigeratorName: string;
   zone: string;
   manager: string;
-  currentWorker: string | null;
+  currentWorker: User | null; // prop 타입을 User 객체로 변경합니다.
   temperature: number;
   temperatureStatus: 'normal' | 'warning' | 'danger';
   lastCollectedAt: Date;
@@ -39,8 +39,8 @@ export function StatusBar({
   };
 
   const formatTime = (date: Date) => {
-    return date.toLocaleTimeString('ko-KR', { 
-      hour: '2-digit', 
+    return date.toLocaleTimeString('ko-KR', {
+      hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
     });
@@ -64,15 +64,18 @@ export function StatusBar({
               <div className="text-xs text-gray-500 mb-0.5">현재 담당자</div>
               <div className="font-semibold">{manager}</div>
             </div>
-            
+
             <div className="h-10 w-px bg-gray-300" />
-            
+
             <div>
               <div className="text-xs text-gray-500 mb-0.5">현재 근무자</div>
+
               <div className="font-semibold">
                 {currentWorker ? (
                   <span className="flex items-center gap-2">
-                    {currentWorker}
+                    {/* 이름과 역할을 함께 표시합니다. */}
+                    {currentWorker.name}
+                    <span className="text-gray-500 font-normal">({currentWorker.role})</span>
                     {isTagged && (
                       <button
                         onClick={handleLogout}
@@ -88,6 +91,18 @@ export function StatusBar({
                 )}
               </div>
             </div>
+            <div className="h-10 w-px bg-gray-300" />
+
+            <div>
+              <div className="text-xs text-gray-500 mb-0.5">시스템 상태</div>
+              <div
+                className={`font-semibold ${
+                  temperatureStatus === 'normal' ? 'text-green-600' : 'text-red-600'
+                }`}
+              >
+                {temperatureStatus === 'normal' ? '정상' : '주의'}
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center gap-6">
@@ -101,8 +116,8 @@ export function StatusBar({
                     <button
                       onClick={onViewAlert}
                       className={`ml-2 p-1 rounded-full animate-pulse ${
-                        temperatureStatus === 'danger' 
-                          ? 'bg-red-600 hover:bg-red-700' 
+                        temperatureStatus === 'danger'
+                          ? 'bg-red-600 hover:bg-red-700'
                           : 'bg-yellow-500 hover:bg-yellow-600'
                       }`}
                     >
@@ -111,9 +126,9 @@ export function StatusBar({
                   )}
                 </div>
               </div>
-              
+
               <div className="h-10 w-px bg-gray-300" />
-              
+
               <div>
                 <div className="text-xs text-gray-500 mb-0.5">마지막 수집</div>
                 <div className="font-mono text-sm">{formatTime(lastCollectedAt)}</div>

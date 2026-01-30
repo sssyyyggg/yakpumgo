@@ -1,3 +1,4 @@
+/* 사용하지 않지만 일단 냅두는 컴포넌트 나중에 지워도 됨 */
 import { CheckCircle } from 'lucide-react';
 
 interface SessionCompleteModalProps {

@@ -223,72 +223,74 @@ export function TemperatureDashboardScreen() {
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-6">
-        {/* 현재 온도 표시 */}
-        <div className={`border-2 rounded-lg p-6 ${getStatusBg(tempStatus)}`}>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm text-gray-600 mb-2">현재 온도</div>
-              <div className={`text-6xl font-bold ${getStatusColor(tempStatus)}`}>
-                {currentTemp}°C
+        {/* 현재 온도 및 통계 카드 */}
+        <div className="flex items-center gap-6">
+          {/* 현재 온도 표시 (축소) */}
+          <div className={`border-2 rounded-lg p-4 flex-1 ${getStatusBg(tempStatus)}`}>
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm text-gray-600 mb-1">현재 온도</div>
+                <div className={`text-4xl font-bold ${getStatusColor(tempStatus)}`}>
+                  {currentTemp}°C
+                </div>
+                <div className="mt-2 inline-flex items-center gap-2 px-2 py-1 bg-white border border-gray-300 rounded-full">
+                  <div className={`w-2 h-2 rounded-full ${
+                    tempStatus === 'normal' ? 'bg-green-500' :
+                    tempStatus === 'warning' ? 'bg-yellow-500' : 'bg-red-500'
+                  }`} />
+                  <span className="text-xs font-semibold">
+                    {tempStatus === 'normal' ? '정상' :
+                     tempStatus === 'warning' ? '주의' : '위험'}
+                  </span>
+                </div>
               </div>
-              <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 bg-white border border-gray-300 rounded-full">
-                <div className={`w-2 h-2 rounded-full ${
-                  tempStatus === 'normal' ? 'bg-green-500' :
-                  tempStatus === 'warning' ? 'bg-yellow-500' : 'bg-red-500'
-                }`} />
-                <span className="text-sm font-semibold">
-                  {tempStatus === 'normal' ? '정상' :
-                   tempStatus === 'warning' ? '주의' : '위험'}
-                </span>
+              <div className="text-right">
+                <div className="text-sm text-gray-600 mb-1">권장 범위</div>
+                <div className="text-xl font-bold text-gray-700">2~8°C</div>
+                <button
+                  onClick={() => setShowDoorLog(true)}
+                  className="mt-2 flex items-center gap-1.5 px-3 py-1.5 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 text-xs font-semibold"
+                >
+                  <DoorOpen className="w-3.5 h-3.5" />
+                  문 열림 로그
+                </button>
               </div>
             </div>
-
-            <div className="text-right">
-              <div className="text-sm text-gray-600 mb-1">권장 범위</div>
-              <div className="text-2xl font-bold text-gray-700">2~8°C</div>
-              <button
-                onClick={() => setShowDoorLog(true)}
-                className="mt-4 flex items-center gap-2 px-4 py-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 font-semibold"
-              >
-                <DoorOpen className="w-4 h-4" />
-                문 열림 로그
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* 통계 카드 */}
-        <div className="grid grid-cols-4 gap-4">
-          <div className="bg-white border-2 border-gray-200 rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingUp className="w-5 h-5 text-red-500" />
-              <span className="text-sm text-gray-600">최고 온도</span>
-            </div>
-            <div className="text-2xl font-bold text-gray-800">{maxTemp.toFixed(1)}°C</div>
           </div>
 
-          <div className="bg-white border-2 border-gray-200 rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <TrendingDown className="w-5 h-5 text-blue-500" />
-              <span className="text-sm text-gray-600">최저 온도</span>
+          {/* 통계 카드 (2x2 그리드) */}
+          <div className="grid grid-cols-2 gap-3 flex-1">
+            <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-1">
+                <TrendingUp className="w-4 h-4 text-red-500" />
+                <span className="text-xs text-gray-600">최고 온도</span>
+              </div>
+              <div className="text-xl font-bold text-gray-800">{maxTemp.toFixed(1)}°C</div>
             </div>
-            <div className="text-2xl font-bold text-gray-800">{minTemp.toFixed(1)}°C</div>
-          </div>
 
-          <div className="bg-white border-2 border-gray-200 rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <AlertTriangle className="w-5 h-5 text-orange-500" />
-              <span className="text-sm text-gray-600">이탈 횟수</span>
+            <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-1">
+                <TrendingDown className="w-4 h-4 text-blue-500" />
+                <span className="text-xs text-gray-600">최저 온도</span>
+              </div>
+              <div className="text-xl font-bold text-gray-800">{minTemp.toFixed(1)}°C</div>
             </div>
-            <div className="text-2xl font-bold text-gray-800">{deviationCount}회</div>
-          </div>
 
-          <div className="bg-white border-2 border-gray-200 rounded-lg p-4">
-            <div className="flex items-center gap-2 mb-2">
-              <Clock className="w-5 h-5 text-purple-500" />
-              <span className="text-sm text-gray-600">누적 이탈 시간</span>
+            <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-1">
+                <AlertTriangle className="w-4 h-4 text-orange-500" />
+                <span className="text-xs text-gray-600">이탈 횟수</span>
+              </div>
+              <div className="text-xl font-bold text-gray-800">{deviationCount}회</div>
             </div>
-            <div className="text-2xl font-bold text-gray-800">{totalDeviationTime}분</div>
+
+            <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-1">
+                <Clock className="w-4 h-4 text-purple-500" />
+                <span className="text-xs text-gray-600">누적 이탈 시간</span>
+              </div>
+              <div className="text-xl font-bold text-gray-800">{totalDeviationTime}분</div>
+            </div>
           </div>
         </div>
 
@@ -388,101 +390,95 @@ export function TemperatureDashboardScreen() {
               최근 온도 이상 이벤트가 없습니다
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
               {alertEvents.map(event => (
                 <div
                   key={event.id}
-                  className={`border-2 rounded-lg p-4 ${
+                  className={`border-2 rounded-lg p-4 flex flex-col justify-between ${
                     event.level === 'danger'
                       ? 'border-red-300 bg-red-50'
                       : 'border-yellow-300 bg-yellow-50'
                   }`}
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-3">
-                        <AlertTriangle className={`w-5 h-5 ${
-                          event.level === 'danger' ? 'text-red-600' : 'text-yellow-600'
-                        }`} />
-                        <span className="font-bold">온도 이상 감지</span>
-                        <span className={`px-2 py-1 text-xs font-bold rounded ${
-                          event.level === 'danger'
-                            ? 'bg-red-600 text-white'
-                            : 'bg-yellow-600 text-white'
-                        }`}>
-                          {event.level === 'danger' ? '위험' : '주의'}
-                        </span>
-                        <span className={`px-2 py-1 text-xs font-bold rounded ${
-                          event.actionStatus === 'completed'
-                            ? 'bg-green-600 text-white'
-                            : 'bg-gray-600 text-white'
-                        }`}>
-                          {event.actionStatus === 'completed' ? '조치 완료' : '미조치'}
-                        </span>
+                  <div>
+                    <div className="flex items-center gap-2 mb-3 flex-wrap">
+                      <AlertTriangle className={`w-5 h-5 ${
+                        event.level === 'danger' ? 'text-red-600' : 'text-yellow-600'
+                      }`} />
+                      <span className="font-bold">온도 이상 감지</span>
+                      <span className={`px-2 py-1 text-xs font-bold rounded ${
+                        event.level === 'danger'
+                          ? 'bg-red-600 text-white'
+                          : 'bg-yellow-600 text-white'
+                      }`}>
+                        {event.level === 'danger' ? '위험' : '주의'}
+                      </span>
+                      <span className={`px-2 py-1 text-xs font-bold rounded ${
+                        event.actionStatus === 'completed'
+                          ? 'bg-green-600 text-white'
+                          : 'bg-gray-600 text-white'
+                      }`}>
+                        {event.actionStatus === 'completed' ? '조치 완료' : '미조치'}
+                      </span>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-3">
+                      <div>
+                        <div className="text-gray-600">발생 시각</div>
+                        <div className="font-semibold mt-1">{event.startTime}</div>
                       </div>
-                      
-                      <div className="grid grid-cols-4 gap-4 text-sm mb-2">
-                        <div>
-                          <Clock className="w-3 h-3 inline mr-1 text-gray-500" />
-                          <span className="text-gray-600">발생 시각:</span>
-                          <div className="font-semibold mt-1">{event.startTime}</div>
-                        </div>
-                        <div>
-                          <TrendingUp className="w-3 h-3 inline mr-1 text-red-500" />
-                          <span className="text-gray-600">최고 온도:</span>
-                          <div className="font-semibold text-red-600 mt-1">{event.maxTemp.toFixed(1)}°C</div>
-                        </div>
-                        <div>
-                          <TrendingDown className="w-3 h-3 inline mr-1 text-blue-500" />
-                          <span className="text-gray-600">최저 온도:</span>
-                          <div className="font-semibold text-blue-600 mt-1">{event.minTemp.toFixed(1)}°C</div>
-                        </div>
-                        <div>
-                          <Clock className="w-3 h-3 inline mr-1 text-gray-500" />
-                          <span className="text-gray-600">지속 시간:</span>
-                          <div className="font-semibold mt-1">{event.duration}</div>
-                        </div>
+                      <div>
+                        <div className="text-gray-600">최고 온도</div>
+                        <div className="font-semibold text-red-600 mt-1">{event.maxTemp.toFixed(1)}°C</div>
                       </div>
-
-                      {event.actionStatus === 'completed' && event.actionBy && (
-                        <div className="mt-3 p-3 bg-white border border-gray-300 rounded">
-                          <div className="flex items-start gap-2">
-                            <CheckCircle className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" />
-                            <div className="text-sm">
-                              <p className="font-semibold text-green-800">
-                                조치 완료 - {event.actionBy}
-                              </p>
-                              <p className="text-gray-700 mt-1">{event.actionDetails}</p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                      <div>
+                        <div className="text-gray-600">최저 온도</div>
+                        <div className="font-semibold text-blue-600 mt-1">{event.minTemp.toFixed(1)}°C</div>
+                      </div>
+                      <div>
+                        <div className="text-gray-600">지속 시간</div>
+                        <div className="font-semibold mt-1">{event.duration}</div>
+                      </div>
                     </div>
 
-                    {event.actionStatus === 'pending' && (
-                      <button
-                        onClick={() => {
-                          const alertData = {
-                            id: event.id,
-                            level: event.level,
-                            currentTemp: event.maxTemp,
-                            threshold: event.level === 'danger' ? 9.0 : 7.0,
-                            startTime: event.startTime,
-                            duration: event.duration,
-                            location: '3병동 약품냉장고',
-                          };
-                          navigate('/temperature-alert', { state: { alert: alertData } });
-                        }}
-                        className={`ml-4 px-4 py-2 rounded-lg font-semibold text-white hover:opacity-90 whitespace-nowrap ${
-                          event.level === 'danger'
-                            ? 'bg-red-600 hover:bg-red-700'
-                            : 'bg-yellow-600 hover:bg-yellow-700'
-                        }`}
-                      >
-                        조치하기
-                      </button>
+                    {event.actionStatus === 'completed' && event.actionBy && (
+                      <div className="mt-3 p-3 bg-white border border-gray-300 rounded">
+                        <div className="flex items-start gap-2">
+                          <CheckCircle className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" />
+                          <div className="text-sm">
+                            <p className="font-semibold text-green-800">
+                              조치 완료 - {event.actionBy}
+                            </p>
+                            <p className="text-gray-700 mt-1">{event.actionDetails}</p>
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
+
+                  {event.actionStatus === 'pending' && (
+                    <button
+                      onClick={() => {
+                        const alertData = {
+                          id: event.id,
+                          level: event.level,
+                          currentTemp: event.maxTemp,
+                          threshold: event.level === 'danger' ? 9.0 : 7.0,
+                          startTime: event.startTime,
+                          duration: event.duration,
+                          location: '3병동 약품냉장고',
+                        };
+                        navigate('/temperature-alert', { state: { alert: alertData } });
+                      }}
+                      className={`w-full mt-4 px-4 py-2 rounded-lg font-semibold text-white hover:opacity-90 whitespace-nowrap ${
+                        event.level === 'danger'
+                          ? 'bg-red-600 hover:bg-red-700'
+                          : 'bg-yellow-600 hover:bg-yellow-700'
+                      }`}
+                    >
+                      조치하기
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -497,55 +493,50 @@ export function TemperatureDashboardScreen() {
               최근 온도 이탈 이벤트가 없습니다
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
               {deviationEvents.map(event => (
                 <button
                   key={event.id}
                   onClick={() => setSelectedEvent(event)}
-                  className={`w-full text-left border-2 rounded-lg p-4 hover:shadow-md transition-shadow ${
+                  className={`w-full text-left border-2 rounded-lg p-4 hover:shadow-md transition-shadow h-full flex flex-col justify-between ${
                     event.status === 'danger'
                       ? 'border-red-300 bg-red-50'
                       : 'border-yellow-300 bg-yellow-50'
                   }`}
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-2">
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
                         <AlertTriangle className={`w-5 h-5 ${
                           event.status === 'danger' ? 'text-red-600' : 'text-yellow-600'
                         }`} />
                         <span className="font-bold">온도 이탈 감지</span>
-                        <span className={`px-2 py-1 text-xs font-bold rounded ${
-                          event.status === 'danger'
-                            ? 'bg-red-600 text-white'
-                            : 'bg-yellow-600 text-white'
-                        }`}>
-                          {event.status === 'danger' ? '위험' : '주의'}
-                        </span>
                       </div>
-                      <div className="grid grid-cols-3 gap-4 text-sm">
-                        <div>
-                          <span className="text-gray-600">발생 시간:</span>
-                          <span className="font-semibold ml-2">{event.timestamp}</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-600">최고 온도:</span>
-                          <span className="font-semibold ml-2 text-red-600">{event.temperature}°C</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-600">지속 시간:</span>
-                          <span className="font-semibold ml-2">{event.duration}분</span>
-                        </div>
+                      <span className={`px-2 py-1 text-xs font-bold rounded ${
+                        event.status === 'danger'
+                          ? 'bg-red-600 text-white'
+                          : 'bg-yellow-600 text-white'
+                      }`}>
+                        {event.status === 'danger' ? '위험' : '주의'}
+                      </span>
+                    </div>
+                    <div className="space-y-2 text-sm">
+                      <div>
+                        <span className="text-gray-600">발생 시간:</span>
+                        <span className="font-semibold ml-2">{event.timestamp}</span>
                       </div>
-                      {event.details && (
-                        <div className="mt-2 text-sm text-gray-600">
-                          {event.details}
-                        </div>
-                      )}
+                      <div>
+                        <span className="text-gray-600">최고 온도:</span>
+                        <span className="font-semibold ml-2 text-red-600">{event.temperature}°C</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-600">지속 시간:</span>
+                        <span className="font-semibold ml-2">{event.duration}분</span>
+                      </div>
                     </div>
-                    <div className="ml-4 text-sm text-gray-500">
-                      상세 &gt;
-                    </div>
+                  </div>
+                  <div className="mt-2 text-sm text-gray-500 text-right">
+                    상세 &gt;
                   </div>
                 </button>
               ))}

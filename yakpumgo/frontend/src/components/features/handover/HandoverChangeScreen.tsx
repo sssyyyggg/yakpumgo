@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/providers/AuthProvider';
+import { useAuth, User } from '@/providers/AuthProvider'; // User 타입도 임포트
 import { Users, CreditCard, Mic, MicOff, ClipboardCheck, CheckCircle, AlertTriangle, Package, Shield, ArrowLeft } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -18,10 +18,10 @@ interface InventoryItem {
 
 export function HandoverChangeScreen() {
   const navigate = useNavigate();
-  const { currentWorker, login } = useAuth();
+  const { currentUser, login, logout } = useAuth();
 
   const [screenState, setScreenState] = useState<ScreenState>('input');
-  const [newWorker, setNewWorker] = useState('');
+  const [newWorker, setNewWorker] = useState<User | null>(null); // User 타입으로 변경
   const [changeReason, setChangeReason] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [memoText, setMemoText] = useState('');
@@ -76,7 +76,12 @@ export function HandoverChangeScreen() {
     };
   }, [isRecording]);
 
-  const workers = ['이간호사', '최약사', '정간호사', '강약사'];
+  const workers: User[] = [
+    { id: 2, name: '이간호사', role: '간호사' },
+    { id: 3, name: '최약사', role: '약사' },
+    { id: 4, name: '정간호사', role: '간호사' },
+    { id: 5, name: '강약사', role: '약사' },
+  ];
   const reasons = ['교대 근무', '휴가/외출', '긴급 상황', '업무 조정'];
 
   const handleStartRecording = () => {
@@ -130,6 +135,8 @@ export function HandoverChangeScreen() {
     setIsTagging(true);
     setTimeout(() => {
       setIsTagging(false);
+      // 현재 유저 로그아웃 처리
+      logout();
       setScreenState('handover-complete');
     }, 1500);
   };
@@ -139,7 +146,7 @@ export function HandoverChangeScreen() {
     setTimeout(() => {
       setIsTagging(false);
       // 카드 태깅으로 신규 담당자 자동 매핑 (시뮬레이션)
-      const taggedWorker = workers.find(w => w !== currentWorker) || '이간호사';
+      const taggedWorker = workers.find(w => w.id !== currentUser?.id) || workers[0];
       setNewWorker(taggedWorker);
       setScreenState('complete');
       setTimeout(() => {
@@ -186,7 +193,7 @@ export function HandoverChangeScreen() {
               <div className="bg-white border-2 border-gray-300 rounded-lg p-6 flex-1">
                 <h3 className="font-bold text-lg mb-3">현재 담당자 (인계자)</h3>
                 <div className="inline-block px-4 py-2 bg-blue-100 border-2 border-blue-300 rounded-lg">
-                  <span className="text-lg font-bold text-blue-800">{currentWorker}</span>
+                  <span className="text-lg font-bold text-blue-800">{currentUser?.name || '미태깅'}</span>
                 </div>
               </div>
 
@@ -242,7 +249,7 @@ export function HandoverChangeScreen() {
         <div className="mt-6">
           <button
             onClick={handleStartAudit}
-            disabled={!changeReason}
+            disabled={!changeReason || !currentUser}
             className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-lg hover:bg-purple-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
           >
             <Users className="w-6 h-6" />
@@ -261,7 +268,7 @@ export function HandoverChangeScreen() {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-gray-600 mb-1">담당자 변경 진행 중</div>
-              <h2 className="font-bold text-xl">{currentWorker} → 신규 담당자</h2>
+              <h2 className="font-bold text-xl">{currentUser?.name} → 신규 담당자</h2>
             </div>
             <div className="text-right">
               <div className="text-xs text-gray-600">1/4 단계</div>
@@ -368,7 +375,7 @@ export function HandoverChangeScreen() {
             <div className="text-center">
               <CreditCard className="w-20 h-20 mx-auto mb-4 text-purple-600 animate-pulse" />
               <p className="text-2xl font-bold mb-2">카드 인식 중...</p>
-              <p className="text-gray-600 text-lg">인계자({currentWorker}) 카드를 태깅하세요</p>
+              <p className="text-gray-600 text-lg">인계자({currentUser?.name}) 카드를 태깅하세요</p>
             </div>
           </div>
         )}
@@ -377,7 +384,7 @@ export function HandoverChangeScreen() {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-gray-600 mb-1">담당자 변경 진행 중</div>
-              <h2 className="font-bold text-xl">{currentWorker} → {newWorker}</h2>
+              <h2 className="font-bold text-xl">{currentUser?.name} → {newWorker?.name}</h2>
             </div>
             <div className="flex items-center gap-6">
               <div className="text-center">
@@ -511,7 +518,7 @@ export function HandoverChangeScreen() {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-gray-600 mb-1">담당자 변경 진행 중</div>
-              <h2 className="font-bold text-xl">{currentWorker} → 신규 담당자</h2>
+              <h2 className="font-bold text-xl">{currentUser?.name} → 신규 담당자</h2>
             </div>
             <div className="text-right">
               <div className="text-xs text-gray-600">3/4 단계</div>
@@ -529,7 +536,7 @@ export function HandoverChangeScreen() {
                 </div>
                 <h3 className="text-2xl font-bold mb-2">인계자 카드를 태깅하세요</h3>
                 <p className="text-gray-600">
-                  인수인계 확정을 위해 인계자({currentWorker})의 RFID 카드를 태깅합니다
+                  인수인계 확정을 위해 인계자({currentUser?.name})의 RFID 카드를 태깅합니다
                 </p>
               </div>
 
@@ -582,7 +589,7 @@ export function HandoverChangeScreen() {
             <CheckCircle className="w-8 h-8 text-green-600" />
             <div>
               <div className="text-sm text-gray-600 mb-1">인계자 태깅 완료</div>
-              <h2 className="font-bold text-xl">{currentWorker}의 근무가 종료됩니다</h2>
+              <h2 className="font-bold text-xl">{currentUser?.name}의 근무가 종료됩니다</h2>
             </div>
           </div>
         </div>
@@ -611,7 +618,7 @@ export function HandoverChangeScreen() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <span className="text-gray-600">인계자:</span>
-                      <span className="font-semibold ml-2">{currentWorker}</span>
+                      <span className="font-semibold ml-2">{currentUser?.name}</span>
                     </div>
                     <div>
                       <span className="text-gray-600">인수자:</span>
@@ -664,7 +671,7 @@ export function HandoverChangeScreen() {
               <CheckCircle className="w-20 h-20 mx-auto mb-4 text-green-600" />
               <h3 className="text-2xl font-bold mb-2">인수인계가 완료되었습니다</h3>
               <p className="text-gray-600">
-                {newWorker}님의 근무가 시작됩니다
+                {newWorker?.name}님의 근무가 시작됩니다
               </p>
             </div>
 
@@ -674,11 +681,11 @@ export function HandoverChangeScreen() {
               <div className="grid grid-cols-2 gap-4 text-sm mb-4">
                 <div>
                   <span className="text-gray-600">인계자:</span>
-                  <span className="font-semibold ml-2">{currentWorker}</span>
+                  <span className="font-semibold ml-2">{currentUser?.name}</span>
                 </div>
                 <div>
                   <span className="text-gray-600">인수자:</span>
-                  <span className="font-semibold ml-2">{newWorker}</span>
+                  <span className="font-semibold ml-2">{newWorker?.name}</span>
                 </div>
                 <div>
                   <span className="text-gray-600">변경 사유:</span>
@@ -723,7 +730,7 @@ export function HandoverChangeScreen() {
                 <div className="flex items-start gap-3">
                   <CheckCircle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
                   <div className="text-sm text-blue-700">
-                    <strong>근무 로그 기록:</strong> {currentWorker}의 근무 종료 및 {newWorker}의 근무 시작이 기록되었습니다.
+                    <strong>근무 로그 기록:</strong> {currentUser?.name}의 근무 종료 및 {newWorker?.name}의 근무 시작이 기록되었습니다.
                   </div>
                 </div>
               </div>

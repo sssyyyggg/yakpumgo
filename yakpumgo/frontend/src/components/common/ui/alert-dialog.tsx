@@ -28,6 +28,7 @@ function AlertDialogPortal({
   );
 }
 
+
 function AlertDialogOverlay({
   className,
   ...props
@@ -36,7 +37,8 @@ function AlertDialogOverlay({
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
       className={cn(
-        "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50",
+        // 뒤 배경은 반투명한 검은색으로 유지하고 약간의 블러 효과를 줍니다.
+        "fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
         className,
       )}
       {...props}
@@ -54,7 +56,9 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg",
+          // 중요: bg-white를 명시하여 모달 내부가 비치지 않게 합니다.
+          "fixed left-[50%] top-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border bg-white p-6 shadow-2xl duration-200 sm:max-w-lg",
+          "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
         {...props}
@@ -62,6 +66,7 @@ function AlertDialogContent({
     </AlertDialogPortal>
   );
 }
+
 
 function AlertDialogHeader({
   className,
@@ -124,7 +129,13 @@ function AlertDialogAction({
 }: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
   return (
     <AlertDialogPrimitive.Action
-      className={cn(buttonVariants(), className)}
+      // 1. variant: "default"를 명시하여 기본 검정 배경을 불러옵니다.
+      // 2. 만약 그래도 안 변한다면 bg-slate-900 등 직접 배경색 클래스를 추가합니다.
+      className={cn(
+        buttonVariants({ variant: "default" }), 
+        "bg-slate-900 text-white hover:bg-slate-800", // 검은색 배경 강제 적용
+        className
+      )}
       {...props}
     />
   );

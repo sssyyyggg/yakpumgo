@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users, Calendar, ChevronRight, X, Package, AlertTriangle, CheckCircle, Shield, ArrowLeft } from 'lucide-react';
+import { useAuth } from '@/providers/AuthProvider'; // useAuth 임포트
+import { Users, Calendar, ChevronRight, X, Package, AlertTriangle, CheckCircle, Shield, ArrowLeft, ChevronsRight } from 'lucide-react';
 
 interface HandoverItem {
   medicineId: string;
@@ -29,6 +30,7 @@ interface HandoverRecord {
 
 export function HandoverScreen() {
   const navigate = useNavigate();
+  const { currentUser } = useAuth(); // 현재 사용자 정보 가져오기
   const [selectedRecord, setSelectedRecord] = useState<HandoverRecord | null>(null);
 
   // 샘플 데이터
@@ -157,10 +159,34 @@ export function HandoverScreen() {
           </div>
           <div>
             <h2 className="font-bold text-xl mb-1">인수인계</h2>
-            <p className="text-sm text-gray-600">교대 근무 시 인수인계 기록을 조회합니다</p>
+            <p className="text-sm text-gray-600">교대 근무 시 인수인계 기록을 조회하고, 새 인수인계를 시작합니다.</p>
           </div>
         </div>
       </div>
+      
+      {/* 새 인수인계 시작 */}
+      <div className="bg-white border-2 border-blue-200 rounded-lg p-6 mb-6">
+        <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-bold text-lg mb-2">새 인수인계 시작</h3>
+              <div className="text-sm text-gray-600">
+                  현재 근무자(인계자): <span className="font-bold text-blue-600">{currentUser?.name || '미태깅'}</span>
+              </div>
+               <p className="text-xs text-gray-500 mt-1">
+                인수받을 근무자가 태깅하면 인수인계가 시작됩니다.
+              </p>
+            </div>
+            <button
+                onClick={() => navigate('/handover-change')}
+                disabled={!currentUser}
+                className="flex items-center gap-2 px-6 py-4 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+            >
+                <ChevronsRight className="w-5 h-5" />
+                <span>인수인계</span>
+            </button>
+        </div>
+      </div>
+
 
       {/* 인수인계 리스트 */}
       <div className="flex-1 overflow-y-auto">

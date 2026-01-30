@@ -101,7 +101,7 @@ export function MainLayout() {
           onClick={simulateTemperatureAlert}
           className="fixed bottom-6 left-6 px-4 py-2 bg-red-600 text-white rounded-lg font-bold shadow-lg hover:bg-red-700 text-sm z-40"
         >
-          🔔 온도 알림 시뮬레이션
+          🔔 온도 알림
         </button>
       )}
 

@@ -6,6 +6,16 @@ import { useAuth } from '@/providers/AuthProvider';
 import { ItemEditScreen } from '@/components/features/inventory/ItemEditScreen';
 import { DispensingDisposalModal } from '@/components/features/dispensing/DispensingDisposalModal';
 import { ReceivingSummaryScreen } from '@/components/features/receiving/ReceivingSummaryScreen';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/common/ui/alert-dialog';
 
 interface ScannedItem {
   id: string;
@@ -99,7 +109,8 @@ export function ReceivingScanScreen() {
   const [disposingItem, setDisposingItem] = useState<ScannedItem | null>(null);
   const [showDisposalScreen, setShowDisposalScreen] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
-  
+  const [isBackConfirmModalOpen, setIsBackConfirmModalOpen] = useState(false);
+
   const receivingItems = scannedItems.filter(item => !item.isDisposed);
   const disposedItems = scannedItems.filter(item => item.isDisposed);
   
@@ -181,14 +192,9 @@ export function ReceivingScanScreen() {
   };
 
   const handleBack = () => {
-    // 입고 리스트에 항목이 있으면 확인 알림 표시
     if (receivingItems.length > 0) {
-      const confirmed = window.confirm('스캔한 목록이 삭제됩니다. 뒤로 가시겠습니까?');
-      if (confirmed) {
-        navigate('/');
-      }
+      setIsBackConfirmModalOpen(true);
     } else {
-      // 항목이 없으면 바로 뒤로가기
       navigate('/');
     }
   };
@@ -457,6 +463,37 @@ export function ReceivingScanScreen() {
           />
         </>
       )}
+
+      <AlertDialog open={isBackConfirmModalOpen} onOpenChange={setIsBackConfirmModalOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <div className="flex items-start gap-4">
+              <div className="flex-shrink-0 p-3 bg-red-100 rounded-full">
+                <AlertTriangle className="w-6 h-6 text-red-600" />
+              </div>
+              <div className="flex-1">
+                <AlertDialogTitle className="text-xl font-bold">
+                  업무를 중단하시겠습니까?
+                </AlertDialogTitle>
+                <AlertDialogDescription className="mt-2 text-base text-gray-600">
+                  현재 스캔한 입고 목록이 모두 삭제됩니다. 정말로 뒤로 가시겠습니까?
+                </AlertDialogDescription>
+              </div>
+            </div>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="mt-6 sm:justify-end gap-3">
+            <AlertDialogCancel className="w-full sm:w-auto px-8 py-3 text-lg">
+              취소
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => navigate('/')}
+              className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800"
+            >
+              확인
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -29,7 +29,7 @@ def read_user(user_id: int, db: Session = Depends(get_db)) -> UserOut:
     - 여기서는 SSE 발행을 절대 하지 않는다.
     """
     row = db.execute(
-        text("SELECT user_name, role FROM user WHERE user_id = :user_id"),
+        text("SELECT user_name, role FROM users WHERE user_id = :user_id"),
         {"user_id": user_id},
     ).first()
     if row is None:
@@ -44,7 +44,7 @@ def tag_user(payload: TagEventIn, db: Session = Depends(get_db)):
     - 임베디드는 카드 태깅 시에만 POST /user/tag 를 호출해야 한다.
     """
     row = db.execute(
-        text("SELECT user_name, role FROM user WHERE user_id = :user_id"),
+        text("SELECT user_name, role FROM users WHERE user_id = :user_id"),
         {"user_id": payload.user_id},
     ).first()
     if row is None:
@@ -59,9 +59,11 @@ def tag_user(payload: TagEventIn, db: Session = Depends(get_db)):
             "user": {"id": payload.user_id, "name": user.name, "role": user.role},
             "source": "EMBEDDED",
             "occurred_at": datetime.now().replace(microsecond=0).isoformat() + "Z",
-        }
+        },
+        persist_last=False,
     )
     return user
+
 
 @router.post("/untag", status_code=204)
 def untag_user(payload: UnTagEventIn):
@@ -75,10 +77,8 @@ def untag_user(payload: UnTagEventIn):
             "user": {"id": payload.user_id},
             "source": "WEB",
             "occurred_at": datetime.now().replace(microsecond=0).isoformat() + "Z",
-        }
+        },
+        persist_last=False,
     )
-    # USER_UNTAGGED 이벤트를 발행한 후, 마지막 이벤트를 초기화하여
-    # 재접속 시 원치 않는 이벤트가 수신되는 것을 방지한다.
-    user_broker.clear_last_event()
     return
 

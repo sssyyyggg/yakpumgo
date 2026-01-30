@@ -34,7 +34,8 @@ def get_unresolved_alerts(db: Session) -> dict:
         out.append(
             {
                 **a,
-                "status": "UNRESOLVED",
+                # ✅ 하드코딩 제거: SQL에서 내려준 status(ONGOING/CONFIRMED)를 그대로 사용
+                "status": a["status"],
                 "label": LABELS.get(et, et),
                 "start_temperature": float(a["start_temperature"]),
                 "duration_seconds": int(a["duration_seconds"]),
@@ -50,4 +51,3 @@ def get_unresolved_alerts(db: Session) -> dict:
 def get_unresolved_count(db: Session) -> dict:
     cnt = repository.fetch_unresolved_count(db)
     return {"unresolved_count": cnt}
-

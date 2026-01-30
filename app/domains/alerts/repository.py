@@ -27,6 +27,8 @@ SELECT
     sl.recorded_at AS start_recorded_at,
     sl.is_abnormal AS start_is_abnormal,
 
+    COALESCE(last_act.last_status, 'ONGOING') AS status,
+
     GREATEST(
         0,
         EXTRACT(EPOCH FROM (NOW() - sl.recorded_at))::int
@@ -38,14 +40,14 @@ JOIN temperature_log sl
 
 LEFT JOIN LATERAL (
   SELECT
-    a.status AS last_status
+    a.status::text AS last_status
   FROM temperature_event_action a
   WHERE a.event_id = e.event_id
   ORDER BY a.action_at DESC, a.action_id DESC
   LIMIT 1
 ) last_act ON TRUE
 
-WHERE COALESCE(last_act.last_status, 'UNRESOLVED') <> 'RESOLVED'
+WHERE COALESCE(last_act.last_status, 'ONGOING') <> 'RESOLVED'
 ORDER BY sl.recorded_at DESC, e.event_id DESC;
 """
 
@@ -53,14 +55,15 @@ FETCH_UNRESOLVED_COUNT_SQL = """
 SELECT COUNT(*) AS unresolved_count
 FROM temperature_event e
 LEFT JOIN LATERAL (
-  SELECT a.status AS last_status
+  SELECT a.status::text AS last_status
   FROM temperature_event_action a
   WHERE a.event_id = e.event_id
   ORDER BY a.action_at DESC, a.action_id DESC
   LIMIT 1
 ) last_act ON TRUE
-WHERE COALESCE(last_act.last_status, 'UNRESOLVED') <> 'RESOLVED';
+WHERE COALESCE(last_act.last_status, 'ONGOING') <> 'RESOLVED';
 """
+
 
 def insert_event_start(db: Session, payload: dict) -> dict:
     row = (
@@ -79,4 +82,3 @@ def fetch_active_alerts(db: Session) -> list[dict]:
 def fetch_unresolved_count(db: Session) -> int:
     row = db.execute(text(FETCH_UNRESOLVED_COUNT_SQL)).mappings().first()
     return int(row["unresolved_count"]) if row else 0
-

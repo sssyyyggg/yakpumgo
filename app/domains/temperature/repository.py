@@ -35,7 +35,7 @@ SELECT
     a.status,
     u.user_name
 FROM temperature_event_action a
-LEFT JOIN user u ON a.user_id = u.user_id
+LEFT JOIN users u ON a.user_id = u.user_id
 WHERE a.event_id = :event_id
 ORDER BY a.action_at ASC, a.action_id ASC;
 """
@@ -80,7 +80,7 @@ SELECT
     i.*,
     u.user_name
 FROM inserted i
-LEFT JOIN uses u ON i.user_id = u.user_id;
+LEFT JOIN users u ON i.user_id = u.user_id;
 """
 
 INSERT_TEMPERATURE_LOG_SQL = """
@@ -138,9 +138,9 @@ SELECT
   NULL::timestamptz AS ended_at,
 
   CASE
-    WHEN act.action_status = 'RESOLVED' THEN 'RESOLVED'
+    WHEN act.action_status::text = 'RESOLVED' THEN 'RESOLVED'
     ELSE 'UNRESOLVED'
-  END AS status,
+    END AS status,
 
   GREATEST(
     0,
@@ -179,7 +179,7 @@ LEFT JOIN LATERAL (
     a.action_at AS action_at,
     a.status AS action_status
   FROM temperature_event_action a
-  JOIN user u ON a.user_id = u.user_id
+  JOIN users u ON a.user_id = u.user_id
   WHERE a.event_id = e.event_id
   ORDER BY a.action_at DESC, a.action_id DESC
   LIMIT 1
@@ -194,13 +194,13 @@ FETCH_UNRESOLVED_COUNT_SQL = """
 SELECT COUNT(*) AS unresolved_count
 FROM temperature_event e
 LEFT JOIN LATERAL (
-  SELECT a.status AS last_status
+  SELECT a.status::text AS last_status
   FROM temperature_event_action a
   WHERE a.event_id = e.event_id
   ORDER BY a.action_at DESC, a.action_id DESC
   LIMIT 1
 ) last_act ON TRUE
-WHERE COALESCE(last_act.last_status, 'UNRESOLVED') <> 'RESOLVED';
+WHERE COALESCE(last_act.last_status, 'ONGOING') <> 'RESOLVED';
 """
 
 

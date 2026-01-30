@@ -3,7 +3,8 @@ from typing import Literal, List, Optional
 from datetime import datetime
 
 EventType = Literal["TEMP_HIGH", "TEMP_LOW"]
-EventStatus = Literal["UNRESOLVED", "RESOLVED"]
+
+EventStatus = Literal["ONGOING", "CONFIRMED", "RESOLVED"]
 
 
 class DeviceAlertStartIn(BaseModel):

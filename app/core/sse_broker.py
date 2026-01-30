@@ -24,12 +24,15 @@ class SSEBroker:
     def unregister(self, queue: asyncio.Queue) -> None:
         self._subscribers.discard(queue)
 
-    def publish(self, event: dict) -> None:
-        self._last_event = event
+    def publish(self, event: dict, *, persist_last: bool = True) -> None:
+        if persist_last:
+            self._last_event = event
+
         if self._loop is not None and self._loop.is_running():
             for queue in list(self._subscribers):
                 self._loop.call_soon_threadsafe(queue.put_nowait, event)
             return
+
         for queue in list(self._subscribers):
             queue.put_nowait(event)
 

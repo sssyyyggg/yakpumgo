@@ -1,95 +1,57 @@
-import { CreditCard, Thermometer, AlertTriangle } from 'lucide-react';
-import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/providers/AuthProvider';
-import { useEffect, useRef } from 'react';
+import { CreditCard, Thermometer, AlertTriangle } from "lucide-react";
+import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/providers/AuthProvider";
+import { useEffect } from "react";
 
 // TODO: This mock data should be replaced with data from a service or global state.
 const mockTempData = {
   currentTemp: 4.2,
-  tempStatus: 'normal' as const,
+  tempStatus: "normal" as const,
   todayTempIssues: 1,
   unhandledTempIssues: 0,
 };
 
 export function CardTaggingScreen() {
   const navigate = useNavigate();
-  const { isTagged, login } = useAuth();
-  const esRef = useRef<EventSource | null>(null);
-
+  const { isTagged } = useAuth();
   const { currentTemp, tempStatus, todayTempIssues, unhandledTempIssues } = mockTempData;
 
   const tempColors = {
-    normal: 'border-blue-300 bg-blue-50',
-    warning: 'border-yellow-300 bg-yellow-50',
-    danger: 'border-red-300 bg-red-50',
+    normal: "border-blue-300 bg-blue-50",
+    warning: "border-yellow-300 bg-yellow-50",
+    danger: "border-red-300 bg-red-50",
   };
 
   const tempTextColors = {
-    normal: 'text-blue-600',
-    warning: 'text-yellow-600',
-    danger: 'text-red-600',
+    normal: "text-blue-600",
+    warning: "text-yellow-600",
+    danger: "text-red-600",
   };
 
-  // /login 화면에서만 SSE 연결
-  useEffect(() => {
-    const es = new EventSource(import.meta.env.VITE_SSE_URL as string);
-    esRef.current = es;
-
-    es.addEventListener('error', () => {
-      // TODO: Implement SSE error handling
-    });
-
-    es.addEventListener('USER_TAGGED', (e: MessageEvent) => {
-      try {
-        const payload = JSON.parse(e.data);
-        const user = payload?.user;
-
-        if (!user || !user.name) {
-          return;
-        }
-        login(user);
-      } catch {
-        // Ignore parsing errors
-      }
-    });
-
-    return () => {
-      if (esRef.current) {
-        esRef.current.close();
-        esRef.current = null;
-      }
-    };
-  }, [login]);
-
   // 로그인되면 홈으로 이동
+  // - USER_TAGGED SSE 이벤트는 SseProvider에서 처리
+  // - AuthProvider의 isTagged 값만 여기서 감지해서 라우팅한다
   useEffect(() => {
-    if (isTagged) navigate('/', { replace: true });
+    if (isTagged) navigate("/", { replace: true });
   }, [isTagged, navigate]);
 
   return (
     <div
       style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
         padding: 24,
         gap: 48,
-        background: '#f9fafb'
+        background: "#f9fafb",
       }}
     >
-      <div style={{ maxWidth: 400, textAlign: 'center' }}>
+      <div style={{ maxWidth: 400, textAlign: "center" }}>
         <motion.div
-          animate={{
-            scale: [1, 1.05, 1],
-            opacity: [0.8, 1, 0.8],
-          }}
-          transition={{
-            duration: 2.5,
-            repeat: Infinity,
-            ease: 'easeInOut',
-          }}
+          animate={{ scale: [1, 1.05, 1], opacity: [0.8, 1, 0.8] }}
+          transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
           className="inline-block mb-8"
         >
           <div className="bg-blue-50 rounded-full p-10 border-4 border-blue-100">
@@ -122,11 +84,11 @@ export function CardTaggingScreen() {
                   {currentTemp}°C
                 </div>
                 <div className="mt-2 text-sm text-gray-500">
-                  {tempStatus === 'normal'
-                    ? '정상 범위'
-                    : tempStatus === 'warning'
-                    ? '주의 필요'
-                    : '위험 수준'}
+                  {tempStatus === "normal"
+                    ? "정상 범위"
+                    : tempStatus === "warning"
+                    ? "주의 필요"
+                    : "위험 수준"}
                 </div>
               </div>
             </div>
@@ -135,20 +97,18 @@ export function CardTaggingScreen() {
           {/* 금일 온도 이상 */}
           <div
             className={`border-2 rounded-lg p-8 ${
-              todayTempIssues > 0 ? 'border-yellow-300 bg-yellow-50' : 'border-gray-200 bg-white'
+              todayTempIssues > 0 ? "border-yellow-300 bg-yellow-50" : "border-gray-200 bg-white"
             }`}
           >
             <div className="flex items-center gap-6">
               <AlertTriangle
-                className={`w-16 h-16 ${
-                  todayTempIssues > 0 ? 'text-yellow-600' : 'text-gray-400'
-                }`}
+                className={`w-16 h-16 ${todayTempIssues > 0 ? "text-yellow-600" : "text-gray-400"}`}
               />
               <div className="flex-1">
                 <div className="text-sm text-gray-600 mb-2">금일 온도 이상</div>
                 <div
                   className={`text-5xl font-bold ${
-                    todayTempIssues > 0 ? 'text-yellow-700' : 'text-gray-400'
+                    todayTempIssues > 0 ? "text-yellow-700" : "text-gray-400"
                   }`}
                 >
                   {todayTempIssues}
@@ -161,20 +121,18 @@ export function CardTaggingScreen() {
           {/* 미조치 온도 이상 */}
           <div
             className={`border-2 rounded-lg p-8 ${
-              unhandledTempIssues > 0 ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'
+              unhandledTempIssues > 0 ? "border-red-300 bg-red-50" : "border-gray-200 bg-white"
             }`}
           >
             <div className="flex items-center gap-6">
               <AlertTriangle
-                className={`w-16 h-16 ${
-                  unhandledTempIssues > 0 ? 'text-red-600' : 'text-gray-400'
-                }`}
+                className={`w-16 h-16 ${unhandledTempIssues > 0 ? "text-red-600" : "text-gray-400"}`}
               />
               <div className="flex-1">
                 <div className="text-sm text-gray-600 mb-2">미조치 온도 이상</div>
                 <div
                   className={`text-5xl font-bold ${
-                    unhandledTempIssues > 0 ? 'text-red-700' : 'text-gray-400'
+                    unhandledTempIssues > 0 ? "text-red-700" : "text-gray-400"
                   }`}
                 >
                   {unhandledTempIssues}

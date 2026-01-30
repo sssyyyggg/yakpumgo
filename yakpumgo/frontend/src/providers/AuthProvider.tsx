@@ -16,7 +16,12 @@ interface AuthContextType {
   isTagged: boolean;
   currentUser: User | null; // currentWorker 대신 currentUser 사용
   login: (user: User) => void; // string 대신 User 객체를 받음
-  logout: () => void;
+
+  // SSE 등 "서버 호출 없이" 프론트 상태만 초기화할 때 사용
+  resetAuth: () => void;
+
+  // 버튼/UX에서 태깅 해제할 때 사용 (백엔드 untag 호출 포함)
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -28,6 +33,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const login = (user: User) => {
     setIsTagged(true);
     setCurrentUser(user); // user 객체 전체를 저장
+  };
+
+  // SSE 등에서 USER_UNTAGGED 이벤트를 받았을 때는
+  // 백엔드를 다시 호출하면 중복 요청이 될 수 있으므로 상태만 초기화한다.
+  const resetAuth = () => {
+    setIsTagged(false);
+    setCurrentUser(null);
   };
 
   const logout = async () => {
@@ -61,7 +73,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  const value = { isTagged, currentUser, login, logout }; // provider value 변경
+  const value = { isTagged, currentUser, login, resetAuth, logout }; // provider value 변경
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

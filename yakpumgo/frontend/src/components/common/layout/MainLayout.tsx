@@ -1,27 +1,39 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
 import { StatusBar } from '@/components/common/layout/StatusBar';
 import { ChatbotButton } from '@/components/common/layout/ChatbotButton';
 import { TemperatureAlertModal } from '@/components/features/temperature/TemperatureAlertModal';
+import { fetchLatestTemperature, TemperatureLatest } from '@/api/temperature';
 
-// This component now acts as the main layout for all authenticated pages.
-// It contains the shared UI elements like the status bar and floating buttons.
 export function MainLayout() {
   const { isTagged, currentUser, logout } = useAuth();
   const navigate = useNavigate();
 
-  // TODO: The state for temperature alerts should ideally be managed in a dedicated global state (e.g., a separate context or Zustand store).
-  // For now, it is kept here to maintain functionality during the refactor.
+  const [latestTemp, setLatestTemp] = useState<TemperatureLatest | null>(null);
+
+  // Fetch latest temperature periodically
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const data = await fetchLatestTemperature();
+        setLatestTemp(data);
+      } catch (error) {
+        console.error("Failed to fetch latest temperature", error);
+        // Optionally, handle the error state in the UI
+      }
+    };
+
+    fetchData(); // Initial fetch
+    const intervalId = setInterval(fetchData, 10000); // Fetch every 10 seconds
+
+    return () => clearInterval(intervalId); // Cleanup on component unmount
+  }, []);
+
   const [showTempAlert, setShowTempAlert] = useState(false);
   const [tempAlerts, setTempAlerts] = useState<any[]>([]);
-  
-  // This state is particularly problematic as it was tied to navigation.
-  // It should be replaced with router state or a dedicated provider.
-  // For now, we will manage it locally and use `navigate`.
-  const [currentTempAlert, setCurrentTempAlert] = useState<any>(null);
+  const [currentTempAlert] = useState<any>(null);
 
-  // Simulation logic moved from App.tsx
   const simulateTemperatureAlert = () => {
     const alerts = [
       { id: 'alert-001', level: 'danger' as const, currentTemp: 9.5, threshold: 9.0, startTime: '15:23:45', duration: '3분 12초', location: '3병동 약품냉장고' },
@@ -31,45 +43,26 @@ export function MainLayout() {
     setShowTempAlert(true);
   };
 
-  // Mock data moved from App.tsx
   const systemStatus = {
     refrigeratorName: '3병동 약품냉장고',
     zone: 'A구역',
     manager: '김주임',
     currentWorker: currentUser,
-    temperature: 4.2,
-    temperatureStatus: 'normal' as const,
-    lastCollectedAt: new Date(),
+    temperature: latestTemp?.temperature ?? null,
+    temperatureStatus: (latestTemp?.is_abnormal ? 'danger' : 'normal') as 'normal' | 'warning' | 'danger',
+    lastCollectedAt: latestTemp ? new Date(latestTemp.recorded_at) : new Date(),
     pendingTasksCount: 2,
     hasTemperatureAlert: !!currentTempAlert,
   };
 
   const handleViewAlertDetail = (alert: any) => {
     setShowTempAlert(false);
-    // Instead of setting a screen, we now navigate to a specific route, passing state.
     navigate('/temperature-alert', { state: { alert } });
   };
   
   const handleLogout = async () => {
-    try {
-      // 현재 태깅된 사용자 id가 있어야 함
-      // 지금은 currentWorker가 "이름"만 들고 있으니,
-      // 우선 백엔드가 USER_TAGGED에 user.id를 보내고,
-      // 프론트 AuthProvider가 userId도 저장하도록 해야 정확해짐.
-      //
-      // 임시로는 "프론트에서 알고 있는 user_id"를 넣어 테스트해.
-      const userId = 1;
-
-      await fetch(`${import.meta.env.VITE_BACKEND_BASE}/user/untag`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: userId }),
-      });
-    } catch {
-      // 실패해도 로컬 로그아웃은 진행
-    } finally {
-      logout();
-    }
+    await logout();
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -83,11 +76,9 @@ export function MainLayout() {
       />
       
       <main className="flex-1 p-6 max-w-[1400px] mx-auto w-full">
-        {/* Outlet renders the current matched route's component */}
         <Outlet />
       </main>
 
-      {/* Temperature Alert Modal */}
       <TemperatureAlertModal
         isOpen={showTempAlert}
         alerts={tempAlerts}
@@ -95,17 +86,15 @@ export function MainLayout() {
         onViewDetail={handleViewAlertDetail}
       />
 
-      {/* Development-only simulation button */}
       {isTagged && (
         <button
           onClick={simulateTemperatureAlert}
           className="fixed bottom-6 left-6 px-4 py-2 bg-red-600 text-white rounded-lg font-bold shadow-lg hover:bg-red-700 text-sm z-40"
         >
-          🔔 온도 알림 시뮬레이션
+          🔔 온도 알림
         </button>
       )}
 
-      {/* Chatbot Button */}
       {isTagged && <ChatbotButton />}
     </div>
   );

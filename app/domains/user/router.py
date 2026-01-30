@@ -77,5 +77,8 @@ def untag_user(payload: UnTagEventIn):
             "occurred_at": datetime.now().replace(microsecond=0).isoformat() + "Z",
         }
     )
+    # USER_UNTAGGED 이벤트를 발행한 후, 마지막 이벤트를 초기화하여
+    # 재접속 시 원치 않는 이벤트가 수신되는 것을 방지한다.
+    user_broker.clear_last_event()
     return
 

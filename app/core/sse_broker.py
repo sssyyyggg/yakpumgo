@@ -33,5 +33,8 @@ class SSEBroker:
         for queue in list(self._subscribers):
             queue.put_nowait(event)
 
+    def clear_last_event(self) -> None:
+        self._last_event = None
+
 
 user_broker = SSEBroker()

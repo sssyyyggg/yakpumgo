@@ -25,7 +25,6 @@ RANGE_CONFIG = {
 }
 
 
-
 def get_latest_event(db: Session) -> TemperatureEventLatestOut:
     result = repository.fetch_latest_event(db)
     if not result:
@@ -169,6 +168,7 @@ def get_latest_temperature(db: Session, r: redis_lib.Redis | None) -> Temperatur
 
     return out
 
+
 def get_temperature_trend(db: Session, *, range: str) -> dict:
     if range not in RANGE_CONFIG:
         raise ValueError("range must be one of: 24h, 7d")
@@ -218,14 +218,11 @@ def get_temperature_events_ui(db: Session, *, range: str) -> dict:
                 "event_id": r["event_id"],
                 "event_type": r["event_type"],
                 "status": r["status"],
-
                 "started_at": r["started_at"],
                 "ended_at": r.get("ended_at"),
-
                 "duration_seconds": int(r["duration_seconds"]),
                 "max_temperature": r.get("max_temperature"),
                 "min_temperature": r.get("min_temperature"),
-
                 "last_action": last_action,
             }
         )

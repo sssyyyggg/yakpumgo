@@ -56,8 +56,8 @@ class TemperatureActionCreateIn(BaseModel):
     action_note: Optional[str] = None
     action_at: Optional[datetime] = None
     status: ActionStatus
- 
- 
+
+
 class TemperatureDeviceIn(BaseModel):
     temperature: float
     recorded_at: datetime
@@ -83,7 +83,7 @@ class TemperatureTrendOut(BaseModel):
     range: RangeType
     bucket_seconds: int
     points: List[TemperatureTrendPoint]
-    
+
 
 class LastActionOut(BaseModel):
     user_name: Optional[str] = None
@@ -96,15 +96,11 @@ class TemperatureEventUiItem(BaseModel):
     event_id: int
     event_type: str
     status: Literal["UNRESOLVED", "RESOLVED"]
-
     started_at: datetime
     ended_at: Optional[datetime] = None
-
     duration_seconds: int
-
     max_temperature: Optional[float] = None
     min_temperature: Optional[float] = None
-
     last_action: Optional[LastActionOut] = None
 
 

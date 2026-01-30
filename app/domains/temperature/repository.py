@@ -80,7 +80,8 @@ SELECT
     i.*,
     u.user_name
 FROM inserted i
-LEFT JOIN users u ON i.user_id = u.user_id;"""
+LEFT JOIN users u ON i.user_id = u.user_id;
+"""
 
 INSERT_TEMPERATURE_LOG_SQL = """
 INSERT INTO temperature_log (
@@ -128,23 +129,27 @@ GROUP BY bucket_start_utc
 ORDER BY bucket_start_utc ASC;
 """
 
-
 FETCH_EVENTS_UI_SQL = """
 SELECT
   e.event_id,
   e.event_type,
 
   sl.recorded_at AS started_at,
-  el.recorded_at AS ended_at,
+  NULL::timestamptz AS ended_at,
 
   CASE
-    WHEN e.end_log_id IS NULL THEN 'UNRESOLVED'
-    ELSE 'RESOLVED'
-  END AS status,
+    WHEN act.action_status::text = 'RESOLVED' THEN 'RESOLVED'
+    ELSE 'UNRESOLVED'
+    END AS status,
 
   GREATEST(
     0,
-    EXTRACT(EPOCH FROM (COALESCE(el.recorded_at, NOW()) - sl.recorded_at))::int
+    EXTRACT(EPOCH FROM (
+      COALESCE(
+        CASE WHEN act.action_status = 'RESOLVED' THEN act.action_at END,
+        NOW()
+      ) - sl.recorded_at
+    ))::int
   ) AS duration_seconds,
 
   stats.max_temperature,
@@ -157,7 +162,6 @@ SELECT
 
 FROM temperature_event e
 JOIN temperature_log sl ON e.start_log_id = sl.temp_log_id
-LEFT JOIN temperature_log el ON e.end_log_id = el.temp_log_id
 
 LEFT JOIN LATERAL (
   SELECT
@@ -165,7 +169,7 @@ LEFT JOIN LATERAL (
     MIN(tl.temperature)::float AS min_temperature
   FROM temperature_log tl
   WHERE tl.recorded_at >= sl.recorded_at
-    AND tl.recorded_at <= COALESCE(el.recorded_at, NOW())
+    AND tl.recorded_at <= NOW()
 ) stats ON TRUE
 
 LEFT JOIN LATERAL (
@@ -175,7 +179,7 @@ LEFT JOIN LATERAL (
     a.action_at AS action_at,
     a.status AS action_status
   FROM temperature_event_action a
-  JOIN "user" u ON a.user_id = u.user_id
+  JOIN users u ON a.user_id = u.user_id
   WHERE a.event_id = e.event_id
   ORDER BY a.action_at DESC, a.action_id DESC
   LIMIT 1
@@ -186,11 +190,17 @@ WHERE sl.recorded_at >= :from_ts
 ORDER BY e.event_id DESC;
 """
 
-
 FETCH_UNRESOLVED_COUNT_SQL = """
 SELECT COUNT(*) AS unresolved_count
-FROM temperature_event
-WHERE end_log_id IS NULL;
+FROM temperature_event e
+LEFT JOIN LATERAL (
+  SELECT a.status::text AS last_status
+  FROM temperature_event_action a
+  WHERE a.event_id = e.event_id
+  ORDER BY a.action_at DESC, a.action_id DESC
+  LIMIT 1
+) last_act ON TRUE
+WHERE COALESCE(last_act.last_status, 'ONGOING') <> 'RESOLVED';
 """
 
 
@@ -225,6 +235,7 @@ def fetch_latest_temperature_log(db: Session) -> dict | None:
     row = db.execute(text(LATEST_TEMPERATURE_LOG_SQL)).mappings().first()
     return dict(row) if row else None
 
+
 def fetch_temperature_trend(
     db: Session,
     *,
@@ -251,22 +262,6 @@ def fetch_temperature_trend(
         for r in rows
     ]
 
-
-def fetch_temperature_events(
-    db: Session,
-    *,
-    from_ts,
-    to_ts,
-) -> list[dict]:
-    rows = (
-        db.execute(
-            text(FETCH_EVENTS_SQL),
-            {"from_ts": from_ts, "to_ts": to_ts},
-        )
-        .mappings()
-        .all()
-    )
-    return [dict(r) for r in rows]
 
 def fetch_temperature_events_ui(db: Session, *, from_ts, to_ts) -> list[dict]:
     rows = (

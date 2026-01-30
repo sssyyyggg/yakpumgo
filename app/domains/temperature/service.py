@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import redis as redis_lib
 from fastapi import HTTPException
@@ -17,8 +17,13 @@ from app.domains.temperature.schemas import (
     TemperatureEventLatestOut,
     TemperatureLatestOut,
     TemperatureLogOut,
-    TemperatureActionOut,
 )
+
+RANGE_CONFIG = {
+    "24h": {"delta": timedelta(hours=24), "bucket_seconds": 3600},
+    "7d":  {"delta": timedelta(days=7),   "bucket_seconds": 86400},
+}
+
 
 
 def get_latest_event(db: Session) -> TemperatureEventLatestOut:
@@ -163,3 +168,70 @@ def get_latest_temperature(db: Session, r: redis_lib.Redis | None) -> Temperatur
             pass
 
     return out
+
+def get_temperature_trend(db: Session, *, range: str) -> dict:
+    if range not in RANGE_CONFIG:
+        raise ValueError("range must be one of: 24h, 7d")
+
+    cfg = RANGE_CONFIG[range]
+    to_ts = datetime.now(timezone.utc)
+    from_ts = to_ts - cfg["delta"]
+
+    points = repository.fetch_temperature_trend(
+        db,
+        from_ts=from_ts,
+        to_ts=to_ts,
+        bucket_seconds=cfg["bucket_seconds"],
+    )
+
+    return {
+        "range": range,
+        "bucket_seconds": cfg["bucket_seconds"],
+        "points": points,
+    }
+
+
+def get_temperature_events_ui(db: Session, *, range: str) -> dict:
+    if range not in RANGE_CONFIG:
+        raise ValueError("range must be one of: 24h, 7d")
+
+    cfg = RANGE_CONFIG[range]
+    to_ts = datetime.now(timezone.utc)
+    from_ts = to_ts - cfg["delta"]
+
+    rows = repository.fetch_temperature_events_ui(db, from_ts=from_ts, to_ts=to_ts)
+    unresolved_count = repository.fetch_unresolved_count(db)
+
+    events = []
+    for r in rows:
+        last_action = None
+        if r.get("action_at") is not None:
+            last_action = {
+                "user_name": r.get("user_name"),
+                "action_note": r.get("action_note"),
+                "action_at": r.get("action_at"),
+                "status": r.get("action_status"),
+            }
+
+        events.append(
+            {
+                "event_id": r["event_id"],
+                "event_type": r["event_type"],
+                "status": r["status"],
+
+                "started_at": r["started_at"],
+                "ended_at": r.get("ended_at"),
+
+                "duration_seconds": int(r["duration_seconds"]),
+                "max_temperature": r.get("max_temperature"),
+                "min_temperature": r.get("min_temperature"),
+
+                "last_action": last_action,
+            }
+        )
+
+    return {
+        "total": len(events),
+        "unresolved_count": int(unresolved_count),
+        "events": events,
+    }

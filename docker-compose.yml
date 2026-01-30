@@ -17,3 +17,22 @@ services:
 
     environment:
       - TZ=Asia/Seoul
+
+  vision:
+    container_name: fridge-vision
+    build:
+      context: ./vision
+      dockerfile: Dockerfile
+
+    restart: always
+
+    ports:
+      - "8001:8000"
+
+    environment:
+      - TZ=Asia/Seoul
+
+    privileged: true
+
+    devices:
+      - /dev/video0:/dev/video0

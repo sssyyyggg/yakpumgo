@@ -29,7 +29,7 @@ def read_user(user_id: int, db: Session = Depends(get_db)) -> UserOut:
     - 여기서는 SSE 발행을 절대 하지 않는다.
     """
     row = db.execute(
-        text("SELECT user_name, role FROM users WHERE user_id = :user_id"),
+        text("SELECT user_name, role FROM user WHERE user_id = :user_id"),
         {"user_id": user_id},
     ).first()
     if row is None:
@@ -44,7 +44,7 @@ def tag_user(payload: TagEventIn, db: Session = Depends(get_db)):
     - 임베디드는 카드 태깅 시에만 POST /user/tag 를 호출해야 한다.
     """
     row = db.execute(
-        text("SELECT user_name, role FROM users WHERE user_id = :user_id"),
+        text("SELECT user_name, role FROM user WHERE user_id = :user_id"),
         {"user_id": payload.user_id},
     ).first()
     if row is None:

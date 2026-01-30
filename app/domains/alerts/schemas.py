@@ -1,29 +1,34 @@
 from pydantic import BaseModel
-from typing import Literal
-
+from typing import Literal, List, Optional
 from datetime import datetime
-from typing import Literal, List
+
+EventType = Literal["TEMP_HIGH", "TEMP_LOW"]
+EventStatus = Literal["UNRESOLVED", "RESOLVED"]
 
 
 class DeviceAlertStartIn(BaseModel):
-    event_type: Literal["TEMP_HIGH", "TEMP_LOW"]
+    event_type: EventType
     start_log_id: int
+    message: Optional[str] = None
 
 
 class DeviceAlertStartOut(BaseModel):
     ok: bool = True
     event_id: int
     start_log_id: int
-    event_type: str
+    event_type: EventType
 
-    
+
 class ActiveAlertItem(BaseModel):
     event_id: int
-    event_type: str
+    event_type: EventType
+    status: EventStatus
+    label: str
     start_log_id: int
     start_temperature: float
     start_recorded_at: datetime
     start_is_abnormal: bool
+    duration_seconds: int
 
 
 class ActiveAlertsOut(BaseModel):

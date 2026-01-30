@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { StatusSummary } from '@/components/features/management/StatusSummary';
 import { ActionButtons } from '@/components/common/layout/ActionButtons';
 import { AreaChart, X } from 'lucide-react';
@@ -10,6 +10,7 @@ export function HomeScreen() {
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [events, setEvents] = useState<TemperatureEvents | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const isMountedRef = useRef(true);
 
   // SSE가 TEMP_ALERT_STARTED 수신 시 refreshUnresolvedCount가 호출되므로,
   // unresolvedCount 변화는 "온도 이벤트 뭔가 생겼다"의 트리거로 활용 가능
@@ -19,12 +20,22 @@ export function HomeScreen() {
     setIsLoading(true);
     try {
       const eventsData = await fetchTemperatureEvents('24h');
-      setEvents(eventsData);
+      if (isMountedRef.current) {
+        setEvents(eventsData);
+      }
     } catch (error) {
       console.error("Failed to fetch temperature events", error);
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
   }, []);
 
   useEffect(() => {

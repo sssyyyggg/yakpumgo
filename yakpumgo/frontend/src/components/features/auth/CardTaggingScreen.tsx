@@ -2,7 +2,7 @@ import { CreditCard, Thermometer, AlertTriangle } from "lucide-react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/providers/AuthProvider";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   fetchLatestTemperature,
   fetchTemperatureEvents,
@@ -19,6 +19,7 @@ export function CardTaggingScreen() {
   const [latestTemp, setLatestTemp] = useState<TemperatureLatest | null>(null);
   const [events, setEvents] = useState<TemperatureEvents | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const isMountedRef = useRef(true);
 
   // Fetch data on mount
   useEffect(() => {
@@ -29,18 +30,30 @@ export function CardTaggingScreen() {
           fetchLatestTemperature(),
           fetchTemperatureEvents("24h"),
         ]);
-        setLatestTemp(tempData);
-        setEvents(eventsData);
+        if (isMountedRef.current) {
+          setLatestTemp(tempData);
+          setEvents(eventsData);
+        }
       } catch (error) {
         console.error("Failed to fetch status data", error);
-        setLatestTemp(null);
-        setEvents(null);
+        if (isMountedRef.current) {
+          setLatestTemp(null);
+          setEvents(null);
+        }
       } finally {
-        setIsLoading(false);
+        if (isMountedRef.current) {
+          setIsLoading(false);
+        }
       }
     };
 
     fetchStatusData();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
   }, []);
 
   // Derived values

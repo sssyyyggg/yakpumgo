@@ -6,8 +6,9 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const backendBase = env.VITE_BACKEND_BASE;
+  const useMock = env.VITE_USE_MOCK === "true";
 
-  if (!backendBase) {
+  if (!backendBase && !useMock) {
     throw new Error("VITE_BACKEND_BASE is missing. Check .env.development or .env.production");
   }
 
@@ -66,12 +67,12 @@ export default defineConfig(({ mode }) => {
       open: true,
       proxy: {
         "/sse": {
-          target: backendBase,
+          target: backendBase || "http://localhost:8000",
           changeOrigin: true,
           secure: false,
         },
         "/api": {
-          target: backendBase,
+          target: backendBase || "http://localhost:8000",
           changeOrigin: true,
           secure: false,
         },

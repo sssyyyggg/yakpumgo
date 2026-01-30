@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Mic, X, MicOff, Upload, Volume2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { MOCK_FLAGS } from "@/api/client";
 
 type ChatMessage = {
   id: string;
@@ -163,9 +164,20 @@ export function ChatbotButton() {
     });
 
     try {
+      if (MOCK_FLAGS.chat) {
+        // API CALL: POST /chat (multipart/form-data)
+        addMessage({
+          id: `${Date.now()}-assistant`,
+          role: "assistant",
+          text: "Mock reply: backend not connected yet.",
+        });
+        return;
+      }
+
       const formData = new FormData();
       formData.append("file", blob, filename);
 
+      // API CALL: POST /chat
       const response = await fetch(buildChatUrl(), {
         method: "POST",
         headers: {

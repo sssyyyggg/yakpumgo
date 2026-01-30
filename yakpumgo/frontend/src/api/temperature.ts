@@ -1,21 +1,16 @@
-// frontend/src/api/temperature.ts
-
-// ====================================================================================
-// 1. 타입 정의 (Type Definitions)
-// 백엔드의 Pydantic 스키마를 기반으로 TypeScript 인터페이스를 정의합니다.
-// ====================================================================================
+import { getJson, MOCK_FLAGS } from "@/api/client";
 
 export type RangeType = "24h" | "7d";
 
 export interface TemperatureLatest {
   temp_log_id: number;
   temperature: number;
-  recorded_at: string; // ISODate string
+  recorded_at: string;
   is_abnormal: boolean;
 }
 
 export interface TemperatureTrendPoint {
-  bucket_start: string; // ISODate string
+  bucket_start: string;
   avg_temperature: number;
   min_temperature: number;
   max_temperature: number;
@@ -31,7 +26,7 @@ export interface TemperatureTrend {
 export interface LastAction {
   user_name: string | null;
   action_note: string | null;
-  action_at: string | null; // ISODate string
+  action_at: string | null;
   status: string | null;
 }
 
@@ -39,8 +34,8 @@ export interface TemperatureEvent {
   event_id: number;
   event_type: string;
   status: "UNRESOLVED" | "RESOLVED";
-  started_at: string; // ISODate string
-  ended_at: string | null; // ISODate string
+  started_at: string;
+  ended_at: string | null;
   duration_seconds: number;
   max_temperature: number | null;
   min_temperature: number | null;
@@ -53,66 +48,88 @@ export interface TemperatureEvents {
   events: TemperatureEvent[];
 }
 
+const nowIso = () => new Date().toISOString();
 
-// ====================================================================================
-// 2. API 호출 함수 (API Fetcher Functions)
-// ====================================================================================
+const mockLatestTemperature: TemperatureLatest = {
+  temp_log_id: 101,
+  temperature: 5.4,
+  recorded_at: nowIso(),
+  is_abnormal: false,
+};
 
-const BASE_URL = `${import.meta.env.VITE_BACKEND_BASE}/temperature`;
+const mockTrend = (range: RangeType): TemperatureTrend => {
+  const points =
+    range === "24h"
+      ? Array.from({ length: 24 }, (_, idx) => ({
+          bucket_start: new Date(Date.now() - (23 - idx) * 3600 * 1000).toISOString(),
+          avg_temperature: 4 + Math.sin(idx / 3) * 1.2,
+          min_temperature: 3.2,
+          max_temperature: 6.1,
+          has_abnormal: idx === 7,
+        }))
+      : Array.from({ length: 7 }, (_, idx) => ({
+          bucket_start: new Date(Date.now() - (6 - idx) * 24 * 3600 * 1000).toISOString(),
+          avg_temperature: 4.8 + Math.cos(idx / 2) * 0.8,
+          min_temperature: 3.5,
+          max_temperature: 6.3,
+          has_abnormal: idx === 2,
+        }));
 
-/**
- * API 호출을 위한 기본 래퍼 함수.
- * @param endpoint 호출할 엔드포인트
- * @param options fetch 함수의 옵션
- * @returns Promise<T>
- */
-async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${BASE_URL}${endpoint}`;
-  try {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
+  return {
+    range,
+    bucket_seconds: range === "24h" ? 3600 : 86400,
+    points,
+  };
+};
+
+const mockEvents: TemperatureEvents = {
+  total: 2,
+  unresolved_count: 1,
+  events: [
+    {
+      event_id: 301,
+      event_type: "TEMP_HIGH",
+      status: "UNRESOLVED",
+      started_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+      ended_at: null,
+      duration_seconds: 3600,
+      max_temperature: 9.2,
+      min_temperature: null,
+      last_action: null,
+    },
+    {
+      event_id: 300,
+      event_type: "TEMP_LOW",
+      status: "RESOLVED",
+      started_at: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+      ended_at: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
+      duration_seconds: 3600,
+      max_temperature: null,
+      min_temperature: 1.4,
+      last_action: {
+        user_name: "Mock User",
+        action_note: "Checked the freezer door.",
+        action_at: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
+        status: "RESOLVED",
       },
-    });
+    },
+  ],
+};
 
-    if (!response.ok) {
-      // 서버에서 에러 응답이 온 경우
-      const errorBody = await response.json().catch(() => ({ detail: 'Unknown error occurred' }));
-      throw new Error(errorBody.detail || `HTTP error! status: ${response.status}`);
-    }
-
-    return await response.json() as T;
-  } catch (error) {
-    // 네트워크 에러 또는 JSON 파싱 에러
-    console.error(`API call to ${url} failed:`, error);
-    throw error;
-  }
-}
-
-/**
- * 최신 온도 정보를 가져옵니다.
- * GET /temperature/latest
- */
 export const fetchLatestTemperature = (): Promise<TemperatureLatest> => {
-  return fetchAPI<TemperatureLatest>('/latest');
+  if (MOCK_FLAGS.temperature) return Promise.resolve(mockLatestTemperature);
+  // API CALL: GET /temperature/latest
+  return getJson<TemperatureLatest>("/temperature/latest");
 };
 
-/**
- * 주어진 기간 동안의 온도 추이 데이터를 가져옵니다.
- * GET /temperature/trend
- * @param range '24h' 또는 '7d'
- */
 export const fetchTemperatureTrend = (range: RangeType): Promise<TemperatureTrend> => {
-  return fetchAPI<TemperatureTrend>(`/trend?range=${range}`);
+  if (MOCK_FLAGS.temperature) return Promise.resolve(mockTrend(range));
+  // API CALL: GET /temperature/trend?range={range}
+  return getJson<TemperatureTrend>(`/temperature/trend?range=${range}`);
 };
 
-/**
- * 주어진 기간 동안의 온도 이벤트 목록을 가져옵니다.
- * GET /temperature/events
- * @param range '24h' 또는 '7d'
- */
 export const fetchTemperatureEvents = (range: RangeType): Promise<TemperatureEvents> => {
-  return fetchAPI<TemperatureEvents>(`/events?range=${range}`);
+  if (MOCK_FLAGS.temperature) return Promise.resolve(mockEvents);
+  // API CALL: GET /temperature/events?range={range}
+  return getJson<TemperatureEvents>(`/temperature/events?range=${range}`);
 };

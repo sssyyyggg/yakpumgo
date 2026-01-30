@@ -1,10 +1,90 @@
-# A101 Team README
+﻿# 약품고 (Yakpumgo)
 
-## Branch
-study Branch에서는 2학기 2주차 팀 프로젝트 관련 진행사항을 기록합니다.
+팀 A101 공통 프로젝트입니다. 백엔드가 없어도 프론트 개발이 가능하도록 **Mock 기반 API 구조**를 적용했습니다.
 
-## Team Explanation
-![team_explanation](./README_material/Team_A101_A5_Poster.png)
+## 프로젝트 구조
 
-## Ground Rule
-![ground_rule](./README_material/Ground_rule.jpg)
+- `yakpumgo/frontend`: 프론트엔드 (Vite + React)
+- `README_material`: 팀 자료 이미지
+
+## 실행 방법 (Frontend)
+
+```powershell
+cd yakpumgo/frontend
+npm i
+npm run dev
+```
+
+## 환경변수 및 Mock 설정
+
+아래 예시는 `yakpumgo/frontend/.env.example` 파일에 제공합니다.
+
+```env
+VITE_USE_MOCK=true
+VITE_USE_MOCK_TEMPERATURE=false
+VITE_USE_MOCK_ALERT=false
+VITE_USE_MOCK_AUTH=false
+VITE_USE_MOCK_SSE=false
+VITE_BACKEND_BASE=https://ssafya101.duckdns.org/backend
+VITE_SSE_URL=https://ssafya101.duckdns.org/backend/sse/events
+VITE_CHAT_BASE=https://ssafya101.duckdns.org/backend
+```
+
+- `VITE_USE_MOCK=true`이면 기본적으로 모든 API가 mock으로 동작합니다.
+- `VITE_USE_MOCK_TEMPERATURE/ALERT/AUTH/SSE/CHAT`로 모듈별 mock 해제를 할 수 있습니다.
+- 실 API 호출은 `VITE_BACKEND_BASE`를 기준으로 구성됩니다.
+
+## 최근 리팩토링 요약 (API/성능)
+
+- **중복 GET 호출 제거**: 동일 요청이 동시에 여러 번 발생할 경우 in‑flight dedupe로 1회만 호출
+- **레이스 컨디션 방지**: 온도 대시보드 등에서 이전 응답이 최신 상태를 덮어쓰지 않도록 요청 ID 가드 추가
+- **언마운트 후 setState 방지**: 화면 이동 직후 늦게 도착한 응답이 상태를 변경하지 않도록 방어 처리
+
+## 백엔드에서 API 추가 시 프론트엔드 연동 방법
+
+1. **API 모듈 생성**
+   - `yakpumgo/frontend/src/api/<feature>.ts` 파일을 만들고 API 호출 함수를 정의합니다.
+   - 모든 호출은 `yakpumgo/frontend/src/api/client.ts`의 `getJson/postJson/patchJson`을 사용하세요.
+
+2. **타입 정의**
+   - 요청/응답 타입을 해당 모듈에 정의하거나 `yakpumgo/frontend/src/api/types/` 아래에 분리합니다.
+
+3. **Mock 지원 (선택)**
+   - 해당 모듈에 mock 데이터를 정의하고 `MOCK_FLAGS`로 분기합니다.
+   - 예: `if (MOCK_FLAGS.inventory) return Promise.resolve(mockData);`
+
+4. **UI에서는 API 함수만 호출**
+   - 컴포넌트/Provider에서 직접 `fetch`하지 말고 모듈 함수를 호출합니다.
+
+### 예시 템플릿
+
+```ts
+// src/api/inventory.ts
+import { getJson, patchJson, MOCK_FLAGS } from "@/api/client";
+
+export interface InventoryItem {
+  id: number;
+  name: string;
+  quantity: number;
+}
+
+export interface InventoryResponse {
+  items: InventoryItem[];
+}
+
+const mockInventory: InventoryResponse = {
+  items: [],
+};
+
+export const fetchInventory = () => {
+  if (MOCK_FLAGS.inventory) return Promise.resolve(mockInventory);
+  // API CALL: GET /inventory
+  return getJson<InventoryResponse>("/inventory");
+};
+
+export const updateInventory = (id: number, payload: Partial<InventoryItem>) => {
+  if (MOCK_FLAGS.inventory) return Promise.resolve();
+  // API CALL: PATCH /inventory/{id}
+  return patchJson<void>(`/inventory/${id}`, payload);
+};
+```

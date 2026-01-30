@@ -2,6 +2,7 @@ import { ReactNode, useEffect } from "react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
 import { useRef } from "react";
+import { MOCK_FLAGS } from "@/api/client";
 
 let es: EventSource | null = null;
 
@@ -11,6 +12,10 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
   const lastOpenedEventIdRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (MOCK_FLAGS.sse) {
+      // API CALL: SSE /sse/events (mocked off)
+      return;
+    }
     if (es) return;
 
     es = new EventSource(import.meta.env.VITE_SSE_URL);

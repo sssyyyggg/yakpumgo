@@ -8,19 +8,11 @@ import React, {
   ReactNode,
   useCallback,
 } from "react";
-
-type EventType = "TEMP_HIGH" | "TEMP_LOW";
-type EventStatus = "ONGOING" | "CONFIRMED" | "RESOLVED";
-
-export interface ActiveAlertItem {
-  event_id: number;
-  event_type: EventType;
-  status: EventStatus;
-  label: string;
-  start_temperature: number;
-  start_recorded_at: string;
-  duration_seconds: number;
-}
+import {
+  fetchAlerts as fetchAlertsApi,
+  fetchUnresolvedCount as fetchUnresolvedCountApi,
+  type ActiveAlertItem,
+} from "@/api/alert";
 
 interface AlertContextType {
   alerts: ActiveAlertItem[];
@@ -34,8 +26,6 @@ interface AlertContextType {
 const AlertContext = createContext<AlertContextType | undefined>(undefined);
 
 export const TemperatureAlertProvider = ({ children }: { children: ReactNode }) => {
-  const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL as string;
-
   const [alerts, setAlerts] = useState<ActiveAlertItem[]>([]);
   const [unresolvedCount, setUnresolvedCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
@@ -46,25 +36,21 @@ export const TemperatureAlertProvider = ({ children }: { children: ReactNode }) 
 
   const fetchAlerts = useCallback(async () => {
     try {
-      const res = await fetch(`${baseUrl}/alert`);
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await fetchAlertsApi();
       setAlerts(data.alerts ?? []);
     } catch (err) {
       console.error("[alerts] fetch failed", err);
     }
-  }, [baseUrl]);
+  }, []);
 
-  const fetchUnresolvedCount = useCallback(async () => {
+  const fetchCount = useCallback(async () => {
     try {
-      const res = await fetch(`${baseUrl}/alert/unresolved-count`);
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await fetchUnresolvedCountApi();
       setUnresolvedCount(Number(data.unresolved_count ?? 0));
     } catch (err) {
       console.error("[alerts] unresolved-count fetch failed", err);
     }
-  }, [baseUrl]);
+  }, []);
 
   const syncFromEvent = useCallback(
     async (openModal: boolean = false) => {
@@ -83,13 +69,13 @@ export const TemperatureAlertProvider = ({ children }: { children: ReactNode }) 
       lastSyncAtRef.current = now;
 
       try {
-        await Promise.all([fetchAlerts(), fetchUnresolvedCount()]);
+        await Promise.all([fetchAlerts(), fetchCount()]);
         if (openModal) setIsOpen(true);
       } finally {
         syncingRef.current = false;
       }
     },
-    [fetchAlerts, fetchUnresolvedCount]
+    [fetchAlerts, fetchCount]
   );
 
   useEffect(() => {

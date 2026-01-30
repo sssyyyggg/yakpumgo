@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, ReactNode } from "react";
+import { untagUser } from "@/api/auth";
 
 export interface User {
   id: number;
@@ -14,10 +15,8 @@ interface AuthContextType {
 
   login: (user: User) => void;
 
-  // SSE에서 USER_UNTAGGED 받았을 때: 서버 호출 없이 프론트 상태만 초기화
   resetAuth: () => void;
 
-  // 버튼/UX에서 태깅 해제: 백엔드 untag 호출 포함
   logout: () => Promise<void>;
 }
 
@@ -29,7 +28,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [justLoggedOut, setJustLoggedOut] = useState(false);
 
   const login = (user: User) => {
-    // 로그인 성공 시 stale 방지 플래그는 해제
     setJustLoggedOut(false);
     setIsTagged(true);
     setCurrentUser(user);
@@ -47,18 +45,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
 
     try {
-      const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_BASE_URL}/user/untag`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user_id: currentUser.id }),
-        }
-      );
-
-      if (!response.ok) {
-        // TODO: 필요하면 toast 등으로 실패 알림
-      }
+      await untagUser({ user_id: currentUser.id });
     } catch (error) {
       console.error("Untag API call failed:", error);
     } finally {

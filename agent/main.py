@@ -1,5 +1,5 @@
 from fastapi import FastAPI, UploadFile, File
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
 from dotenv import load_dotenv
@@ -8,6 +8,8 @@ import os
 import httpx
 import time
 import logging
+import base64
+
 
 # 로깅 설정 (에러 추적용)
 logging.basicConfig(level=logging.INFO)
@@ -32,34 +34,18 @@ ERROR_MESSAGE_TEXT = "죄송합니다. 음성 처리 중 문제가 발생하여 
 client = OpenAI(api_key=os.environ["GMS_KEY"], base_url=os.environ["GMS_OPENAI_BASE_URL"])
 n8n_url = os.environ["N8N_WEBHOOK_URL"]
 
-# --- TTS 스트리밍 제너레이터 ---
-async def text_to_speech_stream(text: str):
-    """실제 TTS 변환을 수행하는 내부 함수"""
+# --- TTS 생성 함수 (스트리밍 X, 전체 생성 O) ---
+async def generate_audio_bytes(text: str) -> bytes:
+    """텍스트를 음성(mp3) 바이너리로 변환하여 반환"""
     communicate = edge_tts.Communicate(text, TTS_VOICE)
+    audio_data = b""
+
+    # edge_tts는 기본적으로 비동기 스트림을 제공하므로, 이를 모아서 합침
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
-            yield chunk["data"]
+            audio_data += chunk["data"]
 
-async def safe_audio_generator(target_text: str):
-    """
-    TTS 도중 에러가 나면 즉시 오류 안내 음성으로 스위칭하는 제너레이터
-    """
-    try:
-        # 원래 하려던 멘트 시도
-        async for audio_chunk in text_to_speech_stream(target_text):
-            yield audio_chunk
-
-    except Exception as e:
-        # TTS 생성 중 에러 발생 시 (AI 텍스트 이상 등)
-        logger.error(f"⚠️ TTS 스트리밍 중단됨 (원인: {e}). 오류 안내 방송으로 전환합니다.")
-
-        # 여기서 예외를 뱉지 않고, 침착하게 '오류 안내 음성'을 이어서 스트리밍합니다.
-        try:
-            async for error_chunk in text_to_speech_stream(ERROR_MESSAGE_TEXT):
-                yield error_chunk
-        except Exception as final_error:
-            # 오류 안내조차 실패하면 정말 어쩔 수 없음 (로그만 남김)
-            logger.critical(f"❌ 오류 안내 음성 생성조차 실패: {final_error}")
+    return audio_data
 
 # --- 예외 처리 적용된 STT 로직 ---
 async def run_stt(file: UploadFile) -> str:
@@ -102,11 +88,13 @@ async def run_agent_workflow(user_text: str) -> str:
 
         return agent_msg
 
-
 # --- 메인 엔드포인트 ---
 @app.post("/chat")
 async def voice_chat(file: UploadFile = File(...)):
     start_total = time.time()
+
+    final_text = ""
+    status = "success"
 
     try:
         # [Step 1] STT 처리
@@ -124,13 +112,35 @@ async def voice_chat(file: UploadFile = File(...)):
     except Exception as e:
         logger.error(f"❌ 에러 발생: {e}", exc_info=True)
         final_text = ERROR_MESSAGE_TEXT
+        status = "error"
 
     end_total = time.time()
-    logger.info(f"⏱️ 첫 응답까지 소요 시간: {end_total- start_total:.2f}초")
 
     # [Step 3] TTS 스트리밍 반환 (성공/실패 메시지에 상관없이 수행)
     logger.info(f"🗣️ TTS 변환 시작")
-    return StreamingResponse(
-        safe_audio_generator(final_text),
-        media_type="audio/mpeg"
-    )
+
+    try:
+        # 원래 하려던 멘트 변환 시도
+        audio_bytes = await generate_audio_bytes(final_text)
+        audio_base64 = base64.b64encode(audio_bytes).decode('utf-8')
+    except Exception as e:
+        # TTS 생성 중 에러 발생 시 (AI 텍스트 이상 등)
+        logger.error(f"⚠️ TTS 스트리밍 중단됨 (원인: {e}). 오류 안내 방송으로 전환합니다.")
+        status = "error"
+        # 여기서 예외를 뱉지 않고, 침착하게 '오류 안내 음성'을 이어서 스트리밍합니다.
+        try:
+            audio_bytes = await generate_audio_bytes(ERROR_MESSAGE_TEXT)
+            audio_base64 = base64.b64encode(audio_bytes).decode('utf-8')
+        except Exception as final_error:
+            # 오류 안내조차 실패하면 정말 어쩔 수 없음 (로그만 남김)
+            logger.critical(f"❌ 오류 안내 음성 생성조차 실패: {final_error}")
+            audio_base64 = None
+
+    logger.info(f"⏱️ 음성 응답까지 소요 시간: {end_total - start_total:.2f}초")
+
+    # JSON 응답 반환
+    return JSONResponse(content={
+        "status": status,
+        "text": final_text,  # 원본 텍스트
+        "audio": audio_base64  # 오디오 데이터 (Base64 String)
+    })

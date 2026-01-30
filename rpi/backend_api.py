@@ -7,7 +7,7 @@ from urllib import request, error
 
 # Set your server base URL here or via env var.
 # Default is HTTP based on the current dev server setup.
-BASE_URL = os.getenv("BACKEND_BASE_URL", "http://ssafya101.duckdns.org/backend")
+BASE_URL = os.getenv("BACKEND_BASE_URL", "https://ssafya101.duckdns.org/backend")
 
 # Fill in endpoints you plan to use.
 ENDPOINTS = {
@@ -15,10 +15,12 @@ ENDPOINTS = {
     "temperature_latest": "/temperature/events/latest",
     "temperature_action": "/temperature/events/{event_id}/actions",
     "temperature_device": "/temperature/device",
+    "temperature_alert_device": "/alert/device",
     "inventory_list": "/inventory",
     "inventory_update": "/inventory/{instance_id}",
     "inventory_timeline": "/inventory/{instance_id}/timeline",
     "user": "/user/{user_id}",
+    "user_tag": "/user/tag",
 }
 
 
@@ -76,6 +78,9 @@ class BackendApiClient:
     def post_temperature_device(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         return self.post_json(ENDPOINTS["temperature_device"], payload)
 
+    def post_temperature_alert_device(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        return self.post_json(ENDPOINTS["temperature_alert_device"], payload)
+
     def get_inventory_list(self) -> Dict[str, Any]:
         return self.get(ENDPOINTS["inventory_list"])
 
@@ -106,3 +111,7 @@ class BackendApiClient:
     def get_user(self, user_id: str) -> Dict[str, Any]:
         endpoint = ENDPOINTS["user"].format(user_id=user_id)
         return self.get(endpoint)
+
+    def post_user_tag(self, user_id: str | int) -> Dict[str, Any]:
+        payload = {"user_id": int(user_id)}
+        return self.post_json(ENDPOINTS["user_tag"], payload)

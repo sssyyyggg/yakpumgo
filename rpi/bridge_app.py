@@ -8,8 +8,9 @@ from sensor_bridge import SensorBridge
 
 PORT = "/dev/ttyAMA0"   # 당신 환경에서 검증된 포트
 BAUD = 9600
-ABNORMAL_LOW = 2.0
-ABNORMAL_HIGH = 8.0
+ABNORMAL_LOW = 2.0 # 온도이상 최저기준
+ABNORMAL_HIGH = 8.0 # 온도이상 최고기준
+EVENT_THRESHOLD_S = 0.0 # 이벤트 전송 임계값(초)
 RFID_USER_IDS = {
     "60E04A1A": "1",
     "9DB8D22D": "2",
@@ -23,7 +24,7 @@ def _fetch_user_info(api: BackendApiClient, uid: str) -> dict:
     if not user_id:
         return {"name": None, "role": "UNAUTHORIZED", "user_id": None}
     try:
-        data = api.get_user(user_id)
+        data = api.post_user_tag(user_id)
         return {"name": data.get("name"), "role": data.get("role"), "user_id": user_id}
     except Exception as exc:
         return {
@@ -79,9 +80,8 @@ def _get_cached_info(uid: str, cache: dict, lock: threading.Lock) -> dict | None
         return entry.get("info") if entry else None
 
 
-def _timestamp_kst() -> str:
-    kst = timezone(timedelta(hours=9))
-    return datetime.now(kst).isoformat(timespec="milliseconds")
+def _timestamp_utc() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _avg_first_four_temps(dht: list[dict]) -> float | None:
@@ -101,6 +101,10 @@ def run() -> None:
     cache_lock = threading.Lock()
     work_q: "queue.Queue[str]" = queue.Queue()
     _start_lookup_worker(api, work_q, user_cache, inflight, cache_lock)
+
+    abnormal_start_ts: float | None = None
+    abnormal_start_log_id: int | None = None
+    abnormal_event_sent = False
 
     for obj in bridge.iter_messages():
         if obj.get("type") == "boot":
@@ -177,15 +181,55 @@ def run() -> None:
 
             payload = {
                 "temperature": t_avg_4,
-                "recorded_at": _timestamp_kst(),
+                "recorded_at": _timestamp_utc(),
                 "is_abnormal": t_avg_4 <= ABNORMAL_LOW or t_avg_4 >= ABNORMAL_HIGH,
             }
             try:
                 print(f"[DEBUG] Temperature device post payload: {payload}")
-                api.post_temperature_device(payload)
+                resp = api.post_temperature_device(payload)
                 print(f"[OK] Temperature device logged: {payload}")
+                print(f"[DEBUG] Temperature device post response: {resp}")
             except Exception as exc:
                 print(f"[WARN] Temperature device post failed: {exc}")
+                continue
+
+            is_abnormal = payload["is_abnormal"]
+            if not is_abnormal:
+                abnormal_start_ts = None
+                abnormal_start_log_id = None
+                abnormal_event_sent = False
+                continue
+
+            now = time.time()
+            temp_log_id = resp.get("temp_log_id")
+            if abnormal_start_ts is None:
+                abnormal_start_ts = now
+                if isinstance(temp_log_id, int):
+                    abnormal_start_log_id = temp_log_id
+                elif isinstance(temp_log_id, str) and temp_log_id.isdigit():
+                    abnormal_start_log_id = int(temp_log_id)
+                else:
+                    abnormal_start_log_id = None
+
+            elapsed = now - abnormal_start_ts
+            if abnormal_event_sent or elapsed < EVENT_THRESHOLD_S:
+                continue
+
+            if abnormal_start_log_id is None:
+                print("[WARN] Temperature alert skipped (missing temp_log_id).")
+                continue
+
+            event_type = "TEMP_LOW" if t_avg_4 <= ABNORMAL_LOW else "TEMP_HIGH"
+            alert_payload = {
+                "event_type": event_type,
+                "start_log_id": abnormal_start_log_id,
+            }
+            try:
+                api.post_temperature_alert_device(alert_payload)
+                abnormal_event_sent = True
+                print(f"[OK] Temperature alert posted: {alert_payload}")
+            except Exception as exc:
+                print(f"[WARN] Temperature alert post failed: {exc}")
 
 
 if __name__ == "__main__":

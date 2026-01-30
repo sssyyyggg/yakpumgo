@@ -9,8 +9,6 @@ export interface User {
 interface AuthContextType {
   isTagged: boolean;
   currentUser: User | null;
-
-  // (옵션) 로그아웃 직후 stale USER_TAGGED 1회 무시용
   justLoggedOut: boolean;
   setJustLoggedOut: React.Dispatch<React.SetStateAction<boolean>>;
 
@@ -28,8 +26,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isTagged, setIsTagged] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-
-  // stale 이벤트 방지용 플래그 (원래는 SseProvider로 옮기는 게 더 좋음)
   const [justLoggedOut, setJustLoggedOut] = useState(false);
 
   const login = (user: User) => {

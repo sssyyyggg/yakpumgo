@@ -3,129 +3,116 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   ReactNode,
+  useCallback,
 } from "react";
 
-// 백엔드 alerts 스키마 타입 정의
 type EventType = "TEMP_HIGH" | "TEMP_LOW";
-type EventStatus = "UNRESOLVED" | "RESOLVED";
+type EventStatus = "ONGOING" | "CONFIRMED" | "RESOLVED";
 
 export interface ActiveAlertItem {
   event_id: number;
   event_type: EventType;
   status: EventStatus;
   label: string;
-  start_log_id: number;
   start_temperature: number;
   start_recorded_at: string;
-  start_is_abnormal: boolean;
   duration_seconds: number;
 }
 
-export interface ActiveAlertsOut {
-  active_count: number;
+interface AlertContextType {
   alerts: ActiveAlertItem[];
-}
-
-interface TemperatureAlertContextType {
-  alerts: ActiveAlertItem[];
-  activeCount: number;
-
+  unresolvedCount: number;
   isOpen: boolean;
   open: () => void;
   close: () => void;
-  clear: () => void;
-
-  // SSE가 오거나, 화면에서 수동 새로고침할 때 사용할 API
-  refreshAlerts: () => Promise<void>;
-  unresolvedCount: number | null;
-  refreshUnresolvedCount: () => Promise<void>;
+  syncFromEvent: (openModal?: boolean) => Promise<void>;
 }
 
-const TemperatureAlertContext =
-  createContext<TemperatureAlertContextType | undefined>(undefined);
+const AlertContext = createContext<AlertContextType | undefined>(undefined);
 
-export const TemperatureAlertProvider: React.FC<{ children: ReactNode }> = ({
-  children,
-}) => {
+export const TemperatureAlertProvider = ({ children }: { children: ReactNode }) => {
   const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL as string;
 
   const [alerts, setAlerts] = useState<ActiveAlertItem[]>([]);
-  const [activeCount, setActiveCount] = useState(0);
-  const [unresolvedCount, setUnresolvedCount] = useState<number | null>(null);
-
+  const [unresolvedCount, setUnresolvedCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
 
-  const open = () => setIsOpen(true);
-  const close = () => setIsOpen(false);
+  // 폭주 방지용 ref
+  const syncingRef = useRef(false);
+  const lastSyncAtRef = useRef(0);
 
-  const clear = () => {
-    setAlerts([]);
-    setActiveCount(0);
-  };
+  const fetchAlerts = useCallback(async () => {
+    try {
+      const res = await fetch(`${baseUrl}/alert`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setAlerts(data.alerts ?? []);
+    } catch (err) {
+      console.error("[alerts] fetch failed", err);
+    }
+  }, [baseUrl]);
 
-  const refreshAlerts = async () => {
-    const res = await fetch(`${baseUrl}/alert`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    });
-    if (!res.ok) return;
+  const fetchUnresolvedCount = useCallback(async () => {
+    try {
+      const res = await fetch(`${baseUrl}/alert/unresolved-count`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setUnresolvedCount(Number(data.unresolved_count ?? 0));
+    } catch (err) {
+      console.error("[alerts] unresolved-count fetch failed", err);
+    }
+  }, [baseUrl]);
 
-    const data = (await res.json()) as ActiveAlertsOut;
-    setAlerts(data.alerts ?? []);
-    setActiveCount(data.active_count ?? 0);
+  const syncFromEvent = useCallback(
+    async (openModal: boolean = false) => {
+      const now = Date.now();
 
-    // 알림이 하나라도 있으면 모달 오픈 (원치 않으면 이 줄 제거)
-    if ((data.active_count ?? 0) > 0) setIsOpen(true);
-  };
+      if (now - lastSyncAtRef.current < 500) {
+        if (openModal) setIsOpen(true); 
+        return;
+      }
+      if (syncingRef.current) {
+        if (openModal) setIsOpen(true);
+        return;
+      }
 
-  const refreshUnresolvedCount = async () => {
-    const res = await fetch(`${baseUrl}/alert/unresolved-count`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json" },
-    });
-    if (!res.ok) return;
+      syncingRef.current = true;
+      lastSyncAtRef.current = now;
 
-    const data = (await res.json()) as { unresolved_count: number };
-    setUnresolvedCount(data.unresolved_count);
-  };
+      try {
+        await Promise.all([fetchAlerts(), fetchUnresolvedCount()]);
+        if (openModal) setIsOpen(true);
+      } finally {
+        syncingRef.current = false;
+      }
+    },
+    [fetchAlerts, fetchUnresolvedCount]
+  );
 
-  // 앱 최초 진입 시 1회 동기화
   useEffect(() => {
-    refreshAlerts();
-    refreshUnresolvedCount();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void syncFromEvent(false);
+  }, [syncFromEvent]);
 
   const value = useMemo(
     () => ({
       alerts,
-      activeCount,
-      isOpen,
-      open,
-      close,
-      clear,
-      refreshAlerts,
       unresolvedCount,
-      refreshUnresolvedCount,
+      isOpen,
+      open: () => setIsOpen(true),
+      close: () => setIsOpen(false),
+      syncFromEvent,
     }),
-    [alerts, activeCount, isOpen, unresolvedCount]
+    [alerts, unresolvedCount, isOpen, syncFromEvent]
   );
 
-  return (
-    <TemperatureAlertContext.Provider value={value}>
-      {children}
-    </TemperatureAlertContext.Provider>
-  );
+  return <AlertContext.Provider value={value}>{children}</AlertContext.Provider>;
 };
 
 export const useTemperatureAlert = () => {
-  const context = useContext(TemperatureAlertContext);
-  if (context === undefined) {
-    throw new Error(
-      "useTemperatureAlert must be used within a TemperatureAlertProvider"
-    );
-  }
-  return context;
+  const ctx = useContext(AlertContext);
+  if (!ctx) throw new Error("useTemperatureAlert must be used within TemperatureAlertProvider");
+  return ctx;
 };

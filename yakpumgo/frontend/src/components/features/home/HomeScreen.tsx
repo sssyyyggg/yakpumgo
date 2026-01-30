@@ -1,39 +1,54 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { StatusSummary } from '@/components/features/management/StatusSummary';
 import { ActionButtons } from '@/components/common/layout/ActionButtons';
 import { AreaChart, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { fetchTemperatureEvents, TemperatureEvents } from '@/api/temperature';
+import { useTemperatureAlert } from '@/providers/TemperatureAlertProvider';
 
 export function HomeScreen() {
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [events, setEvents] = useState<TemperatureEvents | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  // SSE가 TEMP_ALERT_STARTED 수신 시 refreshUnresolvedCount가 호출되므로,
+  // unresolvedCount 변화는 "온도 이벤트 뭔가 생겼다"의 트리거로 활용 가능
+  const { unresolvedCount } = useTemperatureAlert();
+
+  const refetchStatus = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const eventsData = await fetchTemperatureEvents('24h');
+      setEvents(eventsData);
+    } catch (error) {
+      console.error("Failed to fetch temperature events", error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const fetchStatusData = async () => {
       // Only fetch if the panel is open and we don't have data yet
       if (isSummaryOpen && !events) {
-        setIsLoading(true);
-        try {
-          const eventsData = await fetchTemperatureEvents('24h');
-          setEvents(eventsData);
-        } catch (error) {
-          console.error("Failed to fetch temperature events", error);
-        } finally {
-          setIsLoading(false);
-        }
+        await refetchStatus();
       }
     };
 
     fetchStatusData();
-  }, [isSummaryOpen, events]);
+  }, [isSummaryOpen, events, refetchStatus]);
+
+  useEffect(() => {
+    if (!isSummaryOpen) return;
+    // 패널 열려있을 때만 리프레시
+    refetchStatus();
+  }, [unresolvedCount, isSummaryOpen, refetchStatus]);
 
   const statusDataProps = {
     todayTempIssues: isLoading ? null : events?.total ?? 0,
     unhandledTempIssues: isLoading ? null : events?.unresolved_count ?? 0,
     // TODO: Fetch real data for expired medicines
-    expiredMedicines: 3, 
+    expiredMedicines: 3,
   };
 
   return (

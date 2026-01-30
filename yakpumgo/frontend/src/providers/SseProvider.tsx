@@ -1,47 +1,65 @@
-import React, { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect } from "react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
+import { useRef } from "react";
 
-let globalEventSource: EventSource | null = null;
+let es: EventSource | null = null;
 
-export const SseProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+export const SseProvider = ({ children }: { children: ReactNode }) => {
   const { login, resetAuth } = useAuth();
-  const { refreshAlerts, refreshUnresolvedCount } = useTemperatureAlert();
+  const { syncFromEvent, close } = useTemperatureAlert();
+  const lastOpenedEventIdRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (globalEventSource) return;
+    if (es) return;
 
-    console.log("[SSE] SseProvider mounted");
+    es = new EventSource(import.meta.env.VITE_SSE_URL);
 
-    const url = import.meta.env.VITE_SSE_URL as string;
-    const es = new EventSource(url);
-    globalEventSource = es;
-
-    es.addEventListener("USER_TAGGED", (e: MessageEvent) => {
+    es.addEventListener("USER_TAGGED", async (e: MessageEvent) => {
       try {
         const payload = JSON.parse(e.data);
-        const user = payload?.user;
-        if (user?.id && user?.name) login(user);
-      } catch {}
+        if (payload?.user) {
+          login(payload.user);
+          await syncFromEvent(false);
+        }
+      } catch (err) {
+        console.error("[SSE] USER_TAGGED parse failed", err);
+      }
     });
 
-    es.addEventListener("USER_UNTAGGED", () => {
+    es.addEventListener("USER_UNTAGGED", async () => {
       resetAuth();
+      close();
+      await syncFromEvent(false);
     });
 
-    es.addEventListener("TEMP_ALERT_STARTED", async () => {
-      await refreshAlerts();
-      await refreshUnresolvedCount();
+    es.addEventListener("TEMP_ALERT_STARTED", (e: MessageEvent) => {
+      try {
+        const payload = JSON.parse(e.data);
+        const eventId = Number(payload?.event_id ?? NaN);
+
+        if (!Number.isNaN(eventId) && lastOpenedEventIdRef.current === eventId) return;
+        if (!Number.isNaN(eventId)) lastOpenedEventIdRef.current = eventId;
+
+        void syncFromEvent(true);
+      } catch {
+        void syncFromEvent(true);
+      }
+    });
+
+    es.addEventListener("TEMP_ALERT_RESOLVED", () => {
+      void syncFromEvent(false);
     });
 
     es.addEventListener("error", () => {
-      // 에러 나면 브라우저가 자동 재연결함
-      // 여기서 close()를 해버리면 더 난리날 수 있음
-      // console.error("SSE error");
+      console.warn("[SSE] error");
     });
 
-    return () => console.log("[SSE] SseProvider unmounted");;
-  }, [login, resetAuth, refreshAlerts, refreshUnresolvedCount]);
+    return () => {
+      es?.close();
+      es = null;
+    };
+  }, [login, resetAuth, syncFromEvent, close]);
 
   return <>{children}</>;
 };

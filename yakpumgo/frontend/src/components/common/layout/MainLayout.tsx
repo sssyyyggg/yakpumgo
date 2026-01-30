@@ -19,7 +19,7 @@ export function MainLayout() {
   // This state is particularly problematic as it was tied to navigation.
   // It should be replaced with router state or a dedicated provider.
   // For now, we will manage it locally and use `navigate`.
-  const [currentTempAlert, setCurrentTempAlert] = useState<any>(null);
+  const [currentTempAlert] = useState<any>(null);
 
   // Simulation logic moved from App.tsx
   const simulateTemperatureAlert = () => {

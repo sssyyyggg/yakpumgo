@@ -1,14 +1,18 @@
-import { AuthProvider } from '@/providers/AuthProvider';
-import { Router } from '@/providers/Router';
+import { AuthProvider } from "@/providers/AuthProvider";
+import { TemperatureAlertProvider } from "@/providers/TemperatureAlertProvider";
+import { SseProvider } from "@/providers/SseProvider";
+import { Router } from "@/providers/Router";
 import { Toaster } from "@/components/common/ui/sonner";
 
 function App() {
   return (
     <AuthProvider>
-      {/* The Toaster component is for displaying notifications */}
-      <Toaster />
-      {/* The Router component handles all page rendering and navigation */}
-      <Router />
+      <TemperatureAlertProvider>
+        <SseProvider>
+          <Toaster />
+          <Router />
+        </SseProvider>
+      </TemperatureAlertProvider>
     </AuthProvider>
   );
 }

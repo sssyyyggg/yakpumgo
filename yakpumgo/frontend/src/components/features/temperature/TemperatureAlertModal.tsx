@@ -1,36 +1,31 @@
-import { useState, useEffect } from 'react';
-import { AlertTriangle, Thermometer, Clock, X, ChevronRight } from 'lucide-react';
-import { motion } from 'motion/react';
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Thermometer, Clock, X, ChevronRight } from "lucide-react";
+import { motion } from "motion/react";
+import { useNavigate } from "react-router-dom";
+import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
+import { useAuth } from "@/providers/AuthProvider";
 
-type AlertLevel = 'warning' | 'danger';
+type EventType = "TEMP_HIGH" | "TEMP_LOW";
 
-interface TemperatureAlert {
-  id: string;
-  level: AlertLevel;
-  currentTemp: number;
-  threshold: number;
-  startTime: string;
-  duration: string;
-  location: string;
-}
+export function TemperatureAlertModal() {
+  const navigate = useNavigate();
+  const { isTagged } = useAuth();
+  const { isOpen, alerts, close } = useTemperatureAlert();
 
-interface TemperatureAlertModalProps {
-  isOpen: boolean;
-  alerts: TemperatureAlert[];
-  onClose: () => void;
-  onViewDetail: (alert: TemperatureAlert) => void;
-}
-
-export function TemperatureAlertModal({ isOpen, alerts, onClose, onViewDetail }: TemperatureAlertModalProps) {
   const [autoCloseTimer, setAutoCloseTimer] = useState(30);
 
-  useEffect(() => {
-    if (!isOpen || !alerts || alerts.length === 0) return;
+  // 알림 없으면 모달 자체를 안 띄움
+  const hasAlerts = useMemo(() => Array.isArray(alerts) && alerts.length > 0, [alerts]);
 
+  useEffect(() => {
+    if (!isOpen || !hasAlerts) return;
+
+    setAutoCloseTimer(30);
     const interval = setInterval(() => {
       setAutoCloseTimer((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
+          close();
           return 0;
         }
         return prev - 1;
@@ -38,148 +33,168 @@ export function TemperatureAlertModal({ isOpen, alerts, onClose, onViewDetail }:
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isOpen, alerts]);
+  }, [isOpen, hasAlerts, close]);
 
-  if (!isOpen || !alerts || alerts.length === 0) return null;
+  if (!isOpen || !hasAlerts) return null;
 
-  const getLevelColor = (level: AlertLevel) => {
-    switch (level) {
-      case 'warning':
-        return {
-          bg: 'bg-yellow-50',
-          border: 'border-yellow-300',
-          text: 'text-yellow-800',
-          iconBg: 'bg-yellow-500',
-          buttonBg: 'bg-yellow-600 hover:bg-yellow-700',
-        };
-      case 'danger':
-        return {
-          bg: 'bg-red-50',
-          border: 'border-red-300',
-          text: 'text-red-800',
-          iconBg: 'bg-red-600',
-          buttonBg: 'bg-red-600 hover:bg-red-700',
-        };
+  const getEventMeta = (eventType: EventType) => {
+    if (eventType === "TEMP_HIGH") {
+      return {
+        title: "고온",
+        bg: "bg-red-50",
+        border: "border-red-300",
+        text: "text-red-800",
+        badge: "bg-red-600",
+        button: "bg-red-600 hover:bg-red-700",
+      };
     }
+    return {
+      title: "저온",
+      bg: "bg-blue-50",
+      border: "border-blue-300",
+      text: "text-blue-800",
+      badge: "bg-blue-600",
+      button: "bg-blue-600 hover:bg-blue-700",
+    };
   };
 
-  const colors = getLevelColor(alerts[0].level);
+  const formatDuration = (seconds: number) => {
+    if (!Number.isFinite(seconds) || seconds < 0) return "-";
+    const mins = Math.floor(seconds / 60);
+    const hrs = Math.floor(mins / 60);
+    if (hrs > 0) return `${hrs}시간 ${mins % 60}분`;
+    return `${mins}분`;
+  };
+
+  const headMeta = getEventMeta(alerts[0].event_type as EventType);
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-6">
-      <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ duration: 0.2 }}
-        className={`${colors.bg} border-4 ${colors.border} rounded-lg shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto`}
-      >
-        {/* 헤더 */}
-        <div className={`flex items-center justify-between p-6 border-b-2 ${colors.border}`}>
-          <div className="flex items-center gap-4">
-            <motion.div
-              animate={{
-                scale: [1, 1.1, 1],
-              }}
-              transition={{
-                duration: 1,
-                repeat: Infinity,
-              }}
-              className={`p-3 ${colors.iconBg} rounded-lg`}
-            >
-              <Thermometer className="w-10 h-10 text-white" />
-            </motion.div>
-            <div>
-              <h2 className={`text-2xl font-bold ${colors.text}`}>
-                온도 위험 알림 ({alerts.length}건)
-              </h2>
-              <p className="text-sm text-gray-600 mt-1">
-                즉시 확인 및 조치가 필요합니다
+    <div className="fixed inset-0 z-50">
+      {/* Overlay */}
+      <div
+        className="absolute inset-0 bg-black/60"
+        onClick={close}
+      />
+
+      {/* Modal */}
+      <div className="absolute inset-0 flex items-center justify-center p-4">
+        <motion.div
+          initial={{ scale: 0.96, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.15 }}
+          className={`w-full max-w-3xl ${headMeta.bg} border-2 ${headMeta.border} rounded-2xl shadow-2xl overflow-hidden`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Header */}
+          <div className={`flex items-center justify-between p-5 border-b ${headMeta.border}`}>
+            <div className="flex items-center gap-3">
+              <div className={`p-2 ${headMeta.badge} rounded-xl`}>
+                <Thermometer className="w-6 h-6 text-white" />
+              </div>
+              <div>
+                <h2 className={`text-xl font-bold ${headMeta.text}`}>
+                  온도 이상 알림 <span className="text-gray-700">({alerts.length}건)</span>
+                </h2>
+                <p className="text-sm text-gray-600">
+                  {isTagged ? "확인 후 조치를 입력해주세요." : "열람만 가능합니다. 태깅 후 조치 입력이 가능합니다."}
+                </p>
+              </div>
+            </div>
+
+            <button onClick={close} className="p-2 rounded-lg hover:bg-black/5">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Body */}
+          <div className="p-5 max-h-[70vh] overflow-y-auto space-y-3">
+            {alerts.map((alert) => {
+              const meta = getEventMeta(alert.event_type as EventType);
+
+              return (
+                <div
+                  key={alert.event_id}
+                  className={`bg-white border ${meta.border} rounded-xl p-4`}
+                >
+                  {/* Top row */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className={`inline-flex items-center px-2 py-1 text-xs font-bold text-white rounded ${meta.badge}`}>
+                          {meta.title}
+                        </span>
+                        <div className={`font-bold ${meta.text} truncate`}>
+                          {alert.label ?? meta.title} · {alert.start_temperature.toFixed(1)}°C
+                        </div>
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        상태: <span className="font-semibold text-gray-700">{alert.status}</span>
+                      </div>
+                    </div>
+
+                    {isTagged && (
+                      <button
+                        onClick={() => {
+                          close();
+                          navigate(`/temperature/alerts/${alert.event_id}`);
+                        }}
+                        className={`shrink-0 inline-flex items-center gap-1 px-3 py-2 ${meta.button} text-white rounded-lg font-semibold text-sm`}
+                      >
+                        조치 입력
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Info row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-sm">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-gray-500" />
+                      <div>
+                        <div className="text-xs text-gray-500">발생 시각</div>
+                        <div className="font-semibold">
+                          {new Date(alert.start_recorded_at).toLocaleString("ko-KR")}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-gray-500" />
+                      <div>
+                        <div className="text-xs text-gray-500">이탈 지속</div>
+                        <div className="font-semibold">{formatDuration(alert.duration_seconds)}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 미태깅 안내 (카드 내부에서도 한 번 더) */}
+                  {!isTagged && (
+                    <div className="mt-3 text-xs text-gray-500">
+                      ※ 태깅 후에만 조치 입력이 가능합니다.
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <div className="text-center text-sm text-gray-600 pt-2">
+              <p>
+                <span className="font-bold text-gray-800">{autoCloseTimer}초</span> 후 자동으로 닫힙니다
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-gray-200 rounded"
-          >
-            <X className="w-6 h-6" />
-          </button>
-        </div>
 
-        {/* 온도 알림 목록 */}
-        <div className="p-6 space-y-4">
-          {alerts.map((alert) => {
-            const alertColors = getLevelColor(alert.level);
-            return (
-              <div
-                key={alert.id}
-                className={`bg-white border-2 ${alertColors.border} rounded-lg p-4 hover:shadow-md transition-shadow`}
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 ${alertColors.iconBg} rounded-lg`}>
-                      <Thermometer className="w-6 h-6 text-white" />
-                    </div>
-                    <div>
-                      <h3 className={`font-bold text-lg ${alertColors.text}`}>
-                        {alert.level === 'warning' ? '주의' : '위험'} - {alert.currentTemp.toFixed(1)}°C
-                      </h3>
-                      <p className="text-sm text-gray-600">
-                        임계치: {alert.threshold.toFixed(1)}°C
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => onViewDetail(alert)}
-                    className={`flex items-center gap-1 px-4 py-2 ${alertColors.buttonBg} text-white rounded-lg font-semibold text-sm`}
-                  >
-                    조치 입력
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 text-sm">
-                  <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-gray-500" />
-                    <div>
-                      <p className="text-xs text-gray-600">발생 시각</p>
-                      <p className="font-semibold">{alert.startTime}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-gray-500" />
-                    <div>
-                      <p className="text-xs text-gray-600">이탈 지속</p>
-                      <p className="font-semibold">{alert.duration}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Thermometer className="w-4 h-4 text-gray-500" />
-                    <div>
-                      <p className="text-xs text-gray-600">위치</p>
-                      <p className="font-semibold">{alert.location}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-
-          {/* 자동 닫힘 안내 */}
-          <div className="text-center text-sm text-gray-600 pt-4">
-            <p>이 알림은 <span className="font-bold text-gray-800">{autoCloseTimer}초</span> 후 자동으로 닫힙니다</p>
+          {/* Footer */}
+          <div className="p-5 border-t border-gray-200 bg-white/60">
+            <button
+              onClick={close}
+              className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 font-bold"
+            >
+              닫기
+            </button>
           </div>
-        </div>
-
-        {/* 하단 버튼 */}
-        <div className="flex gap-4 p-6 border-t-2 border-gray-300">
-          <button
-            onClick={onClose}
-            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
-          >
-            나중에 확인
-          </button>
-        </div>
-      </motion.div>
+        </motion.div>
+      </div>
     </div>
   );
 }

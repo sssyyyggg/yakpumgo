@@ -1,11 +1,5 @@
-import React, {
-  createContext,
-  useContext,
-  useState,
-  ReactNode,
-} from "react";
+import React, { createContext, useContext, useState, ReactNode } from "react";
 
-// 백엔드에서 오는 사용자 정보 타입 정의
 export interface User {
   id: number;
   name: string;
@@ -15,10 +9,16 @@ export interface User {
 interface AuthContextType {
   isTagged: boolean;
   currentUser: User | null;
-  justLoggedOut: boolean; // Add this
-  setJustLoggedOut: React.Dispatch<React.SetStateAction<boolean>>; // Add this
+  justLoggedOut: boolean;
+  setJustLoggedOut: React.Dispatch<React.SetStateAction<boolean>>;
+
   login: (user: User) => void;
-  logout: () => Promise<void>; // Ensure it's async
+
+  // SSE에서 USER_UNTAGGED 받았을 때: 서버 호출 없이 프론트 상태만 초기화
+  resetAuth: () => void;
+
+  // 버튼/UX에서 태깅 해제: 백엔드 untag 호출 포함
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -26,49 +26,62 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isTagged, setIsTagged] = useState(false);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [justLoggedOut, setJustLoggedOut] = useState(false); // Add this state
+  const [justLoggedOut, setJustLoggedOut] = useState(false);
 
   const login = (user: User) => {
-    setJustLoggedOut(false); // Reset flag on login
+    // 로그인 성공 시 stale 방지 플래그는 해제
+    setJustLoggedOut(false);
     setIsTagged(true);
     setCurrentUser(user);
   };
 
+  const resetAuth = () => {
+    setIsTagged(false);
+    setCurrentUser(null);
+  };
+
   const logout = async () => {
     if (!currentUser) {
-      setIsTagged(false);
-      setCurrentUser(null);
+      resetAuth();
       return;
     }
 
     try {
-      // 백엔드의 untag 엔드포인트 호출
-      await fetch(`${import.meta.env.VITE_BACKEND_BASE}/user/untag`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ user_id: currentUser.id }),
-      });
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_BASE_URL}/user/untag`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: currentUser.id }),
+        }
+      );
+
+      if (!response.ok) {
+        // TODO: 필요하면 toast 등으로 실패 알림
+      }
     } catch (error) {
       console.error("Untag API call failed:", error);
     } finally {
-      // API 호출 성공 여부와 관계없이 프론트엔드에서는 로그아웃 처리
-      setIsTagged(false);
-      setCurrentUser(null);
-      setJustLoggedOut(true); // Set flag on logout
+      resetAuth();
+      setJustLoggedOut(true);
     }
   };
 
-  const value = { isTagged, currentUser, login, logout, justLoggedOut, setJustLoggedOut };
+  const value: AuthContextType = {
+    isTagged,
+    currentUser,
+    justLoggedOut,
+    setJustLoggedOut,
+    login,
+    resetAuth,
+    logout,
+  };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
-export const useAuth = () => {
+export const useAuth = (): AuthContextType => {
   const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
+  if (!context) throw new Error("useAuth must be used within an AuthProvider");
   return context;
 };

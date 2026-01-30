@@ -1,20 +1,19 @@
-import { CreditCard, Thermometer, AlertTriangle } from 'lucide-react';
-import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/providers/AuthProvider';
-import { useEffect, useRef, useState } from 'react';
+import { CreditCard, Thermometer, AlertTriangle } from "lucide-react";
+import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/providers/AuthProvider";
+import { useEffect, useState } from "react";
 import {
   fetchLatestTemperature,
   fetchTemperatureEvents,
   TemperatureLatest,
   TemperatureEvents,
-} from '@/api/temperature';
-import { Skeleton } from '@/components/common/ui/skeleton';
+} from "@/api/temperature";
+import { Skeleton } from "@/components/common/ui/skeleton";
 
 export function CardTaggingScreen() {
   const navigate = useNavigate();
-  const { isTagged, login, justLoggedOut, setJustLoggedOut } = useAuth();
-  const esRef = useRef<EventSource | null>(null);
+  const { isTagged } = useAuth();
 
   // State for live data
   const [latestTemp, setLatestTemp] = useState<TemperatureLatest | null>(null);
@@ -28,102 +27,62 @@ export function CardTaggingScreen() {
       try {
         const [tempData, eventsData] = await Promise.all([
           fetchLatestTemperature(),
-          fetchTemperatureEvents('24h'), // Fetch last 24h events
+          fetchTemperatureEvents("24h"),
         ]);
         setLatestTemp(tempData);
         setEvents(eventsData);
       } catch (error) {
         console.error("Failed to fetch status data", error);
-        // Keep states as null to indicate error
+        setLatestTemp(null);
+        setEvents(null);
       } finally {
         setIsLoading(false);
       }
     };
+
     fetchStatusData();
   }, []);
 
-  // Derived values from state
-  const tempStatus = latestTemp?.is_abnormal ? 'danger' : 'normal';
+  // Derived values
+  const tempStatus = latestTemp?.is_abnormal ? "danger" : "normal";
   const todayTempIssues = events?.total ?? 0;
   const unhandledTempIssues = events?.unresolved_count ?? 0;
 
   const tempColors = {
-    normal: 'border-blue-300 bg-blue-50',
-    warning: 'border-yellow-300 bg-yellow-50',
-    danger: 'border-red-300 bg-red-50',
+    normal: "border-blue-300 bg-blue-50",
+    warning: "border-yellow-300 bg-yellow-50",
+    danger: "border-red-300 bg-red-50",
   };
 
   const tempTextColors = {
-    normal: 'text-blue-600',
-    warning: 'text-yellow-600',
-    danger: 'text-red-600',
+    normal: "text-blue-600",
+    warning: "text-yellow-600",
+    danger: "text-red-600",
   };
 
-  // SSE connection for user tagging
+  // 로그인되면 홈으로 이동
+  // - USER_TAGGED SSE 이벤트는 SseProvider에서 처리
+  // - AuthProvider의 isTagged 값만 여기서 감지해서 라우팅한다
   useEffect(() => {
-    const es = new EventSource(`${import.meta.env.VITE_BACKEND_BASE}/sse/events`);
-    esRef.current = es;
-
-    es.addEventListener('error', () => {
-      // TODO: Implement SSE error handling
-    });
-
-    es.addEventListener('USER_TAGGED', (e: MessageEvent) => {
-      // If we just logged out, ignore the first event that might be stale.
-      if (justLoggedOut) {
-        setJustLoggedOut(false);
-        return;
-      }
-      
-      try {
-        const payload = JSON.parse(e.data);
-        const user = payload?.user;
-
-        if (!user || !user.name) {
-          return;
-        }
-        login(user);
-      } catch {
-        // Ignore parsing errors
-      }
-    });
-
-    return () => {
-      if (esRef.current) {
-        esRef.current.close();
-        esRef.current = null;
-      }
-    };
-  }, [login, justLoggedOut, setJustLoggedOut]);
-
-  // Navigate to home on successful login
-  useEffect(() => {
-    if (isTagged) navigate('/', { replace: true });
+    if (isTagged) navigate("/", { replace: true });
   }, [isTagged, navigate]);
 
   return (
     <div
       style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
         padding: 24,
         gap: 48,
-        background: '#f9fafb'
+        background: "#f9fafb",
       }}
     >
-      <div style={{ maxWidth: 400, textAlign: 'center' }}>
+      <div style={{ maxWidth: 400, textAlign: "center" }}>
         <motion.div
-          animate={{
-            scale: [1, 1.05, 1],
-            opacity: [0.8, 1, 0.8],
-          }}
-          transition={{
-            duration: 2.5,
-            repeat: Infinity,
-            ease: 'easeInOut',
-          }}
+          animate={{ scale: [1, 1.05, 1], opacity: [0.8, 1, 0.8] }}
+          transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
           className="inline-block mb-8"
         >
           <div className="bg-blue-50 rounded-full p-10 border-4 border-blue-100">
@@ -161,10 +120,12 @@ export function CardTaggingScreen() {
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">현재 온도</div>
                     <div className={`text-5xl font-bold ${tempTextColors[tempStatus]}`}>
-                      {latestTemp?.temperature.toFixed(1) ?? '--'}°C
+                      {latestTemp?.temperature != null
+                        ? `${latestTemp.temperature.toFixed(1)}°C`
+                        : "--°C"}
                     </div>
                     <div className="mt-2 text-sm text-gray-500">
-                      {tempStatus === 'normal' ? '정상 범위' : '위험 수준'}
+                      {tempStatus === "normal" ? "정상 범위" : "위험 수준"}
                     </div>
                   </div>
                 </div>
@@ -173,20 +134,18 @@ export function CardTaggingScreen() {
               {/* Today's Temp Issues */}
               <div
                 className={`border-2 rounded-lg p-8 ${
-                  todayTempIssues > 0 ? 'border-yellow-300 bg-yellow-50' : 'border-gray-200 bg-white'
+                  todayTempIssues > 0 ? "border-yellow-300 bg-yellow-50" : "border-gray-200 bg-white"
                 }`}
               >
                 <div className="flex items-center gap-6">
                   <AlertTriangle
-                    className={`w-16 h-16 ${
-                      todayTempIssues > 0 ? 'text-yellow-600' : 'text-gray-400'
-                    }`}
+                    className={`w-16 h-16 ${todayTempIssues > 0 ? "text-yellow-600" : "text-gray-400"}`}
                   />
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">금일 온도 이상</div>
                     <div
                       className={`text-5xl font-bold ${
-                        todayTempIssues > 0 ? 'text-yellow-700' : 'text-gray-400'
+                        todayTempIssues > 0 ? "text-yellow-700" : "text-gray-400"
                       }`}
                     >
                       {todayTempIssues}
@@ -199,20 +158,18 @@ export function CardTaggingScreen() {
               {/* Unhandled Temp Issues */}
               <div
                 className={`border-2 rounded-lg p-8 ${
-                  unhandledTempIssues > 0 ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'
+                  unhandledTempIssues > 0 ? "border-red-300 bg-red-50" : "border-gray-200 bg-white"
                 }`}
               >
                 <div className="flex items-center gap-6">
                   <AlertTriangle
-                    className={`w-16 h-16 ${
-                      unhandledTempIssues > 0 ? 'text-red-600' : 'text-gray-400'
-                    }`}
+                    className={`w-16 h-16 ${unhandledTempIssues > 0 ? "text-red-600" : "text-gray-400"}`}
                   />
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">미조치 온도 이상</div>
                     <div
                       className={`text-5xl font-bold ${
-                        unhandledTempIssues > 0 ? 'text-red-700' : 'text-gray-400'
+                        unhandledTempIssues > 0 ? "text-red-700" : "text-gray-400"
                       }`}
                     >
                       {unhandledTempIssues}

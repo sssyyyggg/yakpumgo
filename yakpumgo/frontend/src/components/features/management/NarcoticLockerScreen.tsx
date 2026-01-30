@@ -3,7 +3,6 @@ import { Shield, Lock, Unlock, CreditCard, CheckCircle, AlertTriangle, Clock } f
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
-import { SessionCompleteModal } from '@/components/features/auth/SessionCompleteModal';
 
 type ScreenState = 'permission-check' | 'tagging' | 'opened' | 'closed';
 
@@ -15,7 +14,6 @@ export function NarcoticLockerScreen() {
   const [openedAt, setOpenedAt] = useState<Date | null>(null);
   const [elapsedTime, setElapsedTime] = useState(0);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const [showCompleteModal, setShowCompleteModal] = useState(false);
 
   // 권한 체크 시뮬레이션
   useEffect(() => {
@@ -58,17 +56,8 @@ export function NarcoticLockerScreen() {
   };
 
   const handleComplete = () => {
-    setShowCompleteModal(true);
-  };
-
-  const handleSessionComplete = (continueWork: boolean) => {
-    setShowCompleteModal(false);
-    if (continueWork) {
-      navigate('/');
-    } else {
-      logout();
-      navigate('/login');
-    }
+    // 업무 완료 후 모달을 띄우지 않고 바로 메인 화면으로 이동합니다.
+    navigate('/');
   };
 
   const formatTime = (seconds: number) => {
@@ -357,14 +346,6 @@ export function NarcoticLockerScreen() {
           </div>
         </div>
       </div>
-
-      {/* 세션 완료 모달 */}
-      <SessionCompleteModal
-        isOpen={showCompleteModal}
-        sessionType="향정 락커"
-        onContinue={handleSessionComplete}
-        onComplete={handleSessionComplete}
-      />
     </div>
   );
 }

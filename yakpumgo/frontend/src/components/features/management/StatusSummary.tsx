@@ -79,15 +79,7 @@ export function StatusSummary({
 
   return (
     <div className="mb-8">
-      <h3 className="text-lg font-bold mb-4">현재 상태 요약</h3>
-      <div className="grid grid-cols-3 gap-4">
-        <StatusCard
-          icon={Thermometer}
-          label="현재 온도"
-          value={currentTemp}
-          status={tempStatus}
-          highlight={true}
-        />
+      <div className="grid grid-cols-1 gap-4">
         <StatusCard
           icon={AlertTriangle}
           label="금일 온도 이상 발생"
@@ -100,21 +92,12 @@ export function StatusSummary({
           value={unhandledTempIssues}
           status={unhandledTempIssues > 0 ? 'danger' : 'normal'}
         />
-      </div>
-      
-      <div className="grid grid-cols-3 gap-4 mt-4">
         <StatusCard
           icon={Calendar}
           label="유효기한 경과 약품"
           value={expiredMedicines}
           status={expiredMedicines > 0 ? 'danger' : 'normal'}
         />
-        <div className="border-2 border-gray-200 bg-white rounded-lg p-6 flex items-center justify-center">
-          <div className="text-center text-gray-400">
-            <div className="text-sm mb-1">시스템 상태</div>
-            <div className="text-xl font-bold text-green-600">정상</div>
-          </div>
-        </div>
       </div>
     </div>
   );

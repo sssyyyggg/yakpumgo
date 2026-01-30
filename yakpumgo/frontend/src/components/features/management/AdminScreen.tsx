@@ -43,151 +43,155 @@ export function AdminScreen() {
 
   // 정책 관리 탭
   const renderPolicyTab = () => (
-    <div className="space-y-6">
-      {/* 온도 정책 */}
-      <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="p-2 bg-blue-100 rounded-lg">
-            <Thermometer className="w-6 h-6 text-blue-600" />
-          </div>
-          <h3 className="text-xl font-bold">온도 관리 정책</h3>
-        </div>
-
-        <div className="grid grid-cols-2 gap-6">
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              권장 최저 온도 (°C)
-            </label>
-            <input
-              type="number"
-              value={policies.tempMin}
-              onChange={(e) => setPolicies({ ...policies, tempMin: parseFloat(e.target.value) })}
-              className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
-              step="0.1"
-            />
+    <div>
+      <div className="flex gap-6">
+        {/* 왼쪽: 온도 정책 */}
+        <div className="w-1/2 bg-white border-2 border-gray-300 rounded-lg p-6">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="p-2 bg-blue-100 rounded-lg">
+              <Thermometer className="w-6 h-6 text-blue-600" />
+            </div>
+            <h3 className="text-xl font-bold">온도 관리 정책</h3>
           </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              권장 최고 온도 (°C)
-            </label>
-            <input
-              type="number"
-              value={policies.tempMax}
-              onChange={(e) => setPolicies({ ...policies, tempMax: parseFloat(e.target.value) })}
-              className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
-              step="0.1"
-            />
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                권장 최저 온도 (°C)
+              </label>
+              <input
+                type="number"
+                value={policies.tempMin}
+                onChange={(e) => setPolicies({ ...policies, tempMin: parseFloat(e.target.value) })}
+                className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
+                step="0.1"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                권장 최고 온도 (°C)
+              </label>
+              <input
+                type="number"
+                value={policies.tempMax}
+                onChange={(e) => setPolicies({ ...policies, tempMax: parseFloat(e.target.value) })}
+                className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
+                step="0.1"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                주의 임계치 (°C)
+              </label>
+              <input
+                type="number"
+                value={policies.tempWarningThreshold}
+                onChange={(e) => setPolicies({ ...policies, tempWarningThreshold: parseFloat(e.target.value) })}
+                className="w-full px-4 py-3 border-2 border-yellow-300 rounded-lg text-lg font-semibold"
+                step="0.1"
+              />
+              <p className="text-xs text-gray-600 mt-1">이 온도를 초과하면 주의 알림이 발생합니다</p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                위험 임계치 (°C)
+              </label>
+              <input
+                type="number"
+                value={policies.tempDangerThreshold}
+                onChange={(e) => setPolicies({ ...policies, tempDangerThreshold: parseFloat(e.target.value) })}
+                className="w-full px-4 py-3 border-2 border-red-300 rounded-lg text-lg font-semibold"
+                step="0.1"
+              />
+              <p className="text-xs text-gray-600 mt-1">이 온도를 초과하면 위험 알림이 발생합니다</p>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              주의 임계치 (°C)
-            </label>
-            <input
-              type="number"
-              value={policies.tempWarningThreshold}
-              onChange={(e) => setPolicies({ ...policies, tempWarningThreshold: parseFloat(e.target.value) })}
-              className="w-full px-4 py-3 border-2 border-yellow-300 rounded-lg text-lg font-semibold"
-              step="0.1"
-            />
-            <p className="text-xs text-gray-600 mt-1">이 온도를 초과하면 주의 알림이 발생합니다</p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              위험 임계치 (°C)
-            </label>
-            <input
-              type="number"
-              value={policies.tempDangerThreshold}
-              onChange={(e) => setPolicies({ ...policies, tempDangerThreshold: parseFloat(e.target.value) })}
-              className="w-full px-4 py-3 border-2 border-red-300 rounded-lg text-lg font-semibold"
-              step="0.1"
-            />
-            <p className="text-xs text-gray-600 mt-1">이 온도를 초과하면 위험 알림이 발생합니다</p>
-          </div>
-        </div>
-
-        <div className="mt-4 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
-          <p className="text-sm text-blue-800">
-            <strong>현재 설정:</strong> 권장 범위 {policies.tempMin}~{policies.tempMax}°C | 
-            주의 {policies.tempWarningThreshold}°C | 위험 {policies.tempDangerThreshold}°C
-          </p>
-        </div>
-      </div>
-
-      {/* 알림 정책 */}
-      <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="p-2 bg-orange-100 rounded-lg">
-            <Bell className="w-6 h-6 text-orange-600" />
-          </div>
-          <h3 className="text-xl font-bold">알림 정책</h3>
-        </div>
-
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              문 열림 경고 시간 (분)
-            </label>
-            <input
-              type="number"
-              value={policies.doorOpenWarningTime}
-              onChange={(e) => setPolicies({ ...policies, doorOpenWarningTime: parseInt(e.target.value) })}
-              className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
-            />
-            <p className="text-xs text-gray-600 mt-1">
-              냉장고 문이 이 시간 이상 열려있으면 알림이 발생합니다
+          <div className="mt-4 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+            <p className="text-sm text-blue-800">
+              <strong>현재 설정:</strong> 권장 범위 {policies.tempMin}~{policies.tempMax}°C | 
+              주의 {policies.tempWarningThreshold}°C | 위험 {policies.tempDangerThreshold}°C
             </p>
           </div>
         </div>
-      </div>
 
-      {/* 유효기한 정책 */}
-      <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="p-2 bg-green-100 rounded-lg">
-            <Calendar className="w-6 h-6 text-green-600" />
+        {/* 오른쪽: 알림 정책 & 유효기한 정책 */}
+        <div className="w-1/2 space-y-6">
+          {/* 알림 정책 */}
+          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2 bg-orange-100 rounded-lg">
+                <Bell className="w-6 h-6 text-orange-600" />
+              </div>
+              <h3 className="text-xl font-bold">알림 정책</h3>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  문 열림 경고 시간 (분)
+                </label>
+                <input
+                  type="number"
+                  value={policies.doorOpenWarningTime}
+                  onChange={(e) => setPolicies({ ...policies, doorOpenWarningTime: parseInt(e.target.value) })}
+                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
+                />
+                <p className="text-xs text-gray-600 mt-1">
+                  냉장고 문이 이 시간 이상 열려있으면 알림이 발생합니다
+                </p>
+              </div>
+            </div>
           </div>
-          <h3 className="text-xl font-bold">유효기한 관리 정책</h3>
+
+          {/* 유효기한 정책 */}
+          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2 bg-green-100 rounded-lg">
+                <Calendar className="w-6 h-6 text-green-600" />
+              </div>
+              <h3 className="text-xl font-bold">유효기한 관리 정책</h3>
+            </div>
+
+            <div className="grid grid-cols-2 gap-6">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  임박 기준 (일)
+                </label>
+                <input
+                  type="number"
+                  value={policies.expiryWarningDays}
+                  onChange={(e) => setPolicies({ ...policies, expiryWarningDays: parseInt(e.target.value) })}
+                  className="w-full px-4 py-3 border-2 border-yellow-300 rounded-lg text-lg font-semibold"
+                />
+                <p className="text-xs text-gray-600 mt-1">
+                  유효기한이 이 일수 이내로 남으면 임박으로 표시됩니다
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                  긴급 기준 (일)
+                </label>
+                <input
+                  type="number"
+                  value={policies.expiryDangerDays}
+                  onChange={(e) => setPolicies({ ...policies, expiryDangerDays: parseInt(e.target.value) })}
+                  className="w-full px-4 py-3 border-2 border-red-300 rounded-lg text-lg font-semibold"
+                />
+                <p className="text-xs text-gray-600 mt-1">
+                  유효기한이 이 일수 이내로 남으면 긴급으로 표시됩니다
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
-
-        <div className="grid grid-cols-2 gap-6">
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              임박 기준 (일)
-            </label>
-            <input
-              type="number"
-              value={policies.expiryWarningDays}
-              onChange={(e) => setPolicies({ ...policies, expiryWarningDays: parseInt(e.target.value) })}
-              className="w-full px-4 py-3 border-2 border-yellow-300 rounded-lg text-lg font-semibold"
-            />
-            <p className="text-xs text-gray-600 mt-1">
-              유효기한이 이 일수 이내로 남으면 임박으로 표시됩니다
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              긴급 기준 (일)
-            </label>
-            <input
-              type="number"
-              value={policies.expiryDangerDays}
-              onChange={(e) => setPolicies({ ...policies, expiryDangerDays: parseInt(e.target.value) })}
-              className="w-full px-4 py-3 border-2 border-red-300 rounded-lg text-lg font-semibold"
-            />
-            <p className="text-xs text-gray-600 mt-1">
-              유효기한이 이 일수 이내로 남으면 긴급으로 표시됩니다
-            </p>
-          </div>
-        </div>
       </div>
-
       {/* 저장 버튼 */}
-      <div className="flex justify-end">
+      <div className="flex justify-end mt-6">
         <button
           onClick={handleSavePolicy}
           disabled={isSaving}

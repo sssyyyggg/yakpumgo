@@ -49,7 +49,7 @@ export function ChatbotButton() {
       id: "welcome",
       role: "assistant",
       text:
-        "Ready to help. Tap the mic to record or upload an audio file to start.",
+        "안녕하세요. 마이크를 눌러 녹음하거나 음성 파일을 업로드해 주세요.",
     },
   ]);
 
@@ -197,12 +197,12 @@ export function ChatbotButton() {
           }
         }
 
-        addMessage({
-          id: `${Date.now()}-assistant`,
-          role: "assistant",
-          text: text || "No text field was returned.",
-          audioUrl,
-        });
+      addMessage({
+        id: `${Date.now()}-assistant`,
+        role: "assistant",
+        text: text || "텍스트 응답이 비어있습니다.",
+        audioUrl,
+      });
         return;
       }
 
@@ -213,7 +213,7 @@ export function ChatbotButton() {
         addMessage({
           id: `${Date.now()}-assistant`,
           role: "assistant",
-          text: "Audio response received.",
+          text: "음성 응답을 받았습니다.",
           audioUrl,
         });
         return;
@@ -224,7 +224,7 @@ export function ChatbotButton() {
         addMessage({
           id: `${Date.now()}-assistant`,
           role: "assistant",
-          text: text || "Text response received.",
+          text: text || "텍스트 응답을 받았습니다.",
         });
         return;
       }
@@ -263,10 +263,10 @@ export function ChatbotButton() {
                 <div className="flex items-center gap-3">
                   <Volume2 className="w-6 h-6" />
                   <div>
-                    <h3 className="font-bold text-lg">Voice Assistant</h3>
-                    <p className="text-xs text-blue-100">
-                      Send voice clips and receive audio replies.
-                    </p>
+                  <h3 className="font-bold text-lg">Voice Assistant</h3>
+                  <p className="text-xs text-blue-100">
+                      음성 질문을 보내고 음성 답변을 받아보세요.
+                  </p>
                   </div>
                 </div>
                 <button
@@ -307,6 +307,7 @@ export function ChatbotButton() {
                       <audio
                         className="mt-2 w-full"
                         controls
+                        autoPlay
                         src={message.audioUrl}
                       />
                     )}
@@ -352,13 +353,13 @@ export function ChatbotButton() {
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-gray-700">
                     {isRecording
-                      ? "Recording... tap to stop."
-                      : "Tap to record a question."}
+                      ? "녹음 중입니다... 다시 누르면 종료합니다."
+                      : "눌러서 질문을 녹음하세요."}
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
                     {isBusy
-                      ? "Waiting for the server response..."
-                      : "You can also upload a pre-recorded file."}
+                      ? "서버 응답을 기다리는 중입니다..."
+                      : "미리 녹음된 파일을 업로드할 수 있습니다."}
                   </p>
                   {error && (
                     <p className="text-xs text-red-600 mt-1">{error}</p>

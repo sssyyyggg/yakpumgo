@@ -48,7 +48,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_BASE_URL}/user/untag`,
+        `${import.meta.env.VITE_BACKEND_BASE}/user/untag`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

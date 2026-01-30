@@ -34,7 +34,7 @@ interface AlertContextType {
 const AlertContext = createContext<AlertContextType | undefined>(undefined);
 
 export const TemperatureAlertProvider = ({ children }: { children: ReactNode }) => {
-  const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL as string;
+  const baseUrl = import.meta.env.VITE_BACKEND_BASE as string;
 
   const [alerts, setAlerts] = useState<ActiveAlertItem[]>([]);
   const [unresolvedCount, setUnresolvedCount] = useState(0);

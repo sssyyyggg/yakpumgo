@@ -4,11 +4,15 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from contextlib import asynccontextmanager
 from utils.camera import CameraStream
 from utils.scanner import ScannerLogic
+import logging
 # from fastapi.responses import StreamingResponse
 # import time
 # import io
 # import cv2
 
+# 로깅 설정 (에러 추적용)
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 # 전역 인스턴스 생성
 camera_stream = CameraStream()
@@ -21,7 +25,7 @@ async def lifespan(app: FastAPI):
     # -----------------------------------------------------
     # 1. [Startup] 서버 켜질 때 실행될 로직
     # -----------------------------------------------------
-    print("[System] 📷 카메라 워밍업 시작...")
+    logger.info("[System] 📷 카메라 워밍업 시작...")
     camera_stream.start()  # 스레드 시작
 
     yield   # FastAPI가 요청을 받을 준비를 마침
@@ -29,9 +33,9 @@ async def lifespan(app: FastAPI):
     # -----------------------------------------------------
     # 2. [Shutdown] 서버 꺼질 때 (Ctrl+C 등) 실행될 로직
     # -----------------------------------------------------
-    print("[System] 💤 카메라 리소스 정리 중...")
+    logger.info("[System] 💤 카메라 리소스 정리 중...")
     camera_stream.stop()  # 스레드 종료 및 카메라 자원 해제
-    print("[System] 👋 서버 종료 완료")
+    logger.info("[System] 👋 서버 종료 완료")
 
 
 # FastAPI 앱 생성 시 lifespan 파라미터 주입
@@ -60,6 +64,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     new_codes = await loop.run_in_executor(None, scanner_logic.process, frame)
 
                     if new_codes:
+                        logger.info(f"[WS] 추가 스캔 내역: {new_codes}")
                         await websocket.send_json({
                             "type": "SCAN_RESULT",
                             "data": new_codes
@@ -75,9 +80,9 @@ async def websocket_endpoint(websocket: WebSocket):
             if receive_task.done():
                 break
     except WebSocketDisconnect:
-        print("[WS] Client Disconnected")
+        logger.info("[WS] Client Disconnected")
     except Exception as e:
-        print(f"[WS] Error: {e}")
+        logger.info(f"[WS] Error: {e}")
     finally:
         if receive_task and not receive_task.done():
             receive_task.cancel()
@@ -85,7 +90,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 await receive_task
             except asyncio.CancelledError:
                 pass  # 취소 에러는 자연스러운 것이므로 무시
-        print("[WS] Clean up finished")
+        logger.info("[WS] Clean up finished")
 
 
 async def handle_receive(websocket: WebSocket):
@@ -102,7 +107,7 @@ async def handle_receive(websocket: WebSocket):
                     "type": "ERROR",
                     "data": "Invalid JSON format"
                 })
-                print("[WS] 잘못된 JSON 형식 수신됨", data, sep='\n')
+                logger.info(f"[WS] 잘못된 JSON 형식 수신됨:\n{data}")
                 continue
 
             command = msg.get("action", '')
@@ -112,7 +117,7 @@ async def handle_receive(websocket: WebSocket):
                     "type": "STATUS_CHANGE",
                     "data": "started"
                 })
-                print("[WS] 스캔 시작 명령 수신")
+                logger.info("[WS] 스캔 시작 명령 수신")
 
             elif command == "STOP":
                 scanner_logic.stop_scan()
@@ -120,11 +125,17 @@ async def handle_receive(websocket: WebSocket):
                     "type": "STATUS_CHANGE",
                     "data": "stopped"
                 })
-                print("[WS] 스캔 중지 명령 수신")
+                logger.info("[WS] 스캔 중지 명령 수신")
+
+            elif command == "FORGET":
+                code = msg.get("data", '')
+                scanner_logic.forget_scan(code)
+                logger.info(f"[WS] 스캔 내역 삭제 명령 수신 {code}")
+
 
     except WebSocketDisconnect:
         # 여기서 에러가 나면 상위 루프(receive_task.done())에서 감지됨
-        print("[WS] 수신 루프 종료")
+        logger.info("[WS] 수신 루프 종료")
 
 # 카메라 영상 확인용 엔드포인트
 # def generate_frames():

@@ -15,6 +15,10 @@ class ScannerLogic:
     def stop_scan(self):
         self.active_scan = False
 
+    def forget_scan(self, code):
+        if code in self.seen_codes:
+            self.seen_codes.remove(code)
+
     def process(self, frame):
         # gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) # 흑백 변환 필요 시
         decoded_objects = zxingcpp.read_barcodes(frame)

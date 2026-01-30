@@ -11,9 +11,9 @@ from app.domains.inventory.router import router as inventory_router
 from app.domains.temperature.router import router as temperature_router
 from app.domains.dev_redis.router import router as redis_router
 from app.domains.user.router import router as user_router
+from app.domains.alerts.router import router as alert_router
 from app.domains.user.sse import router as user_sse_router
 from app.api.routes import sse
-
 
 app = FastAPI(
     title="Smart Fridge API",
@@ -38,9 +38,9 @@ def on_startup() -> None:
     try:
         r.ping()
         app.state.redis = r
-    except Exception:
-        # Redis down -> degraded mode
+    except Exception as e:
         app.state.redis = None
+
 
 
 @app.on_event("shutdown")
@@ -54,6 +54,7 @@ app.include_router(temperature_router)
 app.include_router(inventory_router)
 app.include_router(redis_router)
 app.include_router(user_router)
+app.include_router(alert_router)
 app.include_router(user_sse_router)
 
 class HealthOut(BaseModel):

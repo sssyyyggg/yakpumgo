@@ -80,31 +80,7 @@ SELECT
     i.*,
     u.user_name
 FROM inserted i
-LEFT JOIN users u ON i.user_id = u.user_id;
-"""
-
-
-def fetch_latest_event(db: Session) -> tuple[dict, list[dict]] | None:
-    event_row = db.execute(text(LATEST_EVENT_SQL)).mappings().first()
-    if not event_row:
-        return None
-    actions = (
-        db.execute(text(ACTIONS_SQL), {"event_id": event_row["event_id"]})
-        .mappings()
-        .all()
-    )
-    return dict(event_row), [dict(action) for action in actions]
-
-
-def event_exists(db: Session, event_id: int) -> bool:
-    row = db.execute(text(EVENT_EXISTS_SQL), {"event_id": event_id}).first()
-    return row is not None
-
-
-def insert_action(db: Session, payload: dict) -> dict:
-    row = db.execute(text(INSERT_ACTION_SQL), payload).mappings().first()
-    return dict(row)
-
+LEFT JOIN users u ON i.user_id = u.user_id;"""
 
 INSERT_TEMPERATURE_LOG_SQL = """
 INSERT INTO temperature_log (
@@ -135,6 +111,110 @@ ORDER BY recorded_at DESC, temp_log_id DESC
 LIMIT 1;
 """
 
+FETCH_TREND_SQL = """
+SELECT
+  to_timestamp(
+    floor(extract(epoch FROM tl.recorded_at) / :bucket_seconds) * :bucket_seconds
+  ) AT TIME ZONE 'UTC' AS bucket_start_utc,
+
+  AVG(tl.temperature)::float AS avg_temperature,
+  MIN(tl.temperature)::float AS min_temperature,
+  MAX(tl.temperature)::float AS max_temperature,
+  BOOL_OR(tl.is_abnormal) AS has_abnormal
+FROM temperature_log tl
+WHERE tl.recorded_at >= :from_ts
+  AND tl.recorded_at <  :to_ts
+GROUP BY bucket_start_utc
+ORDER BY bucket_start_utc ASC;
+"""
+
+
+FETCH_EVENTS_UI_SQL = """
+SELECT
+  e.event_id,
+  e.event_type,
+
+  sl.recorded_at AS started_at,
+  el.recorded_at AS ended_at,
+
+  CASE
+    WHEN e.end_log_id IS NULL THEN 'UNRESOLVED'
+    ELSE 'RESOLVED'
+  END AS status,
+
+  GREATEST(
+    0,
+    EXTRACT(EPOCH FROM (COALESCE(el.recorded_at, NOW()) - sl.recorded_at))::int
+  ) AS duration_seconds,
+
+  stats.max_temperature,
+  stats.min_temperature,
+
+  act.user_name,
+  act.action_note,
+  act.action_at,
+  act.action_status
+
+FROM temperature_event e
+JOIN temperature_log sl ON e.start_log_id = sl.temp_log_id
+LEFT JOIN temperature_log el ON e.end_log_id = el.temp_log_id
+
+LEFT JOIN LATERAL (
+  SELECT
+    MAX(tl.temperature)::float AS max_temperature,
+    MIN(tl.temperature)::float AS min_temperature
+  FROM temperature_log tl
+  WHERE tl.recorded_at >= sl.recorded_at
+    AND tl.recorded_at <= COALESCE(el.recorded_at, NOW())
+) stats ON TRUE
+
+LEFT JOIN LATERAL (
+  SELECT
+    u.user_name AS user_name,
+    a.action_note AS action_note,
+    a.action_at AS action_at,
+    a.status AS action_status
+  FROM temperature_event_action a
+  JOIN "user" u ON a.user_id = u.user_id
+  WHERE a.event_id = e.event_id
+  ORDER BY a.action_at DESC, a.action_id DESC
+  LIMIT 1
+) act ON TRUE
+
+WHERE sl.recorded_at >= :from_ts
+  AND sl.recorded_at <  :to_ts
+ORDER BY e.event_id DESC;
+"""
+
+
+FETCH_UNRESOLVED_COUNT_SQL = """
+SELECT COUNT(*) AS unresolved_count
+FROM temperature_event
+WHERE end_log_id IS NULL;
+"""
+
+
+def fetch_latest_event(db: Session) -> tuple[dict, list[dict]] | None:
+    event_row = db.execute(text(LATEST_EVENT_SQL)).mappings().first()
+    if not event_row:
+        return None
+    actions = (
+        db.execute(text(ACTIONS_SQL), {"event_id": event_row["event_id"]})
+        .mappings()
+        .all()
+    )
+    return dict(event_row), [dict(action) for action in actions]
+
+
+def event_exists(db: Session, event_id: int) -> bool:
+    row = db.execute(text(EVENT_EXISTS_SQL), {"event_id": event_id}).first()
+    return row is not None
+
+
+def insert_action(db: Session, payload: dict) -> dict:
+    row = db.execute(text(INSERT_ACTION_SQL), payload).mappings().first()
+    return dict(row)
+
 
 def insert_temperature_log(db: Session, payload: dict) -> dict:
     row = db.execute(text(INSERT_TEMPERATURE_LOG_SQL), payload).mappings().first()
@@ -144,3 +224,59 @@ def insert_temperature_log(db: Session, payload: dict) -> dict:
 def fetch_latest_temperature_log(db: Session) -> dict | None:
     row = db.execute(text(LATEST_TEMPERATURE_LOG_SQL)).mappings().first()
     return dict(row) if row else None
+
+def fetch_temperature_trend(
+    db: Session,
+    *,
+    from_ts,
+    to_ts,
+    bucket_seconds: int,
+) -> list[dict]:
+    rows = (
+        db.execute(
+            text(FETCH_TREND_SQL),
+            {"from_ts": from_ts, "to_ts": to_ts, "bucket_seconds": bucket_seconds},
+        )
+        .mappings()
+        .all()
+    )
+    return [
+        {
+            "bucket_start": r["bucket_start_utc"],
+            "avg_temperature": r["avg_temperature"],
+            "min_temperature": r["min_temperature"],
+            "max_temperature": r["max_temperature"],
+            "has_abnormal": r["has_abnormal"],
+        }
+        for r in rows
+    ]
+
+
+def fetch_temperature_events(
+    db: Session,
+    *,
+    from_ts,
+    to_ts,
+) -> list[dict]:
+    rows = (
+        db.execute(
+            text(FETCH_EVENTS_SQL),
+            {"from_ts": from_ts, "to_ts": to_ts},
+        )
+        .mappings()
+        .all()
+    )
+    return [dict(r) for r in rows]
+
+def fetch_temperature_events_ui(db: Session, *, from_ts, to_ts) -> list[dict]:
+    rows = (
+        db.execute(text(FETCH_EVENTS_UI_SQL), {"from_ts": from_ts, "to_ts": to_ts})
+        .mappings()
+        .all()
+    )
+    return [dict(r) for r in rows]
+
+
+def fetch_unresolved_count(db: Session) -> int:
+    row = db.execute(text(FETCH_UNRESOLVED_COUNT_SQL)).mappings().first()
+    return int(row["unresolved_count"]) if row else 0

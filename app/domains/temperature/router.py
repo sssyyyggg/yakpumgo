@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, status, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -15,6 +15,12 @@ from app.domains.temperature.service import (
     ingest_device_temperature,
     get_latest_temperature,
 )
+from app.domains.temperature.schemas import (
+    TemperatureTrendOut,
+    TemperatureEventsUiOut,
+    RangeType,
+)
+from app.domains.temperature.service import get_temperature_trend, get_temperature_events_ui
 
 router = APIRouter(prefix="/temperature", tags=["temperature"])
 
@@ -54,3 +60,26 @@ def read_latest_temperature(
 ) -> TemperatureLatestOut:
     r = getattr(request.app.state, "redis", None)
     return get_latest_temperature(db, r)
+
+@router.get("/trend", response_model=TemperatureTrendOut)
+def temperature_trend(
+    range: RangeType = Query("24h"),
+    db: Session = Depends(get_db),
+):
+    try:
+        res = get_temperature_trend(db, range=range)
+        return TemperatureTrendOut(**res)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/events", response_model=TemperatureEventsUiOut)
+def temperature_events(
+    range: RangeType = Query("24h"),
+    db: Session = Depends(get_db),
+):
+    try:
+        res = get_temperature_events_ui(db, range=range)
+        return TemperatureEventsUiOut(**res)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))

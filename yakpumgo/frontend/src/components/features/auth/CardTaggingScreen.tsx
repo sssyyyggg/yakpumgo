@@ -2,22 +2,50 @@ import { CreditCard, Thermometer, AlertTriangle } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
-import { useEffect, useRef } from 'react';
-
-// TODO: This mock data should be replaced with data from a service or global state.
-const mockTempData = {
-  currentTemp: 4.2,
-  tempStatus: 'normal' as const,
-  todayTempIssues: 1,
-  unhandledTempIssues: 0,
-};
+import { useEffect, useRef, useState } from 'react';
+import {
+  fetchLatestTemperature,
+  fetchTemperatureEvents,
+  TemperatureLatest,
+  TemperatureEvents,
+} from '@/api/temperature';
+import { Skeleton } from '@/components/common/ui/skeleton';
 
 export function CardTaggingScreen() {
   const navigate = useNavigate();
-  const { isTagged, login } = useAuth();
+  const { isTagged, login, justLoggedOut, setJustLoggedOut } = useAuth();
   const esRef = useRef<EventSource | null>(null);
 
-  const { currentTemp, tempStatus, todayTempIssues, unhandledTempIssues } = mockTempData;
+  // State for live data
+  const [latestTemp, setLatestTemp] = useState<TemperatureLatest | null>(null);
+  const [events, setEvents] = useState<TemperatureEvents | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Fetch data on mount
+  useEffect(() => {
+    const fetchStatusData = async () => {
+      setIsLoading(true);
+      try {
+        const [tempData, eventsData] = await Promise.all([
+          fetchLatestTemperature(),
+          fetchTemperatureEvents('24h'), // Fetch last 24h events
+        ]);
+        setLatestTemp(tempData);
+        setEvents(eventsData);
+      } catch (error) {
+        console.error("Failed to fetch status data", error);
+        // Keep states as null to indicate error
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchStatusData();
+  }, []);
+
+  // Derived values from state
+  const tempStatus = latestTemp?.is_abnormal ? 'danger' : 'normal';
+  const todayTempIssues = events?.total ?? 0;
+  const unhandledTempIssues = events?.unresolved_count ?? 0;
 
   const tempColors = {
     normal: 'border-blue-300 bg-blue-50',
@@ -31,9 +59,9 @@ export function CardTaggingScreen() {
     danger: 'text-red-600',
   };
 
-  // /login 화면에서만 SSE 연결
+  // SSE connection for user tagging
   useEffect(() => {
-    const es = new EventSource(import.meta.env.VITE_SSE_URL as string);
+    const es = new EventSource(`${import.meta.env.VITE_BACKEND_BASE}/sse/events`);
     esRef.current = es;
 
     es.addEventListener('error', () => {
@@ -41,6 +69,12 @@ export function CardTaggingScreen() {
     });
 
     es.addEventListener('USER_TAGGED', (e: MessageEvent) => {
+      // If we just logged out, ignore the first event that might be stale.
+      if (justLoggedOut) {
+        setJustLoggedOut(false);
+        return;
+      }
+      
       try {
         const payload = JSON.parse(e.data);
         const user = payload?.user;
@@ -60,9 +94,9 @@ export function CardTaggingScreen() {
         esRef.current = null;
       }
     };
-  }, [login]);
+  }, [login, justLoggedOut, setJustLoggedOut]);
 
-  // 로그인되면 홈으로 이동
+  // Navigate to home on successful login
   useEffect(() => {
     if (isTagged) navigate('/', { replace: true });
   }, [isTagged, navigate]);
@@ -109,80 +143,86 @@ export function CardTaggingScreen() {
         </p>
       </div>
 
-      {/* 오른쪽: 현재 상태 요약 */}
+      {/* Right side: Current status summary */}
       <div style={{ minWidth: 400 }}>
         <div className="flex flex-col gap-6">
-          {/* 현재 온도 */}
-          <div className={`border-2 ${tempColors[tempStatus]} rounded-lg p-8`}>
-            <div className="flex items-center gap-6">
-              <Thermometer className={`w-16 h-16 ${tempTextColors[tempStatus]}`} />
-              <div className="flex-1">
-                <div className="text-sm text-gray-600 mb-2">현재 온도</div>
-                <div className={`text-5xl font-bold ${tempTextColors[tempStatus]}`}>
-                  {currentTemp}°C
-                </div>
-                <div className="mt-2 text-sm text-gray-500">
-                  {tempStatus === 'normal'
-                    ? '정상 범위'
-                    : tempStatus === 'warning'
-                    ? '주의 필요'
-                    : '위험 수준'}
+          {isLoading ? (
+            <>
+              <Skeleton className="h-[180px] w-full" />
+              <Skeleton className="h-[180px] w-full" />
+              <Skeleton className="h-[180px] w-full" />
+            </>
+          ) : (
+            <>
+              {/* Current Temperature */}
+              <div className={`border-2 ${tempColors[tempStatus]} rounded-lg p-8`}>
+                <div className="flex items-center gap-6">
+                  <Thermometer className={`w-16 h-16 ${tempTextColors[tempStatus]}`} />
+                  <div className="flex-1">
+                    <div className="text-sm text-gray-600 mb-2">현재 온도</div>
+                    <div className={`text-5xl font-bold ${tempTextColors[tempStatus]}`}>
+                      {latestTemp?.temperature.toFixed(1) ?? '--'}°C
+                    </div>
+                    <div className="mt-2 text-sm text-gray-500">
+                      {tempStatus === 'normal' ? '정상 범위' : '위험 수준'}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* 금일 온도 이상 */}
-          <div
-            className={`border-2 rounded-lg p-8 ${
-              todayTempIssues > 0 ? 'border-yellow-300 bg-yellow-50' : 'border-gray-200 bg-white'
-            }`}
-          >
-            <div className="flex items-center gap-6">
-              <AlertTriangle
-                className={`w-16 h-16 ${
-                  todayTempIssues > 0 ? 'text-yellow-600' : 'text-gray-400'
+              {/* Today's Temp Issues */}
+              <div
+                className={`border-2 rounded-lg p-8 ${
+                  todayTempIssues > 0 ? 'border-yellow-300 bg-yellow-50' : 'border-gray-200 bg-white'
                 }`}
-              />
-              <div className="flex-1">
-                <div className="text-sm text-gray-600 mb-2">금일 온도 이상</div>
-                <div
-                  className={`text-5xl font-bold ${
-                    todayTempIssues > 0 ? 'text-yellow-700' : 'text-gray-400'
-                  }`}
-                >
-                  {todayTempIssues}
+              >
+                <div className="flex items-center gap-6">
+                  <AlertTriangle
+                    className={`w-16 h-16 ${
+                      todayTempIssues > 0 ? 'text-yellow-600' : 'text-gray-400'
+                    }`}
+                  />
+                  <div className="flex-1">
+                    <div className="text-sm text-gray-600 mb-2">금일 온도 이상</div>
+                    <div
+                      className={`text-5xl font-bold ${
+                        todayTempIssues > 0 ? 'text-yellow-700' : 'text-gray-400'
+                      }`}
+                    >
+                      {todayTempIssues}
+                    </div>
+                    <div className="mt-2 text-sm text-gray-500">발생 건수</div>
+                  </div>
                 </div>
-                <div className="mt-2 text-sm text-gray-500">발생 건수</div>
               </div>
-            </div>
-          </div>
 
-          {/* 미조치 온도 이상 */}
-          <div
-            className={`border-2 rounded-lg p-8 ${
-              unhandledTempIssues > 0 ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'
-            }`}
-          >
-            <div className="flex items-center gap-6">
-              <AlertTriangle
-                className={`w-16 h-16 ${
-                  unhandledTempIssues > 0 ? 'text-red-600' : 'text-gray-400'
+              {/* Unhandled Temp Issues */}
+              <div
+                className={`border-2 rounded-lg p-8 ${
+                  unhandledTempIssues > 0 ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'
                 }`}
-              />
-              <div className="flex-1">
-                <div className="text-sm text-gray-600 mb-2">미조치 온도 이상</div>
-                <div
-                  className={`text-5xl font-bold ${
-                    unhandledTempIssues > 0 ? 'text-red-700' : 'text-gray-400'
-                  }`}
-                >
-                  {unhandledTempIssues}
+              >
+                <div className="flex items-center gap-6">
+                  <AlertTriangle
+                    className={`w-16 h-16 ${
+                      unhandledTempIssues > 0 ? 'text-red-600' : 'text-gray-400'
+                    }`}
+                  />
+                  <div className="flex-1">
+                    <div className="text-sm text-gray-600 mb-2">미조치 온도 이상</div>
+                    <div
+                      className={`text-5xl font-bold ${
+                        unhandledTempIssues > 0 ? 'text-red-700' : 'text-gray-400'
+                      }`}
+                    >
+                      {unhandledTempIssues}
+                    </div>
+                    <div className="mt-2 text-sm text-gray-500">조치 필요</div>
+                  </div>
                 </div>
-                <div className="mt-2 text-sm text-gray-500">조치 필요</div>
               </div>
-            </div>
-          </div>
+            </>
+          )}
         </div>
       </div>
     </div>

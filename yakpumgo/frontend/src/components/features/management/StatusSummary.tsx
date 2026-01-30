@@ -1,45 +1,35 @@
 import { Thermometer, AlertTriangle, Calendar } from 'lucide-react';
+import { Skeleton } from '@/components/common/ui/skeleton';
 
 interface StatusSummaryProps {
-  currentTemp: number;
-  tempStatus: 'normal' | 'warning' | 'danger';
-  todayTempIssues: number;
-  unhandledTempIssues: number;
-  expiredMedicines: number;
+  todayTempIssues: number | null;
+  unhandledTempIssues: number | null;
+  expiredMedicines?: number | null;
 }
 
 export function StatusSummary({
-  currentTemp,
-  tempStatus,
   todayTempIssues,
   unhandledTempIssues,
   expiredMedicines,
 }: StatusSummaryProps) {
-  const tempColors = {
-    normal: 'border-green-500 bg-green-50',
-    warning: 'border-yellow-500 bg-yellow-50',
-    danger: 'border-red-500 bg-red-50',
-  };
-
-  const tempTextColors = {
-    normal: 'text-green-700',
-    warning: 'text-yellow-700',
-    danger: 'text-red-700',
-  };
-
+  
   const StatusCard = ({ 
     icon: Icon, 
     label, 
     value, 
     status = 'normal',
-    highlight = false,
+    isLoading = false,
   }: { 
     icon: any; 
     label: string; 
-    value: number | string; 
+    value: number | string | null; 
     status?: 'normal' | 'warning' | 'danger';
-    highlight?: boolean;
+    isLoading?: boolean;
   }) => {
+    if (isLoading) {
+      return <Skeleton className="h-28 w-full" />;
+    }
+
     const borderColor = status === 'danger' ? 'border-red-300' : 
                         status === 'warning' ? 'border-yellow-300' : 
                         'border-gray-200';
@@ -48,7 +38,7 @@ export function StatusSummary({
                     'bg-white';
     
     return (
-      <div className={`border-2 ${borderColor} ${bgColor} rounded-lg p-6 ${highlight ? 'ring-2 ring-blue-500' : ''}`}>
+      <div className={`border-2 ${borderColor} ${bgColor} rounded-lg p-6`}>
         <div className="flex items-start justify-between mb-3">
           <Icon className={`w-6 h-6 ${
             status === 'danger' ? 'text-red-600' : 
@@ -69,13 +59,14 @@ export function StatusSummary({
           status === 'warning' ? 'text-yellow-700' : 
           'text-gray-900'
         }`}>
-          {value}
-          {typeof value === 'number' && label.includes('온도') && '°C'}
+          {value ?? '-'}
           {typeof value === 'number' && !label.includes('온도') && '건'}
         </div>
       </div>
     );
   };
+  
+  const isLoading = todayTempIssues === null || unhandledTempIssues === null;
 
   return (
     <div className="mb-8">
@@ -84,19 +75,22 @@ export function StatusSummary({
           icon={AlertTriangle}
           label="금일 온도 이상 발생"
           value={todayTempIssues}
-          status={todayTempIssues > 0 ? 'warning' : 'normal'}
+          status={todayTempIssues && todayTempIssues > 0 ? 'warning' : 'normal'}
+          isLoading={isLoading}
         />
         <StatusCard
           icon={AlertTriangle}
           label="미조치 온도 이상"
           value={unhandledTempIssues}
-          status={unhandledTempIssues > 0 ? 'danger' : 'normal'}
+          status={unhandledTempIssues && unhandledTempIssues > 0 ? 'danger' : 'normal'}
+          isLoading={isLoading}
         />
         <StatusCard
           icon={Calendar}
           label="유효기한 경과 약품"
-          value={expiredMedicines}
-          status={expiredMedicines > 0 ? 'danger' : 'normal'}
+          value={expiredMedicines ?? 0} // For now, this is not from the API
+          status={expiredMedicines && expiredMedicines > 0 ? 'danger' : 'normal'}
+          isLoading={false} // This data is not loaded from temp API, so not loading
         />
       </div>
     </div>

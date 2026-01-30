@@ -1,12 +1,14 @@
 import { AlertCircle, Bell, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { Skeleton } from '@/components/common/ui/skeleton';
+import { User } from '@/providers/AuthProvider';
 
 interface StatusBarProps {
   refrigeratorName: string;
   zone: string;
   manager: string;
-  currentWorker: User | null; // prop 타입을 User 객체로 변경합니다.
-  temperature: number;
+  currentWorker: User | null;
+  temperature: number | null;
   temperatureStatus: 'normal' | 'warning' | 'danger';
   lastCollectedAt: Date;
   pendingTasksCount: number;
@@ -49,8 +51,8 @@ export function StatusBar({
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    onLogout(); // 상태 비우기
-    navigate('/login', { replace: true }); // ✅ 화면도 확실히 로그인으로
+    onLogout();
+    navigate('/login', { replace: true });
   };
 
 
@@ -73,7 +75,6 @@ export function StatusBar({
               <div className="font-semibold">
                 {currentWorker ? (
                   <span className="flex items-center gap-2">
-                    {/* 이름과 역할을 함께 표시합니다. */}
                     {currentWorker.name}
                     <span className="text-gray-500 font-normal">({currentWorker.role})</span>
                     {isTagged && (
@@ -111,7 +112,11 @@ export function StatusBar({
                 <div className="text-xs text-gray-500 mb-0.5">현재 온도</div>
                 <div className="flex items-center gap-2">
                   <span className={`w-3 h-3 rounded-full ${tempColors[temperatureStatus]}`} />
-                  <span className="font-bold text-lg">{temperature}°C</span>
+                  {temperature !== null ? (
+                    <span className="font-bold text-lg">{temperature.toFixed(1)}°C</span>
+                  ) : (
+                    <Skeleton className="w-16 h-6" />
+                  )}
                   {hasTemperatureAlert && (
                     <button
                       onClick={onViewAlert}

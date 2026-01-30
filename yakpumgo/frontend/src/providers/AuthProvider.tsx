@@ -14,25 +14,28 @@ export interface User {
 
 interface AuthContextType {
   isTagged: boolean;
-  currentUser: User | null; // currentWorker 대신 currentUser 사용
-  login: (user: User) => void; // string 대신 User 객체를 받음
-  logout: () => void;
+  currentUser: User | null;
+  justLoggedOut: boolean; // Add this
+  setJustLoggedOut: React.Dispatch<React.SetStateAction<boolean>>; // Add this
+  login: (user: User) => void;
+  logout: () => Promise<void>; // Ensure it's async
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isTagged, setIsTagged] = useState(false);
-  const [currentUser, setCurrentUser] = useState<User | null>(null); // state 변경
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [justLoggedOut, setJustLoggedOut] = useState(false); // Add this state
 
   const login = (user: User) => {
+    setJustLoggedOut(false); // Reset flag on login
     setIsTagged(true);
-    setCurrentUser(user); // user 객체 전체를 저장
+    setCurrentUser(user);
   };
 
   const logout = async () => {
     if (!currentUser) {
-      // 이미 로그아웃 상태이거나 유저 정보가 없는 경우 즉시 종료
       setIsTagged(false);
       setCurrentUser(null);
       return;
@@ -40,28 +43,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     try {
       // 백엔드의 untag 엔드포인트 호출
-      const response = await fetch(`${import.meta.env.VITE_BACKEND_BASE_URL}/user/untag`, {
+      await fetch(`${import.meta.env.VITE_BACKEND_BASE}/user/untag`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ user_id: currentUser.id }),
       });
-
-      if (!response.ok) {
-        // API 호출이 실패한 경우
-        // 필요하다면 사용자에게 에러를 알리는 로직을 추가할 수 있습니다.
-      }
     } catch (error) {
-      // untag API 호출 중 에러 발생
+      console.error("Untag API call failed:", error);
     } finally {
       // API 호출 성공 여부와 관계없이 프론트엔드에서는 로그아웃 처리
       setIsTagged(false);
       setCurrentUser(null);
+      setJustLoggedOut(true); // Set flag on logout
     }
   };
 
-  const value = { isTagged, currentUser, login, logout }; // provider value 변경
+  const value = { isTagged, currentUser, login, logout, justLoggedOut, setJustLoggedOut };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

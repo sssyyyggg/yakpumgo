@@ -237,446 +237,730 @@ export function InventoryScreen() {
     { id: 'opened' as FilterType, label: '개봉', color: 'yellow' },
   ];
 
-  const toggleFavorite = (masterId: string) => {
-    if (favorites.includes(masterId)) {
-      setFavorites(favorites.filter(fav => fav !== masterId));
-    } else {
-      setFavorites([...favorites, masterId]);
-    }
-  };
+    const toggleFavorite = (masterId: string) => {
 
-  const handleMasterClick = (masterId: string) => {
-    setSelectedMasterId(masterId);
-  };
+      if (favorites.includes(masterId)) {
 
-  const handleBackToList = () => {
-    setSelectedMasterId(null);
-  };
+        setFavorites(favorites.filter(fav => fav !== masterId));
 
-  // 상세 보기 화면 (즐겨찾기 탭에서 마스터 클릭 시)
-  if (selectedMasterId) {
-    const master = getMasterById(selectedMasterId);
-    const instances = getInstancesForMaster(selectedMasterId);
+      } else {
 
-    return (
-      <div className="flex flex-col h-[calc(100vh-180px)]">
-        {/* 상단 헤더 */}
-        <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4 mb-6">
-          <div className="flex items-center gap-3">
-            {/* 뒤로가기 버튼 */}
-            <button
-              onClick={handleBackToList}
-              className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
-            >
-              <ArrowLeft className="w-6 h-6 text-gray-700" />
-            </button>
+        setFavorites([...favorites, masterId]);
 
-            <div className="flex-1">
-              <h2 className="font-bold text-xl mb-1">{master?.medicineName} - 인스턴스 상세</h2>
-              <p className="text-sm text-gray-600">
-                {master?.category} • 총 {master?.instanceCount}개 인스턴스 • 총 수량 {master?.totalQuantity}개
-              </p>
-            </div>
+      }
 
-            {/* 즐겨찾기 버튼 */}
-            <button
-              onClick={() => toggleFavorite(selectedMasterId)}
-              className={`p-3 rounded-full transition-colors ${
-                favorites.includes(selectedMasterId)
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
-              }`}
-            >
-              <Star className={`w-6 h-6 ${favorites.includes(selectedMasterId) ? 'fill-white' : ''}`} />
-            </button>
+    };
+
+  
+
+    const handleMasterClick = (masterId: string) => {
+
+      setSelectedMasterId(masterId);
+
+    };
+
+  
+
+    const handleBackToList = () => {
+
+      setSelectedMasterId(null);
+
+    };
+
+  
+
+    const renderItemCard = (item: InventoryItem) => (
+
+      <div
+
+        key={item.id}
+
+        className={`bg-white border-2 rounded-lg p-2 flex flex-col justify-between h-48 shadow-md hover:shadow-lg transition-all ${
+
+          item.isIsolated
+
+            ? 'border-orange-400 bg-orange-50'
+
+            : item.isDisposalPending
+
+            ? 'border-red-400 bg-red-50'
+
+            : item.isExpired
+
+            ? 'border-red-400 bg-red-50'
+
+            : 'border-gray-200'
+
+        }`}
+
+      >
+
+        <div>
+
+          <div className="relative mb-2">
+
+            <h4 className="font-bold text-lg line-clamp-2">{item.medicineName}</h4>
+
           </div>
+
+  
+
+          <div className="space-y-1 text-sm">
+
+            <div className="flex items-center gap-1">
+
+              <Calendar className="w-3 h-3 text-gray-500" />
+
+              <span className="text-gray-600">유효기한:</span>
+
+              <span className={`font-semibold ${item.isExpired ? 'text-red-600' : ''}`}>
+
+                {item.expiryDate}
+
+              </span>
+
+            </div>
+
+            {item.lotNumber && (
+
+              <div className="text-gray-600">
+
+                LOT: <span className="font-semibold">{item.lotNumber}</span>
+
+              </div>
+
+            )}
+
+             <div className="flex items-center gap-2">
+
+              <MapPin className="w-3 h-3 text-gray-500" />
+
+              <span className="text-gray-600">위치:</span>
+
+              <span className="font-semibold">{item.location}</span>
+
+            </div>
+
+          </div>
+
+  
+
+          <div className="flex flex-wrap gap-1 mt-2">
+
+            {item.isNarcotic && (
+
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+
+                <Shield className="w-2.5 h-2.5" />
+
+                향정
+
+              </span>
+
+            )}
+
+            {item.isOpened && (
+
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-yellow-600 text-white text-xs font-bold rounded">
+
+                개봉
+
+              </span>
+
+            )}
+
+            {item.isIsolated && (
+
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-600 text-white text-xs font-bold rounded">
+
+                격리
+
+              </span>
+
+            )}
+
+            {item.isDisposalPending && (
+
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+
+                폐기 대기
+
+              </span>
+
+            )}
+
+            {item.isExpired && (
+
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+
+                <AlertTriangle className="w-2.5 h-2.5" />
+
+                경과
+
+              </span>
+
+            )}
+
+          </div>
+
         </div>
 
-        {/* 인스턴스 리스트 */}
-        <div className="flex-1 overflow-y-auto">
-          <h3 className="text-lg font-bold mb-3">인스턴스 목록 ({instances.length}개)</h3>
-          
-          {instances.length === 0 ? (
-            <div className="text-center py-12">
-              <Package className="w-16 h-16 mx-auto mb-4 text-gray-300" />
-              <p className="text-gray-500 text-lg">인스턴스가 없습니다</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {instances.map(item => (
-                <div
-                  key={item.id}
-                  className={`bg-white border-2 rounded-lg p-4 ${
-                    item.isIsolated
-                      ? 'border-orange-400 bg-orange-50'
-                      : item.isDisposalPending
-                      ? 'border-red-400 bg-red-50'
-                      : item.isExpired
-                      ? 'border-red-400 bg-red-50'
-                      : 'border-gray-200'
+  
+
+          <div className="flex items-center justify-end gap-2 mt-auto pt-2">
+
+              <button
+
+                  onClick={(e) => {
+
+                      e.stopPropagation();
+
+                      toggleFavorite(item.masterId);
+
+                  }}
+
+                  className={`p-2 rounded-full transition-colors ${
+
+                  favorites.includes(item.masterId) 
+
+                      ? 'bg-blue-100 text-blue-600' 
+
+                      : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+
                   }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      {/* 약품명 및 뱃지 */}
-                      <div className="flex items-center gap-2 mb-3 flex-wrap">
-                        <h4 className="font-bold text-lg">LOT: {item.lotNumber}</h4>
 
-                        {item.isNarcotic && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                            <Shield className="w-3 h-3" />
-                            향정
-                          </span>
-                        )}
-                        {item.isOpened && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-yellow-600 text-white text-xs font-bold rounded">
-                            개봉
-                          </span>
-                        )}
-                        {item.isIsolated && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-600 text-white text-xs font-bold rounded">
-                            격리
-                          </span>
-                        )}
-                        {item.isDisposalPending && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                            폐기 대기
-                          </span>
-                        )}
-                        {item.isExpired && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                            <AlertTriangle className="w-3 h-3" />
-                            유효기한 경과
-                          </span>
-                        )}
-                      </div>
+                  title="즐겨찾기"
 
-                      {/* 정보 그리드 */}
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                        <div className="flex items-center gap-2">
-                          <Calendar className="w-4 h-4 text-gray-500" />
-                          <span className="text-gray-600">유효기한:</span>
-                          <span className={`font-semibold ${item.isExpired ? 'text-red-600' : ''}`}>
-                            {item.expiryDate}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-gray-600">잔량:</span>
-                          <span className="font-semibold ml-2">{item.remainingPercent}%</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-600">상태:</span>
-                          <span className="font-semibold ml-2">{item.status}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-gray-500" />
-                          <span className="text-gray-600">위치:</span>
-                          <span className="font-semibold ml-2">{item.location}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+              >
+
+                  <Star className={`w-4 h-4 ${favorites.includes(item.masterId) ? 'fill-current' : ''}`} />
+
+              </button>
+
+          </div>
+
       </div>
+
     );
-  }
 
-  // 메인 리스트 화면
-  return (
-    <div className="flex flex-col h-[calc(100vh-180px)]">
-      {/* 상단 헤더 */}
-      <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4 mb-6">
-        <div className="flex items-center gap-3">
-          {/* 뒤로가기 버튼 */}
-          <button
-            onClick={() => navigate(-1)}
-            className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
-          >
-            <ArrowLeft className="w-6 h-6 text-gray-700" />
-          </button>
+  
 
-          <div className="flex items-center justify-between flex-1">
-            <div>
-              <h2 className="font-bold text-xl mb-1">재고 조회</h2>
-              <p className="text-sm text-gray-600">현재 냉장고 내 약품 재고를 조회합니다</p>
-            </div>
+    // 상세 보기 화면 (즐겨찾기 탭에서 마스터 클릭 시)
+
+    if (selectedMasterId) {
+
+      const master = getMasterById(selectedMasterId);
+
+      const instances = getInstancesForMaster(selectedMasterId);
+
+  
+
+      return (
+
+        <div className="flex flex-col h-[calc(100vh-180px)]">
+
+          {/* 상단 헤더 */}
+
+          <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4 mb-6">
 
             <div className="flex items-center gap-3">
-              {/* 전수 조사 버튼 */}
-              <button
-                onClick={() => navigate('/daily-inventory')}
-                className="flex items-center gap-2 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
-              >
-                <ClipboardCheck className="w-5 h-5" />
-                전수 조사
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* 탭, 목록 요약 및 필터 */}
-      <div className="mb-6">
-                  <div className="flex items-center justify-between gap-4 flex-wrap">
-                    {/* 목록 요약 및 탭: 전체 / 즐겨찾기 */}
-                    <div className="flex items-center gap-4">
-                      <h3 className="text-lg font-bold">
-                        {activeTab === 'all' 
-                          ? `인스턴스 목록 (${filteredInstances.length}개)` 
-                          : `즐겨찾기 약품 (${filteredMasters.length}종)`}
-                      </h3>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => setActiveTab('all')}
-                          className={`px-6 py-3 rounded-lg font-bold transition-colors ${
-                            activeTab === 'all'
-                              ? 'bg-blue-600 text-white'
-                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                          }`}
-                        >
-                          전체 약품
-                        </button>
-                        <button
-                          onClick={() => setActiveTab('favorites')}
-                          className={`flex items-center gap-2 px-6 py-3 rounded-lg font-bold transition-colors ${
-                            activeTab === 'favorites'
-                              ? 'bg-blue-600 text-white'
-                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                          }`}
-                        >
-                          <Star className={`w-5 h-5 ${activeTab === 'favorites' ? 'fill-white' : 'fill-none'}`} />
-                          즐겨찾기
-                        </button>
-                      </div>
-                    </div>
-          {/* 필터 버튼 */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-2 text-gray-600">
-              <Filter className="w-5 h-5" />
-              <span className="font-semibold">필터:</span>
-            </div>
-            {filterOptions.map(option => (
+              {/* 뒤로가기 버튼 */}
+
               <button
-                key={option.id}
-                onClick={() => toggleFilter(option.id)}
-                className={`px-4 py-2 rounded-lg font-semibold text-sm border-2 transition-colors ${
-                  activeFilters.includes(option.id)
-                    ? option.color === 'red'
-                      ? 'bg-red-100 border-red-400 text-red-700'
-                      : option.color === 'orange'
-                      ? 'bg-orange-100 border-orange-400 text-orange-700'
-                      : 'bg-yellow-100 border-yellow-400 text-yellow-700'
-                    : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+
+                onClick={handleBackToList}
+
+                className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
+
+              >
+
+                <ArrowLeft className="w-6 h-6 text-gray-700" />
+
+              </button>
+
+  
+
+              <div className="flex-1">
+
+                <h2 className="font-bold text-xl mb-1">{master?.medicineName} - 인스턴스 상세</h2>
+
+                <p className="text-sm text-gray-600">
+
+                  {master?.category} • 총 {master?.instanceCount}개 인스턴스 • 총 수량 {master?.totalQuantity}개
+
+                </p>
+
+              </div>
+
+  
+
+              {/* 즐겨찾기 버튼 */}
+
+              <button
+
+                onClick={() => toggleFavorite(selectedMasterId)}
+
+                className={`p-3 rounded-full transition-colors ${
+
+                  favorites.includes(selectedMasterId)
+
+                    ? 'bg-blue-600 text-white'
+
+                    : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
+
                 }`}
-              >
-                {option.label}
-                {activeFilters.includes(option.id) && (
-                  <X className="inline-block w-4 h-4 ml-1" />
-                )}
-              </button>
-            ))}
 
-            {activeFilters.length > 0 && (
-              <button
-                onClick={() => setActiveFilters([])}
-                className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 underline"
               >
-                필터 초기화
+
+                <Star className={`w-6 h-6 ${favorites.includes(selectedMasterId) ? 'fill-white' : ''}`} />
+
               </button>
-            )}
+
+            </div>
+
           </div>
+
+  
+
+          {/* 인스턴스 리스트 */}
+
+          <div className="flex-1 overflow-y-auto">
+
+            <h3 className="text-lg font-bold mb-3">인스턴스 목록 ({instances.length}개)</h3>
+
+            
+
+            {instances.length === 0 ? (
+
+              <div className="text-center py-12">
+
+                <Package className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+
+                <p className="text-gray-500 text-lg">인스턴스가 없습니다</p>
+
+              </div>
+
+            ) : (
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+
+                {instances.map(item => renderItemCard(item))}
+
+              </div>
+
+            )}
+
+          </div>
+
         </div>
-      </div>
 
-      {/* 재고 리스트 */}
-      <div className="flex-1 overflow-y-auto">
-        {activeTab === 'all' ? (
-          // 전체 약품 탭: 인스턴스 단위로 표시
-          filteredInstances.length === 0 ? (
-            <div className="text-center py-12">
-              <Package className="w-16 h-16 mx-auto mb-4 text-gray-300" />
-              <p className="text-gray-500 text-lg">조회 결과가 없습니다</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredInstances.map(item => (
-                <div
-                  key={item.id}
-                  className={`bg-white border-2 rounded-lg p-4 ${
-                    item.isIsolated
-                      ? 'border-orange-400 bg-orange-50'
-                      : item.isDisposalPending
-                      ? 'border-red-400 bg-red-50'
-                      : item.isExpired
-                      ? 'border-red-400 bg-red-50'
-                      : 'border-gray-200'
-                  }`}
+      );
+
+    }
+
+  
+
+    // 메인 리스트 화면
+
+    return (
+
+      <div className="flex flex-col h-[calc(100vh-180px)]">
+
+        {/* 상단 헤더 */}
+
+        <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4 mb-6">
+
+          <div className="flex items-center gap-3">
+
+            {/* 뒤로가기 버튼 */}
+
+            <button
+
+              onClick={() => navigate(-1)}
+
+              className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
+
+            >
+
+              <ArrowLeft className="w-6 h-6 text-gray-700" />
+
+            </button>
+
+  
+
+            <div className="flex items-center justify-between flex-1">
+
+              <div>
+
+                <h2 className="font-bold text-xl mb-1">재고 조회</h2>
+
+                <p className="text-sm text-gray-600">현재 냉장고 내 약품 재고를 조회합니다</p>
+
+              </div>
+
+  
+
+              <div className="flex items-center gap-3">
+
+                {/* 전수 조사 버튼 */}
+
+                <button
+
+                  onClick={() => navigate('/daily-inventory')}
+
+                  className="flex items-center gap-2 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
+
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      {/* 약품명 및 뱃지 */}
-                      <div className="flex items-center gap-2 mb-3 flex-wrap">
-                        <h4 className="font-bold text-lg">{item.medicineName}</h4>
 
-                        {item.isNarcotic && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                            <Shield className="w-3 h-3" />
-                            향정
-                          </span>
-                        )}
-                        {item.isOpened && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-yellow-600 text-white text-xs font-bold rounded">
-                            개봉
-                          </span>
-                        )}
-                        {item.isIsolated && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-600 text-white text-xs font-bold rounded">
-                            격리
-                          </span>
-                        )}
-                        {item.isDisposalPending && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                            폐기 대기
-                          </span>
-                        )}
-                        {item.isExpired && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                            <AlertTriangle className="w-3 h-3" />
-                            유효기한 경과
-                          </span>
-                        )}
+                  <ClipboardCheck className="w-5 h-5" />
+
+                  전수 조사
+
+                </button>
+
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+  
+
+        {/* 탭, 목록 요약 및 필터 */}
+
+        <div className="mb-6">
+
+                    <div className="flex items-center justify-between gap-4 flex-wrap">
+
+                      {/* 목록 요약 및 탭: 전체 / 즐겨찾기 */}
+
+                      <div className="flex items-center gap-4">
+
+                        <h3 className="text-lg font-bold">
+
+                          {activeTab === 'all' 
+
+                            ? `인스턴스 목록 (${filteredInstances.length}개)` 
+
+                            : `즐겨찾기 약품 (${filteredMasters.length}종)`}
+
+                        </h3>
+
+                        <div className="flex gap-2">
+
+                          <button
+
+                            onClick={() => setActiveTab('all')}
+
+                            className={`px-6 py-3 rounded-lg font-bold transition-colors ${
+
+                              activeTab === 'all'
+
+                                ? 'bg-blue-600 text-white'
+
+                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+
+                            }`}
+
+                          >
+
+                            전체 약품
+
+                          </button>
+
+                          <button
+
+                            onClick={() => setActiveTab('favorites')}
+
+                            className={`flex items-center gap-2 px-6 py-3 rounded-lg font-bold transition-colors ${
+
+                              activeTab === 'favorites'
+
+                                ? 'bg-blue-600 text-white'
+
+                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+
+                            }`}
+
+                          >
+
+                            <Star className={`w-5 h-5 ${activeTab === 'favorites' ? 'fill-white' : 'fill-none'}`} />
+
+                            즐겨찾기
+
+                          </button>
+
+                        </div>
+
                       </div>
 
-                      {/* 정보 그리드 */}
-                      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 text-sm">
-                        {item.lotNumber && (
-                          <div>
-                            <span className="text-gray-600">LOT:</span>
-                            <span className="font-semibold ml-2">{item.lotNumber}</span>
-                          </div>
-                        )}
-                        <div className="flex items-center gap-2">
-                          <Calendar className="w-4 h-4 text-gray-500" />
-                          <span className="text-gray-600">유효기한:</span>
-                          <span className={`font-semibold ${item.isExpired ? 'text-red-600' : ''}`}>
-                            {item.expiryDate}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-gray-600">잔량:</span>
-                          <span className="font-semibold ml-2">{item.remainingPercent}%</span>
-                        </div>
-                        <div>
-                          <span className="text-gray-600">상태:</span>
-                          <span className="font-semibold ml-2">{item.status}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-gray-500" />
-                          <span className="text-gray-600">위치:</span>
-                          <span className="font-semibold ml-2">{item.location}</span>
-                        </div>
-                      </div>
-                    </div>
+            {/* 필터 버튼 */}
 
-                    {/* 즐겨찾기 버튼 */}
-                    <div className="flex flex-col items-end ml-4">
-                      <button
-                        onClick={() => toggleFavorite(item.masterId)}
-                        className={`p-3 rounded-full transition-colors ${
-                          favorites.includes(item.masterId) 
-                            ? 'bg-blue-600 text-white' 
-                            : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
-                        }`}
-                      >
-                        <Star className={`w-5 h-5 ${favorites.includes(item.masterId) ? 'fill-white' : ''}`} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
+            <div className="flex items-center gap-3 flex-wrap">
+
+              <div className="flex items-center gap-2 text-gray-600">
+
+                <Filter className="w-5 h-5" />
+
+                <span className="font-semibold">필터:</span>
+
+              </div>
+
+              {filterOptions.map(option => (
+
+                <button
+
+                  key={option.id}
+
+                  onClick={() => toggleFilter(option.id)}
+
+                  className={`px-4 py-2 rounded-lg font-semibold text-sm border-2 transition-colors ${
+
+                    activeFilters.includes(option.id)
+
+                      ? option.color === 'red'
+
+                        ? 'bg-red-100 border-red-400 text-red-700'
+
+                        : option.color === 'orange'
+
+                        ? 'bg-orange-100 border-orange-400 text-orange-700'
+
+                        : 'bg-yellow-100 border-yellow-400 text-yellow-700'
+
+                      : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+
+                  }`}
+
+                >
+
+                  {option.label}
+
+                  {activeFilters.includes(option.id) && (
+
+                    <X className="inline-block w-4 h-4 ml-1" />
+
+                  )}
+
+                </button>
+
               ))}
+
+  
+
+              {activeFilters.length > 0 && (
+
+                <button
+
+                  onClick={() => setActiveFilters([])}
+
+                  className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 underline"
+
+                >
+
+                  필터 초기화
+
+                </button>
+
+              )}
+
             </div>
-          )
-        ) : (
-          // 즐겨찾기 탭: 마스터 단위로 표시
-          filteredMasters.length === 0 ? (
-            <div className="text-center py-12">
-              <Star className="w-16 h-16 mx-auto mb-4 text-gray-300" />
-              <p className="text-gray-500 text-lg">즐겨찾기한 약품이 없습니다</p>
-              <p className="text-gray-400 text-sm mt-2">전체 약품 탭에서 별 아이콘을 클릭하여 즐겨찾기에 추가하세요</p>
-            </div>
+
+          </div>
+
+        </div>
+
+  
+
+        {/* 재고 리스트 */}
+
+        <div className="flex-1 overflow-y-auto">
+
+          {activeTab === 'all' ? (
+
+            // 전체 약품 탭: 인스턴스 단위로 표시
+
+            filteredInstances.length === 0 ? (
+
+              <div className="text-center py-12">
+
+                <Package className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+
+                <p className="text-gray-500 text-lg">조회 결과가 없습니다</p>
+
+              </div>
+
+            ) : (
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+
+                {filteredInstances.map(item => renderItemCard(item))}
+
+              </div>
+
+            )
+
           ) : (
-            <div className="space-y-3">
-              {filteredMasters.map(master => {
-                const instances = getInstancesForMaster(master.id);
-                const hasIssues = instances.some(i => i.isExpired || i.isIsolated || i.isDisposalPending || i.isExpiryWarning);
 
-                return (
-                  <div
-                    key={master.id}
-                    onClick={() => handleMasterClick(master.id)}
-                    className={`bg-white border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-lg hover:border-blue-400 ${
-                      hasIssues ? 'border-orange-300' : 'border-gray-200'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        {/* 약품명 및 정보 */}
-                        <div className="flex items-center gap-3 mb-3">
-                          <h4 className="font-bold text-lg">{master.medicineName}</h4>
-                          <span className="text-sm text-gray-600">{master.category}</span>
+            // 즐겨찾기 탭: 마스터 단위로 표시
+
+            filteredMasters.length === 0 ? (
+
+              <div className="text-center py-12">
+
+                <Star className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+
+                <p className="text-gray-500 text-lg">즐겨찾기한 약품이 없습니다</p>
+
+                <p className="text-gray-400 text-sm mt-2">전체 약품 탭에서 별 아이콘을 클릭하여 즐겨찾기에 추가하세요</p>
+
+              </div>
+
+            ) : (
+
+              <div className="space-y-3">
+
+                {filteredMasters.map(master => {
+
+                  const instances = getInstancesForMaster(master.id);
+
+                  const hasIssues = instances.some(i => i.isExpired || i.isIsolated || i.isDisposalPending || i.isExpiryWarning);
+
+  
+
+                  return (
+
+                    <div
+
+                      key={master.id}
+
+                      onClick={() => handleMasterClick(master.id)}
+
+                      className={`bg-white border-2 rounded-lg p-4 cursor-pointer transition-all hover:shadow-lg hover:border-blue-400 ${
+
+                        hasIssues ? 'border-orange-300' : 'border-gray-200'
+
+                      }`}
+
+                    >
+
+                      <div className="flex items-start justify-between">
+
+                        <div className="flex-1">
+
+                          {/* 약품명 및 정보 */}
+
+                          <div className="flex items-center gap-3 mb-3">
+
+                            <h4 className="font-bold text-lg">{master.medicineName}</h4>
+
+                            <span className="text-sm text-gray-600">{master.category}</span>
+
+                          </div>
+
+  
+
+                          {/* 통계 정보 */}
+
+                          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+
+                            <div>
+
+                              <span className="text-gray-600">인스턴스:</span>
+
+                              <span className="font-semibold ml-2">{master.instanceCount}개</span>
+
+                            </div>
+
+                            <div>
+
+                              <span className="text-gray-600">총 수량:</span>
+
+                              <span className="font-semibold ml-2">{master.totalQuantity}개</span>
+
+                            </div>
+
+                            <div className="flex items-center gap-2">
+
+                              <span className="text-gray-600">위치:</span>
+
+                              <span className="font-semibold">
+
+                                {[...new Set(instances.map(i => i.location.split('-')[0]))].join(', ')}구역
+
+                              </span>
+
+                            </div>
+
+                          </div>
+
                         </div>
 
-                        {/* 통계 정보 */}
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-                          <div>
-                            <span className="text-gray-600">인스턴스:</span>
-                            <span className="font-semibold ml-2">{master.instanceCount}개</span>
-                          </div>
-                          <div>
-                            <span className="text-gray-600">총 수량:</span>
-                            <span className="font-semibold ml-2">{master.totalQuantity}개</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-gray-600">위치:</span>
-                            <span className="font-semibold">
-                              {[...new Set(instances.map(i => i.location.split('-')[0]))].join(', ')}구역
-                            </span>
-                          </div>
+  
+
+                        {/* 즐겨찾기 및 화살표 */}
+
+                        <div className="flex items-center gap-2 ml-4">
+
+                          <button
+
+                            onClick={(e) => {
+
+                              e.stopPropagation();
+
+                              toggleFavorite(master.id);
+
+                            }}
+
+                            className="p-3 rounded-full transition-colors bg-blue-600 text-white"
+
+                          >
+
+                            <Star className="w-5 h-5 fill-white" />
+
+                          </button>
+
+                          <ChevronRight className="w-6 h-6 text-gray-400" />
+
                         </div>
+
                       </div>
 
-                      {/* 즐겨찾기 및 화살표 */}
-                      <div className="flex items-center gap-2 ml-4">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFavorite(master.id);
-                          }}
-                          className="p-3 rounded-full transition-colors bg-blue-600 text-white"
-                        >
-                          <Star className="w-5 h-5 fill-white" />
-                        </button>
-                        <ChevronRight className="w-6 h-6 text-gray-400" />
-                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )
-        )}
+
+                  );
+
+                })}
+
+              </div>
+
+            )
+
+          )}
+
+        </div>
+
+  
+
+        {/* 하단 안내 */}
+
+        <div className="mt-6 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+
+          <p className="text-sm text-blue-800">
+
+            <strong>안내:</strong> 전체 약품은 인스턴스 단위로 표시됩니다. 즐겨찾기는 마스터 약품 기준으로 등록되며, 클릭하면 해당 약품의 모든 인스턴스를 확인할 수 있습니다.
+
+          </p>
+
+        </div>
+
       </div>
 
-      {/* 하단 안내 */}
-      <div className="mt-6 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
-        <p className="text-sm text-blue-800">
-          <strong>안내:</strong> 전체 약품은 인스턴스 단위로 표시됩니다. 즐겨찾기는 마스터 약품 기준으로 등록되며, 클릭하면 해당 약품의 모든 인스턴스를 확인할 수 있습니다.
-        </p>
-      </div>
-    </div>
-  );
-}
+    );
+
+  }
+
+  

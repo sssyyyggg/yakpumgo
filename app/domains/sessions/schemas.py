@@ -1,6 +1,6 @@
 from datetime import datetime
 from pydantic import BaseModel, Field
-from typing import Literal
+from typing import Literal, List
 
 
 SessionMode = Literal["INBOUND", "OUTBOUND", "MANAGE"]
@@ -33,3 +33,18 @@ class SessionFinishOut(BaseModel):
     mode: SessionMode
     started_at: datetime
     ended_at: datetime
+
+
+class SessionSummaryItem(BaseModel):
+    session_id: str
+    user_id: int
+    mode: SessionMode
+    started_at: datetime
+    ended_at: datetime | None
+
+
+class SessionSummaryOut(BaseModel):
+    date: str  # YYYY-MM-DD (KST 기준 권장)
+    total: int
+    by_mode: dict[str, int]
+    recent: List[SessionSummaryItem]

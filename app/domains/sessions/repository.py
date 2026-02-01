@@ -54,3 +54,32 @@ def finish_session(db: Session, session_id: str, user_id: int):
         q,
         {"session_id": session_id, "user_id": user_id},
     ).mappings().first()
+
+
+def get_today_counts(db: Session):
+    q = text(
+        """
+        SELECT mode::text AS mode, count(*)::int AS cnt
+        FROM ypg_db_dev.sessions
+        WHERE started_at::date = current_date
+        GROUP BY mode
+        """
+    )
+    return db.execute(q).mappings().all()
+
+
+def get_today_recent(db: Session, limit: int = 20):
+    q = text(
+        """
+        SELECT session_id::text AS session_id,
+               user_id,
+               mode::text AS mode,
+               started_at,
+               ended_at
+        FROM ypg_db_dev.sessions
+        WHERE started_at::date = current_date
+        ORDER BY started_at DESC
+        LIMIT :limit
+        """
+    )
+    return db.execute(q, {"limit": limit}).mappings().all()

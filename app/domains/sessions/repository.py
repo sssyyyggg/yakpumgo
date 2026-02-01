@@ -33,3 +33,24 @@ def create_session(db: Session, user_id: int, mode: str):
         {"user_id": user_id, "mode": mode},
     ).mappings().first()
     return row
+
+
+def finish_session(db: Session, session_id: str, user_id: int):
+    q = text(
+        """
+        UPDATE ypg_db_dev.sessions
+        SET ended_at = now()
+        WHERE session_id = :session_id
+          AND ended_at IS NULL
+          AND user_id = :user_id
+        RETURNING session_id::text AS session_id,
+                  user_id,
+                  mode::text AS mode,
+                  started_at,
+                  ended_at
+        """
+    )
+    return db.execute(
+        q,
+        {"session_id": session_id, "user_id": user_id},
+    ).mappings().first()

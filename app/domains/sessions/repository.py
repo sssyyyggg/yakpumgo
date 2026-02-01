@@ -17,6 +17,20 @@ def get_active_session(db: Session):
     return db.execute(q).mappings().first()
 
 
+def get_session_by_id(db: Session, session_id: str):
+    q = text(
+        """
+        SELECT session_id::text AS session_id,
+               user_id,
+               started_at,
+               ended_at
+        FROM ypg_db_dev.sessions
+        WHERE session_id = :session_id
+        """
+    )
+    return db.execute(q, {"session_id": session_id}).mappings().first()
+
+
 def create_session(db: Session, user_id: int, mode: str):
     q = text(
         """

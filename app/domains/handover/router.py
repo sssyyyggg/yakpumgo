@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -48,16 +48,13 @@ def handover_confirm(payload: HandoverConfirmIn, db: Session = Depends(get_db)):
 
 @router.get("", response_model=HandoverListOut)
 def read_handover_list(
-    limit: int = 50,
-    offset: int = 0,
+    page: int = Query(1, ge=1, description="페이지 번호(1부터 시작)"),
+    size: int = Query(20, ge=1, le=100, description="페이지 크기(기본 20, 최대 100)"),
     db: Session = Depends(get_db),
 ) -> HandoverListOut:
-    return get_handover_list(db, limit=limit, offset=offset)
+    return get_handover_list(db, page=page, size=size)
 
 
 @router.get("/{handover_id}", response_model=HandoverDetailOut)
-def read_handover_detail(
-    handover_id: int,
-    db: Session = Depends(get_db),
-) -> HandoverDetailOut:
+def read_handover_detail(handover_id: int, db: Session = Depends(get_db)) -> HandoverDetailOut:
     return get_handover_detail(db, handover_id=handover_id)

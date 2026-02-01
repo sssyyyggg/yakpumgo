@@ -18,6 +18,10 @@ from app.domains.handover.router import router as handover_router
 from app.domains.inbound.router import router as inbound_router
 from app.domains.outbound.router import router as outbound_router
 from app.domains.discard.router import router as discard_router
+from app.domains.admin.router import (
+    logs_router as admin_logs_router,
+    policies_router,
+)
 from app.api.routes import sse
 
 app = FastAPI(
@@ -66,6 +70,8 @@ app.include_router(handover_router)
 app.include_router(inbound_router)
 app.include_router(outbound_router)
 app.include_router(discard_router)
+app.include_router(admin_logs_router)
+app.include_router(policies_router)
 
 class HealthOut(BaseModel):
     ok: bool

@@ -233,8 +233,8 @@ export function ReceivingScanScreen() {
       }`}
     >
       <div>
-        <div className="relative mb-1">
-          <h4 className="font-bold text-base line-clamp-2">{item.medicineName}</h4>
+        <div className="relative mb-2">
+          <h4 className="font-bold text-lg line-clamp-2">{item.medicineName}</h4>
           {isDisposedTab && (
             <span className="absolute bottom-0 right-0 inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-600 text-white text-xs font-bold rounded">
               폐기 완료

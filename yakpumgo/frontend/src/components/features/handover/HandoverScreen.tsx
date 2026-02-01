@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider'; // useAuth 임포트
-import { Users, Calendar, ChevronRight, X, Package, AlertTriangle, CheckCircle, Shield, ArrowLeft, ChevronsRight } from 'lucide-react';
+import { Users, Calendar, ChevronRight, X, Package, AlertTriangle, CheckCircle, Shield, ArrowLeft, ChevronsRight, MapPin, Clock } from 'lucide-react';
 
 interface HandoverItem {
   medicineId: string;
@@ -141,6 +141,100 @@ export function HandoverScreen() {
     },
   ];
 
+  const renderItemCard = (item: HandoverItem) => (
+    <div
+      key={item.medicineId}
+      className={`bg-white border-2 rounded-lg p-2 flex flex-col justify-between h-48 shadow-md ${
+        item.isNarcotic ? 'border-red-300 bg-red-50' : 'border-gray-200'
+      }`}
+    >
+      <div>
+        <div className="relative mb-2">
+          <h4 className="font-bold text-lg line-clamp-2">{item.medicineName}</h4>
+        </div>
+
+        <div className="space-y-1 text-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-gray-600">수량:</span>
+            <span className="font-semibold">{item.quantity}</span>
+          </div>
+          {item.lotNumber && (
+            <div className="text-gray-600">
+              LOT: <span className="font-semibold">{item.lotNumber}</span>
+            </div>
+          )}
+           <div className="flex items-center gap-2">
+            <MapPin className="w-3 h-3 text-gray-500" />
+            <span className="text-gray-600">위치:</span>
+            <span className="font-semibold">{item.location}</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1 mt-2">
+          {item.isNarcotic && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+              <Shield className="w-2.5 h-2.5" />
+              향정
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderHandoverRecordCard = (record: HandoverRecord) => (
+    <button
+      key={record.id}
+      onClick={() => setSelectedRecord(record)}
+      className={`w-full bg-white border-2 border-gray-200 rounded-lg p-3 flex flex-col justify-between h-48 hover:border-blue-400 hover:shadow-md transition-all text-left`}
+    >
+      <div>
+        <div className="flex items-center gap-2 mb-2">
+          <Calendar className="w-4 h-4 text-gray-500" />
+          <span className="font-bold text-lg">{record.date}</span>
+        </div>
+        <div className="space-y-1 text-sm">
+            <div className="flex items-center gap-2">
+                <Clock className="w-3 h-3 text-gray-500" />
+                <span className="text-gray-600">시간:</span>
+                <span className="font-semibold">{record.time}</span>
+            </div>
+            <div className="flex items-center gap-2">
+                <Users className="w-3 h-3 text-gray-500" />
+                <span className="text-gray-600">인계자:</span>
+                <span className="font-semibold">{record.handoverFrom}</span>
+            </div>
+            <div className="flex items-center gap-2">
+                <Users className="w-3 h-3 text-gray-500" />
+                <span className="text-gray-600">인수자:</span>
+                <span className="font-semibold">{record.handoverTo}</span>
+            </div>
+        </div>
+        <div className="flex flex-wrap gap-1 mt-2">
+            <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs font-bold rounded">
+                {record.shift}
+            </span>
+            {record.narcoticItems > 0 && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                    <Shield className="w-2.5 h-2.5" />
+                    향정 {record.narcoticItems}건
+                </span>
+            )}
+            {record.pendingTasks && record.pendingTasks.length > 0 && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-600 text-white text-xs font-bold rounded">
+                    <AlertTriangle className="w-2.5 h-2.5" />
+                    미완료 {record.pendingTasks.length}건
+                </span>
+            )}
+        </div>
+      </div>
+      <div className="flex items-center justify-end gap-2 mt-auto pt-2">
+            {record.status === 'completed' && <CheckCircle className="w-4 h-4 text-green-600" />}
+            <ChevronRight className="w-5 h-5 text-gray-400" />
+      </div>
+    </button>
+  );
+
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
       {/* 상단 헤더 */}
@@ -191,68 +285,8 @@ export function HandoverScreen() {
       {/* 인수인계 리스트 */}
       <div className="flex-1 overflow-y-auto">
         <h3 className="text-lg font-bold mb-3">인수인계 기록 ({handoverRecords.length}건)</h3>
-        <div className="space-y-3">
-          {handoverRecords.map(record => (
-            <button
-              key={record.id}
-              onClick={() => setSelectedRecord(record)}
-              className="w-full bg-white border-2 border-gray-200 rounded-lg p-4 hover:border-blue-400 hover:shadow-md transition-all text-left"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-2">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-gray-500" />
-                      <span className="font-bold text-lg">{record.date} {record.time}</span>
-                    </div>
-                    <span className="px-2 py-1 bg-purple-100 text-purple-700 text-xs font-bold rounded">
-                      {record.shift}
-                    </span>
-                    {record.status === 'completed' && (
-                      <CheckCircle className="w-4 h-4 text-green-600" />
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-2">
-                    <div>
-                      <span className="text-gray-600">인계자:</span>
-                      <span className="font-semibold ml-2">{record.handoverFrom}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-600">인수자:</span>
-                      <span className="font-semibold ml-2">{record.handoverTo}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-600">총 약품:</span>
-                      <span className="font-semibold ml-2">{record.totalItems}개</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Shield className="w-3 h-3 text-red-600" />
-                      <span className="text-gray-600">향정:</span>
-                      <span className="font-semibold ml-1 text-red-600">{record.narcoticItems}개</span>
-                    </div>
-                  </div>
-
-                  {record.notes && (
-                    <div className="text-sm text-gray-600 italic">
-                      "{record.notes}"
-                    </div>
-                  )}
-
-                  {record.pendingTasks && record.pendingTasks.length > 0 && (
-                    <div className="mt-2 flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-orange-500" />
-                      <span className="text-xs text-orange-600 font-semibold">
-                        미완료 업무 {record.pendingTasks.length}건
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <ChevronRight className="w-6 h-6 text-gray-400 ml-4" />
-              </div>
-            </button>
-          ))}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {handoverRecords.map(record => renderHandoverRecordCard(record))}
         </div>
       </div>
 
@@ -316,31 +350,34 @@ export function HandoverScreen() {
                 </div>
               </div>
 
-              {/* 미완료 업무 */}
-              {selectedRecord.pendingTasks && selectedRecord.pendingTasks.length > 0 && (
-                <div className="bg-orange-50 border-2 border-orange-300 rounded-lg p-4">
-                  <div className="flex items-center gap-2 mb-3">
-                    <AlertTriangle className="w-5 h-5 text-orange-600" />
-                    <h3 className="font-bold text-orange-800">미완료 업무</h3>
-                  </div>
-                  <ul className="space-y-2">
-                    {selectedRecord.pendingTasks.map((task, index) => (
-                      <li key={index} className="flex items-start gap-2 text-sm text-orange-700">
-                        <span className="mt-1">•</span>
-                        <span>{task}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              {/* 미완료 업무 및 특이사항 */}
+              {(selectedRecord.pendingTasks && selectedRecord.pendingTasks.length > 0) || selectedRecord.notes ? (
+                <div className="flex flex-wrap gap-4">
+                  {selectedRecord.pendingTasks && selectedRecord.pendingTasks.length > 0 && (
+                    <div className="flex-1 bg-orange-50 border-2 border-orange-300 rounded-lg p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <AlertTriangle className="w-5 h-5 text-orange-600" />
+                        <h3 className="font-bold text-orange-800">미완료 업무</h3>
+                      </div>
+                      <ul className="space-y-2">
+                        {selectedRecord.pendingTasks.map((task, index) => (
+                          <li key={index} className="flex items-start gap-2 text-sm text-orange-700">
+                            <span className="mt-1">•</span>
+                            <span>{task}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
 
-              {/* 특이사항 */}
-              {selectedRecord.notes && (
-                <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
-                  <h3 className="font-bold text-blue-800 mb-2">특이사항</h3>
-                  <p className="text-sm text-blue-700">{selectedRecord.notes}</p>
+                  {selectedRecord.notes && (
+                    <div className="flex-1 bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+                      <h3 className="font-bold text-blue-800 mb-2">특이사항</h3>
+                      <p className="text-sm text-blue-700">{selectedRecord.notes}</p>
+                    </div>
+                  )}
                 </div>
-              )}
+              ) : null}
 
               {/* 재고 목록 */}
               <div className="bg-white border-2 border-gray-200 rounded-lg p-4">
@@ -348,45 +385,8 @@ export function HandoverScreen() {
                   <Package className="w-5 h-5 text-gray-600" />
                   <h3 className="font-bold">재고 목록 ({selectedRecord.items.length}개)</h3>
                 </div>
-                <div className="space-y-2 max-h-96 overflow-y-auto">
-                  {selectedRecord.items.map(item => (
-                    <div
-                      key={item.medicineId}
-                      className={`border-2 rounded-lg p-3 ${
-                        item.isNarcotic
-                          ? 'border-red-200 bg-red-50'
-                          : 'border-gray-200 bg-gray-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <h4 className="font-bold">{item.medicineName}</h4>
-                            {item.isNarcotic && (
-                              <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                                <Shield className="w-3 h-3" />
-                                향정
-                              </span>
-                            )}
-                          </div>
-                          <div className="grid grid-cols-3 gap-4 text-xs text-gray-600">
-                            <div>
-                              <span>LOT:</span>
-                              <span className="font-semibold ml-1">{item.lotNumber}</span>
-                            </div>
-                            <div>
-                              <span>수량:</span>
-                              <span className="font-semibold ml-1">{item.quantity}개</span>
-                            </div>
-                            <div>
-                              <span>위치:</span>
-                              <span className="font-semibold ml-1">{item.location}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-h-96 overflow-y-auto">
+                  {selectedRecord.items.map(item => renderItemCard(item))}
                 </div>
               </div>
             </div>

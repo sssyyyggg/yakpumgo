@@ -12,6 +12,7 @@ from app.domains.temperature.router import router as temperature_router
 from app.domains.dev_redis.router import router as redis_router
 from app.domains.user.router import router as user_router
 from app.domains.alerts.router import router as alert_router
+from app.domains.sessions.router import router as sessions_router
 from app.api.routes import sse
 
 app = FastAPI(
@@ -54,6 +55,7 @@ app.include_router(inventory_router)
 app.include_router(redis_router)
 app.include_router(user_router)
 app.include_router(alert_router)
+app.include_router(sessions_router)
 
 class HealthOut(BaseModel):
     ok: bool

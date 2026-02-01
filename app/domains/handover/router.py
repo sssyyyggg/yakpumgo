@@ -9,9 +9,15 @@ from app.domains.handover.schemas import (
     HandoverScanValidateOut,
     HandoverConfirmIn,
     HandoverConfirmOut,
+    HandoverListOut,
+    HandoverDetailOut,
 )
-from app.domains.handover.service import validate_scan, confirm_handover
-
+from app.domains.handover.service import (
+    validate_scan,
+    confirm_handover,
+    get_handover_list,
+    get_handover_detail,
+)
 
 router = APIRouter(prefix="/handover", tags=["handover"])
 
@@ -38,3 +44,20 @@ def handover_confirm(payload: HandoverConfirmIn, db: Session = Depends(get_db)):
         memo=payload.memo,
         summary=payload.summary,
     )
+
+
+@router.get("", response_model=HandoverListOut)
+def read_handover_list(
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+) -> HandoverListOut:
+    return get_handover_list(db, limit=limit, offset=offset)
+
+
+@router.get("/{handover_id}", response_model=HandoverDetailOut)
+def read_handover_detail(
+    handover_id: int,
+    db: Session = Depends(get_db),
+) -> HandoverDetailOut:
+    return get_handover_detail(db, handover_id=handover_id)

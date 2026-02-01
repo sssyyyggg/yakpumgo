@@ -33,8 +33,8 @@ class DiffItemOut(BaseModel):
 
 class HandoverConfirmIn(BaseModel):
     session_id: str
-    user_id: int 
-    handover_id: str
+    user_id: int
+    handover_id: int
     to_user_id: int
     tag_id: str
     scanned_barcode_ids: list[str] = Field(default_factory=list)
@@ -46,5 +46,67 @@ class HandoverConfirmOut(BaseModel):
     status: Literal["COMPLETED"]
     changed_at: datetime
     check_id: int
-
     diff_items: list[DiffItemOut] = Field(default_factory=list)
+
+
+HandoverStatus = Literal["COMPLETED"]
+
+
+class HandoverListItemOut(BaseModel):
+    handover_id: int
+    changed_at: datetime
+
+    from_user_id: Optional[int] = None
+    from_user_name: Optional[str] = None
+
+    to_user_id: int
+    to_user_name: str
+
+    total_count: int
+    controlled_count: int
+
+    temperature: Optional[float] = None
+
+    memo_preview: Optional[str] = None
+    pending_count: int = 0
+
+
+class HandoverListOut(BaseModel):
+    total: int
+    items: list[HandoverListItemOut] = Field(default_factory=list)
+
+
+class HandoverInventoryInstanceOut(BaseModel):
+    barcode_id: str
+    expires_at: datetime
+    is_opened: bool
+    opened_at: Optional[datetime] = None
+    remaining_value: float
+    note: Optional[str] = None
+    location: Optional[str] = None
+
+
+class HandoverInventoryItemOut(BaseModel):
+    item_id: int
+    item_name: str
+    unit: str
+    quantity: int
+    is_controlled: bool
+    instances: list[HandoverInventoryInstanceOut] = Field(default_factory=list)
+
+
+class HandoverDetailOut(BaseModel):
+    handover_id: int 
+    status: HandoverStatus
+    changed_at: datetime
+    from_user_id: Optional[int] = None
+    from_user_name: Optional[str] = None
+    to_user_id: int
+    to_user_name: str
+    temperature: Optional[float] = None
+    total_count: int
+    controlled_count: int
+    memo: Optional[str] = None
+    summary: Optional[str] = None
+    pending_tasks: list[str] = Field(default_factory=list)
+    inventory_items: list[HandoverInventoryItemOut] = Field(default_factory=list)

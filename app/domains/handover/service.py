@@ -12,6 +12,11 @@ from app.domains.handover.schemas import (
     HandoverScanValidateOut,
     HandoverConfirmOut,
     DiffItemOut,
+    HandoverListOut,
+    HandoverListItemOut,
+    HandoverDetailOut,
+    HandoverInventoryItemOut,
+    HandoverInventoryInstanceOut,
 )
 from app.domains.sessions import repository as sessions_repository
 
@@ -24,7 +29,6 @@ def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) 
     total_count = repository.get_inventory_total_count(db)
     scanned_uniq = _dedupe_keep_order(scanned_barcode_ids)
 
-    # 프론트가 들고 온 리스트로 DUPLICATE 판단
     if barcode_id in scanned_uniq:
         inv = repository.get_inventory_by_barcode(db, barcode_id)
         return HandoverScanValidateOut(
@@ -59,7 +63,7 @@ def confirm_handover(
     db: Session,
     session_id: str,
     user_id: int,
-    handover_id: str,
+    handover_id: int,
     to_user_id: int,
     tag_id: str,
     scanned_barcode_ids: list[str],
@@ -74,7 +78,7 @@ def confirm_handover(
         raise HTTPException(status_code=400, detail="No scanned barcodes")
 
     try:
-        # 0) session 검증 (mode=MANAGE, ended_at IS NULL, user_id 일치)
+        # 0) session 검증
         sess = repository.get_session_for_confirm(db, session_id=session_id, user_id=user_id)
         if sess is None:
             raise HTTPException(status_code=400, detail="Session not found / not MANAGE / already ended")
@@ -98,13 +102,13 @@ def confirm_handover(
                 detail={"code": "INVENTORY_MISSING", "msg": "전수조사 누락 바코드가 존재함", "data": {"barcodes": missing}},
             )
 
-        # 2) inventory_check 생성 
+        # 2) inventory_check 생성
         check_row = repository.create_inventory_check(db, session_id=session_id, user_id=to_user_id)
         if not check_row:
             raise HTTPException(status_code=500, detail="Failed to create inventory_check")
         check_id = int(check_row["check_id"])
 
-        # 3) check_line 생성 
+        # 3) check_line 생성
         system_rows = repository.get_system_count_by_item(db)
         counted_rows = repository.get_counted_count_by_item_from_scanned(db, scanned_uniq)
         counted_map = {int(rw["item_id"]): int(rw["cnt"]) for rw in counted_rows}
@@ -173,4 +177,88 @@ def confirm_handover(
         changed_at=datetime.now(timezone.utc),
         check_id=check_id,
         diff_items=diff_items,
+    )
+
+
+def get_handover_list(db: Session, limit: int, offset: int) -> HandoverListOut:
+    total = repository.get_handover_total(db)
+    rows = repository.get_handover_list(db, limit=limit, offset=offset)
+
+    items: list[HandoverListItemOut] = []
+    for r in rows:
+        memo_preview = (r.get("memo") or r.get("summary") or None)
+        if memo_preview and len(memo_preview) > 80:
+            memo_preview = memo_preview[:80] + "…"
+
+        items.append(
+            HandoverListItemOut(
+                handover_id=int(r["handover_id"]),
+                changed_at=r["changed_at"],
+                from_user_id=r.get("from_user_id"),
+                from_user_name=r.get("from_user_name"),
+                to_user_id=int(r["to_user_id"]),
+                to_user_name=str(r["to_user_name"]),
+                total_count=int(r["total_count"] or 0),
+                controlled_count=int(r["controlled_count"] or 0),
+                temperature=r.get("temperature"),
+                memo_preview=memo_preview,
+                pending_count=0,
+            )
+        )
+
+    return HandoverListOut(total=total, items=items)
+
+
+def get_handover_detail(db: Session, handover_id: int) -> HandoverDetailOut:
+    row = repository.get_handover_one(db, handover_id=handover_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Handover not found")
+
+    check_id = int(row["check_id"])
+    lines = repository.get_check_lines_with_item(db, check_id=check_id)
+
+    inventory_items: list[HandoverInventoryItemOut] = []
+    for ln in lines:
+        item_id = int(ln["item_id"])
+        inst_rows = repository.get_inventory_instances_by_item(db, item_id=item_id, limit=200)
+
+        instances = [
+            HandoverInventoryInstanceOut(
+                barcode_id=str(ir["barcode_id"]),
+                expires_at=ir["expires_at"],
+                is_opened=bool(ir["is_opened"]),
+                opened_at=ir["opened_at"],
+                remaining_value=float(ir["remaining_value"] or 0.0),
+                note=ir.get("note"),
+                location=None,
+            )
+            for ir in inst_rows
+        ]
+
+        inventory_items.append(
+            HandoverInventoryItemOut(
+                item_id=item_id,
+                item_name=str(ln["item_name"]),
+                unit=str(ln["unit"]),
+                quantity=int(ln["quantity"] or 0),
+                is_controlled=bool(ln["is_controlled"]),
+                instances=instances,
+            )
+        )
+
+    return HandoverDetailOut(
+        handover_id=int(row["handover_id"]),
+        status="COMPLETED",
+        changed_at=row["changed_at"],
+        from_user_id=row.get("from_user_id"),
+        from_user_name=row.get("from_user_name"),
+        to_user_id=int(row["to_user_id"]),
+        to_user_name=str(row["to_user_name"]),
+        temperature=row.get("temperature"),
+        total_count=int(row["total_count"] or 0),
+        controlled_count=int(row["controlled_count"] or 0),
+        memo=row.get("memo"),
+        summary=row.get("summary"),
+        pending_tasks=[],
+        inventory_items=inventory_items,
     )

@@ -29,14 +29,17 @@ def alert_device_start(payload: DeviceAlertStartIn, db: Session = Depends(get_db
             start_log_id=payload.start_log_id,
         )
 
-        user_broker.publish({
-            "type": "TEMP_ALERT_STARTED",
-            "event_id": res["event_id"],
-            "start_log_id": res["start_log_id"],
-            "event_type": res["event_type"],
-            "occurred_at": datetime.now(timezone.utc).isoformat(),
-            "message": payload.message or "온도 이상 이벤트 발생",
-        })
+        user_broker.publish(
+            {
+                "type": "TEMP_ALERT_STARTED",
+                "event_id": res["event_id"],
+                "start_log_id": res["start_log_id"],
+                "event_type": res["event_type"],
+                "occurred_at": datetime.now(timezone.utc).isoformat(),
+                "message": payload.message or "온도 이상 이벤트 발생",
+            },
+            persist_last=False,
+        )
 
         return DeviceAlertStartOut(
             event_id=res["event_id"],

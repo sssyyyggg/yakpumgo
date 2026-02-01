@@ -203,6 +203,53 @@ LEFT JOIN LATERAL (
 WHERE COALESCE(last_act.last_status, 'ONGOING') <> 'RESOLVED';
 """
 
+UPDATE_SESSION_END_SQL = """
+UPDATE sessions
+SET ended_at = COALESCE(:ended_at, NOW())
+WHERE session_id = :session_id
+  AND ended_at IS NULL
+RETURNING session_id, user_id, mode, started_at, ended_at;
+"""
+
+EVENT_BY_ID_SQL = """
+SELECT
+    e.event_id,
+    e.event_type,
+    sl.temp_log_id AS start_temp_log_id,
+    sl.temperature AS start_temperature,
+    sl.recorded_at AS start_recorded_at,
+    sl.is_abnormal AS start_is_abnormal,
+    el.temp_log_id AS end_temp_log_id,
+    el.temperature AS end_temperature,
+    el.recorded_at AS end_recorded_at,
+    el.is_abnormal AS end_is_abnormal
+FROM temperature_event e
+JOIN temperature_log sl ON e.start_log_id = sl.temp_log_id
+LEFT JOIN temperature_log el ON e.end_log_id = el.temp_log_id
+WHERE e.event_id = :event_id;
+"""
+
+ACTIONS_WITH_SESSION_SQL = """
+SELECT
+    a.action_id,
+    a.event_id,
+    a.session_id,
+    a.user_id,
+    a.action_type,
+    a.action_note,
+    a.action_at,
+    a.status,
+    u.user_name,
+    s.mode AS session_mode,
+    s.started_at AS session_started_at,
+    s.ended_at AS session_ended_at
+FROM temperature_event_action a
+JOIN users u ON a.user_id = u.user_id
+JOIN sessions s ON a.session_id = s.session_id
+WHERE a.event_id = :event_id
+ORDER BY a.action_at ASC, a.action_id ASC;
+"""
+
 
 def fetch_latest_event(db: Session) -> tuple[dict, list[dict]] | None:
     event_row = db.execute(text(LATEST_EVENT_SQL)).mappings().first()
@@ -224,6 +271,18 @@ def event_exists(db: Session, event_id: int) -> bool:
 def insert_action(db: Session, payload: dict) -> dict:
     row = db.execute(text(INSERT_ACTION_SQL), payload).mappings().first()
     return dict(row)
+
+
+def update_session_ended_at(db: Session, *, session_id, ended_at) -> dict | None:
+    row = (
+        db.execute(
+            text(UPDATE_SESSION_END_SQL),
+            {"session_id": str(session_id), "ended_at": ended_at},
+        )
+        .mappings()
+        .first()
+    )
+    return dict(row) if row else None
 
 
 def insert_temperature_log(db: Session, payload: dict) -> dict:
@@ -275,3 +334,13 @@ def fetch_temperature_events_ui(db: Session, *, from_ts, to_ts) -> list[dict]:
 def fetch_unresolved_count(db: Session) -> int:
     row = db.execute(text(FETCH_UNRESOLVED_COUNT_SQL)).mappings().first()
     return int(row["unresolved_count"]) if row else 0
+
+
+def fetch_event_by_id(db: Session, event_id: int) -> dict | None:
+    row = db.execute(text(EVENT_BY_ID_SQL), {"event_id": event_id}).mappings().first()
+    return dict(row) if row else None
+
+
+def fetch_actions_with_session(db: Session, event_id: int) -> list[dict]:
+    rows = db.execute(text(ACTIONS_WITH_SESSION_SQL), {"event_id": event_id}).mappings().all()
+    return [dict(r) for r in rows]

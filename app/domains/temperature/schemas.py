@@ -89,7 +89,7 @@ class LastActionOut(BaseModel):
     user_name: Optional[str] = None
     action_note: Optional[str] = None
     action_at: Optional[datetime] = None
-    status: Optional[str] = None
+    status: Optional[ActionStatus] = None
 
 
 class TemperatureEventUiItem(BaseModel):
@@ -108,3 +108,41 @@ class TemperatureEventsUiOut(BaseModel):
     total: int
     unresolved_count: int
     events: List[TemperatureEventUiItem]
+
+
+class SessionOut(BaseModel):
+    session_id: UUID
+    mode: str
+    started_at: datetime
+    ended_at: Optional[datetime] = None
+
+
+class ActionUserOut(BaseModel):
+    user_id: int
+    user_name: Optional[str] = None
+
+
+class TemperatureActionDetailOut(BaseModel):
+    action_id: int
+    event_id: int
+    session_id: UUID
+    action_type: ActionType
+    action_note: Optional[str] = None
+    action_at: datetime
+    status: ActionStatus
+    user: ActionUserOut
+    session: SessionOut
+
+
+class TemperatureEventBaseOut(BaseModel):
+    event_id: int
+    event_type: str
+    start: TemperatureLogOut
+    end: Optional[TemperatureLogOut] = None
+
+
+class TemperatureEventDetailOut(BaseModel):
+    event: TemperatureEventBaseOut
+    actions: List[TemperatureActionDetailOut]
+    has_action: bool
+    last_status: Optional[ActionStatus] = None

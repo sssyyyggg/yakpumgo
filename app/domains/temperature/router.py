@@ -8,19 +8,20 @@ from app.domains.temperature.schemas import (
     TemperatureDeviceIn,
     TemperatureEventLatestOut,
     TemperatureLatestOut,
+    TemperatureTrendOut,
+    TemperatureEventsUiOut,
+    TemperatureEventDetailOut,
+    RangeType,
 )
 from app.domains.temperature.service import (
     create_action,
     get_latest_event,
     ingest_device_temperature,
     get_latest_temperature,
+    get_temperature_trend,
+    get_temperature_events_ui,
+    get_temperature_event_detail,
 )
-from app.domains.temperature.schemas import (
-    TemperatureTrendOut,
-    TemperatureEventsUiOut,
-    RangeType,
-)
-from app.domains.temperature.service import get_temperature_trend, get_temperature_events_ui
 
 router = APIRouter(prefix="/temperature", tags=["temperature"])
 
@@ -28,6 +29,11 @@ router = APIRouter(prefix="/temperature", tags=["temperature"])
 @router.get("/events/latest", response_model=TemperatureEventLatestOut)
 def read_latest_event(db: Session = Depends(get_db)) -> TemperatureEventLatestOut:
     return get_latest_event(db)
+
+
+@router.get("/events/{event_id}", response_model=TemperatureEventDetailOut)
+def read_event_detail(event_id: int, db: Session = Depends(get_db)) -> TemperatureEventDetailOut:
+    return get_temperature_event_detail(db, event_id)
 
 
 @router.post(
@@ -60,6 +66,7 @@ def read_latest_temperature(
 ) -> TemperatureLatestOut:
     r = getattr(request.app.state, "redis", None)
     return get_latest_temperature(db, r)
+
 
 @router.get("/trend", response_model=TemperatureTrendOut)
 def temperature_trend(

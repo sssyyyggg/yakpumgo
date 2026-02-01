@@ -17,11 +17,20 @@ from app.domains.temperature.schemas import (
     TemperatureEventLatestOut,
     TemperatureLatestOut,
     TemperatureLogOut,
+    TemperatureTrendOut,
+    TemperatureEventsUiOut,
+    RangeType,
+    ActionStatus,
+    TemperatureEventDetailOut,
+    TemperatureEventBaseOut,
+    TemperatureActionDetailOut,
+    ActionUserOut,
+    SessionOut,
 )
 
 RANGE_CONFIG = {
     "24h": {"delta": timedelta(hours=24), "bucket_seconds": 3600},
-    "7d":  {"delta": timedelta(days=7),   "bucket_seconds": 86400},
+    "7d": {"delta": timedelta(days=7), "bucket_seconds": 86400},
 }
 
 
@@ -67,13 +76,27 @@ def create_action(db: Session, event_id: int, payload: TemperatureActionCreateIn
                 "event_id": event_id,
                 "session_id": payload.session_id,
                 "user_id": payload.user_id,
-                "action_type": payload.action_type,
+                "action_type": payload.action_type.value,
                 "action_note": payload.action_note,
                 "action_at": payload.action_at,
-                "status": payload.status,
+                "status": payload.status.value,
             },
         )
+
+        if payload.status == ActionStatus.RESOLVED:
+            updated = repository.update_session_ended_at(
+                db,
+                session_id=payload.session_id,
+                ended_at=payload.action_at,
+            )
+            if updated is None:
+                raise HTTPException(status_code=400, detail="Session not found or already ended")
+
         db.commit()
+
+    except HTTPException:
+        db.rollback()
+        raise
     except SQLAlchemyError as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to create action") from exc
@@ -206,18 +229,25 @@ def get_temperature_events_ui(db: Session, *, range: str) -> dict:
     for r in rows:
         last_action = None
         if r.get("action_at") is not None:
+            parsed_status = None
+            try:
+                if r.get("action_status") is not None:
+                    parsed_status = ActionStatus(str(r.get("action_status")))
+            except Exception:
+                parsed_status = None
+
             last_action = {
                 "user_name": r.get("user_name"),
                 "action_note": r.get("action_note"),
                 "action_at": r.get("action_at"),
-                "status": r.get("action_status"),
+                "status": parsed_status,
             }
 
         events.append(
             {
                 "event_id": r["event_id"],
                 "event_type": r["event_type"],
-                "status": r["status"],
+                "status": r["status"],  # UNRESOLVED/RESOLVED
                 "started_at": r["started_at"],
                 "ended_at": r.get("ended_at"),
                 "duration_seconds": int(r["duration_seconds"]),
@@ -232,3 +262,74 @@ def get_temperature_events_ui(db: Session, *, range: str) -> dict:
         "unresolved_count": int(unresolved_count),
         "events": events,
     }
+
+
+def get_temperature_event_detail(db: Session, event_id: int) -> TemperatureEventDetailOut:
+    event_row = repository.fetch_event_by_id(db, event_id)
+    if not event_row:
+        raise HTTPException(status_code=404, detail="Temperature event not found")
+
+    start = TemperatureLogOut(
+        temp_log_id=event_row["start_temp_log_id"],
+        temperature=event_row["start_temperature"],
+        recorded_at=event_row["start_recorded_at"],
+        is_abnormal=event_row["start_is_abnormal"],
+    )
+
+    end = None
+    if event_row["end_temp_log_id"] is not None:
+        end = TemperatureLogOut(
+            temp_log_id=event_row["end_temp_log_id"],
+            temperature=event_row["end_temperature"],
+            recorded_at=event_row["end_recorded_at"],
+            is_abnormal=event_row["end_is_abnormal"],
+        )
+
+    action_rows = repository.fetch_actions_with_session(db, event_id)
+
+    actions: list[TemperatureActionDetailOut] = []
+    last_status: ActionStatus | None = None
+
+    for r in action_rows:
+        # 마지막 상태 갱신
+        try:
+            if r.get("status") is not None:
+                last_status = ActionStatus(str(r["status"]))
+        except Exception:
+            pass
+
+        actions.append(
+            TemperatureActionDetailOut(
+                action_id=r["action_id"],
+                event_id=r["event_id"],
+                session_id=r["session_id"],
+                action_type=r["action_type"],
+                action_note=r.get("action_note"),
+                action_at=r["action_at"],
+                status=r["status"],
+                user=ActionUserOut(
+                    user_id=r["user_id"],
+                    user_name=r.get("user_name"),
+                ),
+                session=SessionOut(
+                    session_id=r["session_id"],
+                    mode=str(r.get("session_mode")),
+                    started_at=r["session_started_at"],
+                    ended_at=r.get("session_ended_at"),
+                ),
+            )
+        )
+
+    event_out = TemperatureEventBaseOut(
+        event_id=event_row["event_id"],
+        event_type=event_row["event_type"],
+        start=start,
+        end=end,
+    )
+
+    return TemperatureEventDetailOut(
+        event=event_out,
+        actions=actions,
+        has_action=len(actions) > 0,
+        last_status=last_status,
+    )

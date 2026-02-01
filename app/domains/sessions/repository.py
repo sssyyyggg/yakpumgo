@@ -56,19 +56,19 @@ def finish_session(db: Session, session_id: str, user_id: int):
     ).mappings().first()
 
 
-def get_today_counts(db: Session):
+def get_history_total(db: Session, from_dt, to_dt) -> int:
     q = text(
         """
-        SELECT mode::text AS mode, count(*)::int AS cnt
+        SELECT count(*)::int AS cnt
         FROM ypg_db_dev.sessions
-        WHERE started_at::date = current_date
-        GROUP BY mode
+        WHERE started_at >= :from_dt
+          AND started_at < :to_dt
         """
     )
-    return db.execute(q).mappings().all()
+    return db.execute(q, {"from_dt": from_dt, "to_dt": to_dt}).scalar() or 0
 
 
-def get_today_recent(db: Session, limit: int = 20):
+def get_history_page(db: Session, from_dt, to_dt, limit: int, offset: int):
     q = text(
         """
         SELECT session_id::text AS session_id,
@@ -77,9 +77,14 @@ def get_today_recent(db: Session, limit: int = 20):
                started_at,
                ended_at
         FROM ypg_db_dev.sessions
-        WHERE started_at::date = current_date
+        WHERE started_at >= :from_dt
+          AND started_at < :to_dt
         ORDER BY started_at DESC
         LIMIT :limit
+        OFFSET :offset
         """
     )
-    return db.execute(q, {"limit": limit}).mappings().all()
+    return db.execute(
+        q,
+        {"from_dt": from_dt, "to_dt": to_dt, "limit": limit, "offset": offset},
+    ).mappings().all()

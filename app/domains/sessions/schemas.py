@@ -1,33 +1,37 @@
-from datetime import datetime
-from pydantic import BaseModel, Field
-from typing import Literal, List
+﻿from datetime import datetime
+from typing import List, Literal
 
+from pydantic import Field
+
+from app.core.schemas import BaseSchema
 
 SessionMode = Literal["INBOUND", "OUTBOUND", "MANAGE"]
 
-class SessionStartIn(BaseModel):
+
+class SessionStartIn(BaseSchema):
     user_id: int = Field(..., ge=1)
     mode: SessionMode
 
-class SessionStartOut(BaseModel):
+
+class SessionStartOut(BaseSchema):
     session_id: str
     user_id: int
     started_at: datetime
     mode: SessionMode
 
 
-class ActiveSessionOut(BaseModel):
+class ActiveSessionOut(BaseSchema):
     session_id: str
     user_id: int
     mode: SessionMode
     started_at: datetime
 
 
-class SessionFinishIn(BaseModel):
+class SessionFinishIn(BaseSchema):
     user_id: int = Field(..., ge=1)
 
 
-class SessionFinishOut(BaseModel):
+class SessionFinishOut(BaseSchema):
     session_id: str
     user_id: int
     mode: SessionMode
@@ -35,7 +39,7 @@ class SessionFinishOut(BaseModel):
     ended_at: datetime
 
 
-class SessionSummaryItem(BaseModel):
+class SessionHistoryItem(BaseSchema):
     session_id: str
     user_id: int
     mode: SessionMode
@@ -43,8 +47,8 @@ class SessionSummaryItem(BaseModel):
     ended_at: datetime | None
 
 
-class SessionSummaryOut(BaseModel):
-    date: str  # YYYY-MM-DD (KST 기준 권장)
+class SessionHistoryOut(BaseSchema):
     total: int
-    by_mode: dict[str, int]
-    recent: List[SessionSummaryItem]
+    page: int
+    size: int
+    items: List[SessionHistoryItem]

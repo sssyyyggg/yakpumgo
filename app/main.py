@@ -22,6 +22,7 @@ from app.domains.admin.router import (
     logs_router as admin_logs_router,
     policies_router,
 )
+from app.domains.report.router import router as reports_router
 from app.api.routes import sse
 
 app = FastAPI(
@@ -72,6 +73,7 @@ app.include_router(outbound_router)
 app.include_router(discard_router)
 app.include_router(admin_logs_router)
 app.include_router(policies_router)
+app.include_router(reports_router)
 
 class HealthOut(BaseModel):
     ok: bool

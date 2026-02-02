@@ -9,7 +9,7 @@ export interface ScannedItem {
   expiryDate: string;
   quantity: number;
   note?: string | null;
-  masterStatus?: "found" | "missing";
+  masterStatus?: "found" | "missing" | "loading";
   hasError?: boolean;
   errorMessage?: string;
   warningMessage?: string;

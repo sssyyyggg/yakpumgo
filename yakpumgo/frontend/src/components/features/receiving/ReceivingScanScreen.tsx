@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle, RefreshCw, Volume2, QrCode } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { CheckCircle, RefreshCw, Volume2, QrCode, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { useAuth } from "@/providers/AuthProvider";
 import { useReceivingStore } from "@/store/receivingStore";
@@ -23,14 +24,6 @@ type WsStatus = "idle" | "connecting" | "connected" | "disconnected" | "failed";
 
 type ScanStatus = "IDLE" | "RUNNING";
 
-type LogType = "info" | "sent" | "recv" | "err";
-
-type LogEntry = {
-  id: string;
-  message: string;
-  type: LogType;
-};
-
 type ScanEvent = {
   code: string;
   time: string;
@@ -39,6 +32,7 @@ type ScanEvent = {
 export function ReceivingScanScreen() {
   const { currentUser } = useAuth();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const scannedItems = useReceivingStore((state) => state.scannedItems);
   const setScannedItems = useReceivingStore((state) => state.setScannedItems);
@@ -60,7 +54,6 @@ export function ReceivingScanScreen() {
   const [scanStatus, setScanStatus] = useState<ScanStatus>("IDLE");
   const [showReconnect, setShowReconnect] = useState(false);
   const [scanEvents, setScanEvents] = useState<ScanEvent[]>([]);
-  const [logs, setLogs] = useState<LogEntry[]>([]);
 
   const [soundError, setSoundError] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -102,14 +95,6 @@ export function ReceivingScanScreen() {
     if (import.meta.env.DEV) {
       console.debug("[Inbound]", ...args);
     }
-  }, []);
-
-  const addLog = useCallback((message: string, type: LogType = "info") => {
-    const time = new Date().toLocaleTimeString();
-    setLogs((prev) => {
-      const next = [{ id: `${Date.now()}-${Math.random()}`, message: `[${time}] ${message}`, type }, ...prev];
-      return next.slice(0, 200);
-    });
   }, []);
 
   const addScanEvent = useCallback((code: string) => {
@@ -221,11 +206,11 @@ export function ReceivingScanScreen() {
           {
             id: cleaned,
             barcode: cleaned,
-            name: "(unknown)",
+            name: "Loading...",
             expiryDate: format(new Date(), "yyyy-MM-dd"),
             quantity: 1,
             note: null,
-            masterStatus: "missing",
+            masterStatus: "loading",
           },
         ];
       });
@@ -282,7 +267,6 @@ export function ReceivingScanScreen() {
   const connectSocket = useCallback(() => {
     if (!WS_ENV_URL) {
       setWsStatus("failed");
-      addLog("Scanner URL is not configured.", "err");
       return;
     }
 
@@ -290,7 +274,6 @@ export function ReceivingScanScreen() {
     cleanupSocket();
     setShowReconnect(false);
     setWsStatus("connecting");
-    addLog(`Connecting to ${WS_ENV_URL}...`, "info");
 
     const ws = new WebSocket(WS_ENV_URL);
     wsRef.current = ws;
@@ -299,12 +282,17 @@ export function ReceivingScanScreen() {
       devLog("WS connected");
       retryRef.current = 0;
       setWsStatus("connected");
-      addLog("Scanner connected.", "info");
+      try {
+        const payload = JSON.stringify({ action: "START" });
+        ws.send(payload);
+        setScanStatus("RUNNING");
+      } catch {
+        // ignore send errors
+      }
     };
 
     ws.onmessage = async (event) => {
       const raw = String(event.data ?? "");
-      addLog(`Recv: ${raw}`, "recv");
 
       if (raw.trim().startsWith("{")) {
         try {
@@ -327,15 +315,14 @@ export function ReceivingScanScreen() {
               return;
             }
             case "ERROR": {
-              addLog(`Server error: ${String(message.data ?? "Unknown error")}`, "err");
               return;
             }
             default: {
-              addLog(`Unknown message type: ${String(message.type ?? "unknown")}`, "info");
+              break;
             }
           }
         } catch {
-          addLog("Failed to parse JSON payload.", "err");
+          // ignore JSON parse errors
         }
       }
 
@@ -347,7 +334,6 @@ export function ReceivingScanScreen() {
 
     ws.onerror = (err) => {
       devLog("WS error", err);
-      addLog("Socket error occurred.", "err");
       ws.close();
     };
 
@@ -356,15 +342,15 @@ export function ReceivingScanScreen() {
       if (manualDisconnectRef.current) {
         setWsStatus("idle");
         setScanStatus("IDLE");
-        addLog("Scanner disconnected.", "info");
         return;
       }
       scheduleReconnect();
     };
-  }, [addLog, cleanupSocket, devLog, handleBarcode, scheduleReconnect]);
+  }, [cleanupSocket, devLog, handleBarcode, scheduleReconnect]);
 
   useEffect(() => {
     if (!sessionId) {
+      manualDisconnectRef.current = true;
       cleanupSocket();
       setWsStatus("idle");
       setScanStatus("IDLE");
@@ -373,11 +359,10 @@ export function ReceivingScanScreen() {
       return;
     }
 
-    if (!manualDisconnectRef.current) {
-      connectSocket();
-    }
+    connectSocket();
 
     return () => {
+      manualDisconnectRef.current = true;
       cleanupSocket();
     };
   }, [sessionId, cleanupSocket, connectSocket]);
@@ -480,6 +465,7 @@ export function ReceivingScanScreen() {
         await finishMutation.mutateAsync({ sessionId, userId: currentUser.id });
         setFinishSuccess(true);
         resetSession();
+        navigate("/", { replace: true });
       } catch (err) {
         const finishErr = err as { message?: string };
         setFinishError(finishErr.message ?? "Please try again.");
@@ -501,6 +487,7 @@ export function ReceivingScanScreen() {
       setFinishSuccess(true);
       setFinishError(null);
       resetSession();
+      navigate("/", { replace: true });
     } catch (err) {
       const error = err as { message?: string };
       setFinishError(error.message ?? "Finish failed. Try again.");
@@ -532,29 +519,6 @@ export function ReceivingScanScreen() {
     retryRef.current = 0;
     setShowReconnect(false);
     connectSocket();
-  };
-
-  const handleConnectToggle = () => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      manualDisconnectRef.current = true;
-      cleanupSocket();
-      setWsStatus("idle");
-      setScanStatus("IDLE");
-      setShowReconnect(false);
-      addLog("Disconnected from scanner.", "info");
-      return;
-    }
-    connectSocket();
-  };
-
-  const handleSendAction = (actionName: "START" | "STOP") => {
-    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
-      addLog("Scanner is not connected.", "err");
-      return;
-    }
-    const payload = JSON.stringify({ action: actionName });
-    wsRef.current.send(payload);
-    addLog(`Sent: ${payload}`, "sent");
   };
 
   const statusBanner = () => {
@@ -615,93 +579,49 @@ export function ReceivingScanScreen() {
     <div className="flex flex-col h-[calc(100vh-180px)]">
       {statusBanner()}
 
-      <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-sm text-gray-600 mb-1">Inbound session</div>
-            <div className="font-bold text-lg">{sessionId}</div>
-            <div className="text-xs text-gray-500">Started at: {sessionStartedAt ?? "-"}</div>
+      <div className="bg-white border-2 border-gray-200 rounded-lg p-4 mb-4">
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm text-gray-600 mb-1">Inbound session</div>
+              <div className="font-bold text-lg">{sessionId}</div>
+              <div className="text-xs text-gray-500">Started at: {sessionStartedAt ?? "-"}</div>
+            </div>
+            <div className="text-right">
+              <div className="text-sm text-gray-600">Items</div>
+              <div className="text-2xl font-bold text-blue-600">{scannedItems.length} items</div>
+            </div>
           </div>
-          <div className="text-right">
-            <div className="text-sm text-gray-600">Items</div>
-            <div className="text-2xl font-bold text-blue-600">{scannedItems.length} items</div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+              <div className="flex items-center justify-between">
+                <div className="text-sm">
+                  Server: <span className={`px-2 py-1 rounded text-xs font-bold ${connectionClass}`}>{connectionLabel}</span>
+                </div>
+                <div className="text-sm">
+                  Scan: <span className={`px-2 py-1 rounded text-xs font-bold ${scanClass}`}>{scanLabel}</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-        <div className="bg-white border-2 border-gray-200 rounded-lg p-4">
-          <div className="flex items-center justify-between mb-4">
-            <div className="text-sm">
-              Server: <span className={`px-2 py-1 rounded text-xs font-bold ${connectionClass}`}>{connectionLabel}</span>
-            </div>
-            <div className="text-sm">
-              Scan: <span className={`px-2 py-1 rounded text-xs font-bold ${scanClass}`}>{scanLabel}</span>
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-3 mb-4">
-            <Button
-              onClick={handleConnectToggle}
-              className={`h-10 font-bold ${isConnected ? "bg-red-600 hover:bg-red-700" : "bg-blue-600 hover:bg-blue-700"}`}
-            >
-              {isConnected ? "Disconnect" : "Connect"}
-            </Button>
-            <Button
-              onClick={() => handleSendAction("START")}
-              disabled={!isConnected}
-              className="h-10 font-bold bg-teal-600 hover:bg-teal-700"
-            >
-              Start Scan
-            </Button>
-            <Button
-              onClick={() => handleSendAction("STOP")}
-              disabled={!isConnected}
-              className="h-10 font-bold bg-red-600 hover:bg-red-700"
-            >
-              Stop Scan
-            </Button>
-          </div>
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 min-h-[140px]">
-            <div className="text-sm font-semibold mb-2">Recent scans</div>
-            {scanEvents.length === 0 ? (
-              <div className="text-sm text-gray-400">No scans yet.</div>
-            ) : (
-              <div className="space-y-2">
-                {scanEvents.map((scan, index) => (
-                  <div key={`${scan.code}-${scan.time}-${index}`} className="flex justify-between text-sm border-b border-gray-200 pb-1">
-                    <span className="font-medium">{scan.code}</span>
-                    <span className="text-gray-500 text-xs">{scan.time}</span>
-                  </div>
-                ))}
+      <div className="bg-white border-2 border-gray-200 rounded-lg p-4 mb-4">
+        <div className="text-base font-semibold mb-3">Scanned barcodes (latest first)</div>
+        {scanEvents.length === 0 ? (
+          <div className="text-sm text-gray-400">No scans yet.</div>
+        ) : (
+          <div className="space-y-2">
+            {scanEvents.map((scan, index) => (
+              <div key={`${scan.code}-${scan.time}-${index}`} className="flex justify-between text-sm border-b border-gray-100 pb-2">
+                <span className="font-medium">{scan.code}</span>
+                <span className="text-gray-500 text-xs">{scan.time}</span>
               </div>
-            )}
+            ))}
           </div>
-        </div>
-
-        <div className="bg-gray-900 border-2 border-gray-800 rounded-lg p-4 text-xs text-green-400 font-mono h-[280px] overflow-y-auto">
-          {logs.length === 0 ? (
-            <div className="text-gray-400">[System] Ready. Click connect to start.</div>
-          ) : (
-            <div className="space-y-2">
-              {logs.map((log) => (
-                <div
-                  key={log.id}
-                  className={
-                    log.type === "err"
-                      ? "text-red-400"
-                      : log.type === "sent"
-                      ? "text-yellow-300"
-                      : log.type === "recv"
-                      ? "text-green-400"
-                      : "text-gray-300"
-                  }
-                >
-                  {log.message}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       {warnings.length > 0 && (
@@ -733,11 +653,18 @@ export function ReceivingScanScreen() {
             <div key={item.id} className="bg-white border-2 border-gray-200 rounded-lg p-4">
               <div className="flex items-start justify-between">
                 <div>
-                  <div className="font-bold text-lg">{item.name}</div>
+                  <div className="flex items-center gap-2">
+                    <div className="font-bold text-lg">{item.name}</div>
+                    {item.masterStatus === "loading" && (
+                      <span className="flex items-center gap-1 text-xs text-blue-600">
+                        <Loader2 className="w-3 h-3 animate-spin" /> Loading
+                      </span>
+                    )}
+                    {item.masterStatus === "missing" && (
+                      <span className="text-xs text-red-600">(unregistered)</span>
+                    )}
+                  </div>
                   <div className="text-sm text-gray-600">Barcode: {item.barcode}</div>
-                  {item.masterStatus === "missing" && (
-                    <div className="text-xs text-red-600 mt-1">(unregistered/unavailable)</div>
-                  )}
                   {lineErrors[index] && (
                     <div className="text-xs text-red-600 mt-1">{lineErrors[index]}</div>
                   )}

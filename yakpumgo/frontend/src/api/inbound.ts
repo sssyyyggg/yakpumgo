@@ -1,9 +1,6 @@
 // frontend/src/api/inbound.ts
 
-// ====================================================================================
-// 1. 타입 정의 (Type Definitions)
-// 백엔드의 Pydantic 스키마를 기반으로 TypeScript 인터페이스를 정의합니다.
-// ====================================================================================
+import { buildQuery, get, post } from "./client";
 
 export interface ValidationMessage {
   code: string;
@@ -82,63 +79,41 @@ export interface InboundHistoryDetailOut {
   items: InboundHistoryLine[];
 }
 
+const BASE_PATH = "/inbound";
 
-// ====================================================================================
-// 2. API 호출 함수 (API Fetcher Functions)
-// ====================================================================================
-
-const BASE_URL = `${import.meta.env.VITE_BACKEND_BASE}/inbound`;
-
-/**
- * API 호출을 위한 기본 래퍼 함수.
- */
-async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${BASE_URL}${endpoint}`;
+const apiGet = async <T>(path: string, options?: RequestInit): Promise<T> => {
   try {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({ detail: 'Unknown error occurred' }));
-      throw new Error(errorBody.detail || `HTTP error! status: ${response.status}`);
-    }
-
-    return await response.json() as T;
+    return await get<T>(`${BASE_PATH}${path}`, options);
   } catch (error) {
-    console.error(`API call to ${url} failed:`, error);
+    console.error(`API call to ${BASE_PATH}${path} failed:`, error);
     throw error;
   }
-}
+};
+
+const apiPost = async <T>(path: string, payload: unknown): Promise<T> => {
+  try {
+    return await post<T>(`${BASE_PATH}${path}`, payload);
+  } catch (error) {
+    console.error(`API call to ${BASE_PATH}${path} failed:`, error);
+    throw error;
+  }
+};
 
 /**
- * 입고 품목 목록의 유효성을 검사합니다.
  * POST /inbound/validate
  */
 export const validateInbound = (payload: InboundValidateIn): Promise<ValidationResult> => {
-  return fetchAPI<ValidationResult>('/validate', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  return apiPost<ValidationResult>("/validate", payload);
 };
 
 /**
- * 입고를 확정(commit)합니다.
  * POST /inbound/commit
  */
 export const commitInbound = (payload: InboundCommitIn): Promise<InboundCommitOut> => {
-  return fetchAPI<InboundCommitOut>('/commit', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  return apiPost<InboundCommitOut>("/commit", payload);
 };
 
 /**
- * 입고 내역 목록을 조회합니다.
  * GET /inbound/history
  */
 export const getInboundHistory = (params: {
@@ -148,20 +123,20 @@ export const getInboundHistory = (params: {
   page?: number;
   size?: number;
 }): Promise<InboundHistoryListOut> => {
-  const query = new URLSearchParams();
-  if (params.from) query.append('from', params.from);
-  if (params.to) query.append('to', params.to);
-  if (params.user_id) query.append('user_id', String(params.user_id));
-  if (params.page) query.append('page', String(params.page));
-  if (params.size) query.append('size', String(params.size));
-  
-  return fetchAPI<InboundHistoryListOut>(`/history?${query.toString()}`);
+  const query = buildQuery({
+    from: params.from,
+    to: params.to,
+    user_id: params.user_id,
+    page: params.page,
+    size: params.size,
+  });
+
+  return apiGet<InboundHistoryListOut>(`/history${query}`);
 };
 
 /**
- * 특정 입고 세션의 상세 내역을 조회합니다.
  * GET /inbound/history/{session_id}
  */
 export const getInboundHistoryDetail = (sessionId: string): Promise<InboundHistoryDetailOut> => {
-  return fetchAPI<InboundHistoryDetailOut>(`/history/${sessionId}`);
+  return apiGet<InboundHistoryDetailOut>(`/history/${sessionId}`);
 };

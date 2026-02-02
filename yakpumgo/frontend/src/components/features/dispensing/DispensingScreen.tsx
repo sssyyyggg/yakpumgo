@@ -233,7 +233,7 @@ export function DispensingScreen() {
   const renderItemCard = (item: MedicineItem, isDisposedTab: boolean) => (
     <div
       key={item.id}
-      className={`bg-white border-2 rounded-lg p-2 flex flex-col justify-between h-48 shadow-md hover:shadow-lg transition-all ${
+      className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md hover:shadow-lg transition-all min-h-[12rem] ${
         item.isExpired
           ? 'border-red-400 bg-red-50'
           : item.isDispensed
@@ -241,8 +241,21 @@ export function DispensingScreen() {
           : 'border-gray-200'
       }`}
     >
+      {/* Top-right controls */}
+      {!isDisposedTab && (
+        <div className="absolute top-2 right-2 z-10">
+          <button
+            onClick={() => handleDelete(item.id)}
+            className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded"
+            title="목록 제거"
+          >
+            <Trash2 className="w-4 h-4 text-gray-600" />
+          </button>
+        </div>
+      )}
+
       <div>
-        <div className="relative mb-2">
+        <div className="relative mb-2 pr-8">
           <h4 className="font-bold text-lg line-clamp-2">{item.medicineName}</h4>
           {isDisposedTab && (
             <span className="absolute bottom-0 right-0 inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-600 text-white text-xs font-bold rounded">
@@ -326,13 +339,7 @@ export function DispensingScreen() {
               폐기
             </button>
           )}
-          <button
-            onClick={() => handleDelete(item.id)}
-            className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded"
-            title="목록 제거"
-          >
-            <Trash2 className="w-4 h-4 text-gray-600" />
-          </button>
+          {/* The delete button was here, now moved to top right */}
         </div>
       )}
     </div>

@@ -121,6 +121,38 @@ export function ReceivingScanScreen() {
 
   const validateMutation = useMutation({
     mutationFn: validateInbound,
+    onSuccess: (result: ValidationResult) => {
+        const itemsToValidate = receivingItems.filter((item: ScannedItem) => item.isTemporary || item.hasError);
+        setScannedItems(prevScannedItems => 
+            prevScannedItems.map((item: ScannedItem) => {
+                const updatedItem = { ...item, hasError: false, errorMessage: undefined, isExpiryWarning: false };
+                const error = result.errors.find(err => itemsToValidate[err.index]?.barcode === item.barcode);
+                if (error) {
+                    updatedItem.hasError = true;
+                    updatedItem.errorMessage = error.message;
+                    updatedItem.isTemporary = true;
+                }
+                const warning = result.warnings.find(warn => warn.code === 'EXPIRY_WARNING' && itemsToValidate[warn.index]?.barcode === item.barcode);
+                if (warning) {
+                    updatedItem.isExpiryWarning = true;
+                }
+                if (!updatedItem.hasError && updatedItem.isTemporary) {
+                    updatedItem.isTemporary = false;
+                    updatedItem.medicineName = item.medicineName.startsWith('수동입력-') ? `API검증-${item.barcode}` : item.medicineName;
+                }
+                return updatedItem;
+            })
+        );
+        if (result.ok) {
+            alert('모든 항목이 성공적으로 검증되었습니다.');
+        } else if (result.errors.length > 0) {
+            alert(translateMessage('Validation Failed') + '\n일부 항목에서 오류가 발견되었습니다. 내용을 확인해주세요.');
+        }
+    },
+    onError: (error) => {
+        console.error('Failed to validate inbound items:', error);
+        alert(translateMessage('Unknown error occurred') + '\n입고 품목 검증 중 오류가 발생했습니다.');
+    }
   });
 
   const commitMutation = useMutation({

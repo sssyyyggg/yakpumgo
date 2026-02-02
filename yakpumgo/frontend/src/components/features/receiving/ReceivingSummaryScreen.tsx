@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { ArrowLeft, Package, AlertTriangle, Shield, Clock, Trash2, CreditCard, CheckCircle } from 'lucide-react';
+import { InboundCommitIn, commitInbound } from '@/api/inbound'; // 추가
+import { useAuth } from '@/providers/AuthProvider'; // 추가
 
 interface ScannedItem {
   id: string;
+  barcode: string; // 추가: ScannedItem 인터페이스에 barcode 필드 추가
   medicineName: string;
   quantity: number;
   remainingPercent: number;
@@ -22,9 +25,13 @@ interface ReceivingSummaryScreenProps {
   items: ScannedItem[];
   onBack: () => void;
   onConfirm: () => void;
+  sessionId: string; // 추가: sessionId prop
 }
 
-export function ReceivingSummaryScreen({ items, onBack, onConfirm }: ReceivingSummaryScreenProps) {
+export function ReceivingSummaryScreen({ items, onBack, onConfirm, sessionId }: ReceivingSummaryScreenProps) {
+  const { user } = useAuth(); // Moved hook to top level
+  console.log("[ReceivingSummaryScreen] Component rendered. User from useAuth():", user); // 디버깅용 로그 추가
+
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [isTagging, setIsTagging] = useState(false);
 
@@ -41,16 +48,43 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm }: ReceivingSu
   const temporaryItems = receivingItems.filter(item => item.isTemporary);
   const disposedCount = disposedItems.length;
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!isConfirmed) {
+      alert('요약 로그 확인 체크박스를 선택해주세요.');
       return;
     }
-    setIsTagging(true);
-    // 카드 태깅 시뮬레이션
-    setTimeout(() => {
+    setIsTagging(true); // Show card tagging overlay
+
+    try {
+      const inboundItems: InboundCommitIn['items'] = receivingItems.map(item => ({
+        barcode: item.barcode,
+        expiry_date: item.expiryDate,
+        quantity: item.quantity,
+        note: item.disposalMemo || item.lotNumber, // Use disposalMemo or lotNumber as note
+      }));
+
+      const authUser = user;
+      if (!authUser || !authUser.id) {
+        throw new Error('사용자 ID를 찾을 수 없습니다.');
+      }
+      const currentUserId = authUser.id;
+
+      const payload: InboundCommitIn = {
+        session_id: sessionId,
+        user_id: currentUserId,
+        items: inboundItems,
+      };
+
+      const result = await commitInbound(payload);
+      console.log('Commit Inbound Result:', result);
+      alert(`입고가 성공적으로 확정되었습니다. 총 ${result.created_count}건 처리.`);
+      onConfirm(); // Navigate to main screen
+    } catch (error) {
+      console.error('Failed to commit inbound items:', error);
+      alert('입고 확정 중 오류가 발생했습니다: ' + (error as Error).message);
+    } finally {
       setIsTagging(false);
-      onConfirm();
-    }, 1500);
+    }
   };
 
   return (

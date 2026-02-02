@@ -29,6 +29,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [justLoggedOut, setJustLoggedOut] = useState(false);
 
   const login = (user: User) => {
+    console.log("[AuthProvider] login function called with user:", user); // 디버깅용 로그 추가
     // 로그인 성공 시 stale 방지 플래그는 해제
     setJustLoggedOut(false);
     setIsTagged(true);

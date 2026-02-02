@@ -19,14 +19,32 @@ def get_inventory_list(db: Session) -> InventoryListOut:
     return InventoryListOut(total=total, page=0, size=1000, items=items)
 
 
-def get_inventory_items(db: Session, **kwargs) -> InventoryListOut:
-    total, rows = repository.list_inventory_items(db, **kwargs)
+def get_inventory_items(
+    db: Session,
+    *,
+    q: str | None,
+    disposal_pending: bool | None,
+    narcotic: bool | None,
+    opened: bool | None,
+    page: int,
+    size: int,
+) -> InventoryListOut:
+    total, rows = repository.list_inventory_items(
+        db,
+        q=q,
+        disposal_pending=disposal_pending,
+        narcotic=narcotic,
+        opened=opened,
+        page=page,
+        size=size,
+    )
     return InventoryListOut(
         total=total,
-        page=kwargs["page"],
-        size=kwargs["size"],
+        page=page,
+        size=size,
         items=[InventoryItemOut(**r) for r in rows],
     )
+
 
 
 def get_item_detail(db: Session, item_id: int) -> InventoryItemDetailOut:

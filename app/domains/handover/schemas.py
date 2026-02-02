@@ -23,6 +23,24 @@ class HandoverScanValidateOut(BaseModel):
     scanned_count: int
     total_count: int
 
+    instance_id: Optional[int] = None
+    unit: Optional[str] = None
+    expires_at: Optional[datetime] = None
+
+    is_opened: Optional[bool] = None
+    opened_at: Optional[datetime] = None
+    remaining_value: Optional[float] = None
+    note: Optional[str] = None
+
+    is_controlled: Optional[bool] = None
+    method: Optional[str] = None
+
+    expiry_warn_days: Optional[int] = None
+    is_expired: Optional[bool] = None
+    is_expiring: Optional[bool] = None
+
+    is_disposal_pending: Optional[bool] = None
+
 
 class DiffItemOut(BaseModel):
     item_id: int
@@ -96,7 +114,7 @@ class HandoverInventoryItemOut(BaseModel):
 
 
 class HandoverDetailOut(BaseModel):
-    handover_id: int 
+    handover_id: int
     status: HandoverStatus
     changed_at: datetime
     from_user_id: Optional[int] = None

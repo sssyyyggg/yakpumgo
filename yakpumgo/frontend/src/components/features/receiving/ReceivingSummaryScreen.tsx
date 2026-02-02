@@ -1,36 +1,31 @@
 import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, Package, AlertTriangle, Shield, Clock, Trash2, CreditCard, CheckCircle } from 'lucide-react';
-
-interface ScannedItem {
-  id: string;
-  medicineName: string;
-  quantity: number;
-  remainingPercent: number;
-  expiryDate: string;
-  isNarcotic: boolean;
-  isExpiryWarning: boolean;
-  isExpired: boolean;
-  isTemporary: boolean;
-  lotNumber?: string;
-  isDisposed?: boolean;
-  disposalReason?: string;
-  disposalMemo?: string;
-  disposalBy?: string;
-}
+import { InboundCommitIn, commitInbound } from '@/api/inbound'; // 추가
+import { useAuth } from '@/providers/AuthProvider'; // 추가
+import { useReceivingStore } from '@/store/receivingStore';
 
 interface ReceivingSummaryScreenProps {
-  items: ScannedItem[];
-  onBack: () => void;
-  onConfirm: () => void;
+  onBack?: () => void;
+  onConfirm?: () => void;
 }
 
-export function ReceivingSummaryScreen({ items, onBack, onConfirm }: ReceivingSummaryScreenProps) {
+export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummaryScreenProps) {
+  const { currentUser } = useAuth();
+  console.log("[ReceivingSummaryScreen] Component rendered. User from useAuth():", currentUser);
+
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [isTagging, setIsTagging] = useState(false);
 
-  // Add safety check for items
-  const safeItems = items || [];
-  
+  const commitMutation = useMutation({
+    mutationFn: commitInbound,
+  });
+
+
+  const items = useReceivingStore((state) => state.scannedItems);
+  const sessionId = useReceivingStore((state) => state.sessionId);
+
+  const safeItems = items.filter(item => !item.isDisposed && !item.hasError);
   const receivingItems = safeItems.filter(item => !item.isDisposed);
   const disposedItems = safeItems.filter(item => item.isDisposed);
   
@@ -41,16 +36,46 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm }: ReceivingSu
   const temporaryItems = receivingItems.filter(item => item.isTemporary);
   const disposedCount = disposedItems.length;
 
-  const handleConfirm = () => {
+  const handleBack = onBack ?? (() => {});
+  const handleDone = onConfirm ?? (() => {});
+
+  const handleConfirm = async () => {
     if (!isConfirmed) {
+      alert('요약 로그 확인 체크박스를 선택해주세요.');
       return;
     }
-    setIsTagging(true);
-    // 카드 태깅 시뮬레이션
-    setTimeout(() => {
+    setIsTagging(true); // Show card tagging overlay
+
+    try {
+      const inboundItems: InboundCommitIn['items'] = receivingItems.map(item => ({
+        barcode: item.barcode,
+        expiry_date: item.expiryDate,
+        quantity: item.quantity,
+        note: item.disposalMemo || item.lotNumber, // Use disposalMemo or lotNumber as note
+      }));
+
+      const authUser = currentUser;
+      if (!authUser || !authUser.id) {
+        throw new Error('사용자 ID를 찾을 수 없습니다.');
+      }
+      const currentUserId = authUser.id;
+
+      const payload: InboundCommitIn = {
+        session_id: sessionId,
+        user_id: currentUserId,
+        items: inboundItems,
+      };
+
+      const result = await commitMutation.mutateAsync(payload);
+      console.log('Commit Inbound Result:', result);
+      alert(`입고가 성공적으로 확정되었습니다. 총 ${result.created_count}건 처리.`);
+      handleDone();
+    } catch (error) {
+      console.error('Failed to commit inbound items:', error);
+      alert('입고 확정 중 오류가 발생했습니다: ' + (error as Error).message);
+    } finally {
       setIsTagging(false);
-      onConfirm();
-    }, 1500);
+    }
   };
 
   return (
@@ -70,7 +95,7 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm }: ReceivingSu
       <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
         <div className="flex items-center gap-3">
           <button
-            onClick={onBack}
+            onClick={handleBack}
             className="p-2 hover:bg-blue-100 rounded"
           >
             <ArrowLeft className="w-6 h-6 text-blue-600" />
@@ -255,7 +280,7 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm }: ReceivingSu
       {/* 하단 고정 버튼 */}
       <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
         <button
-          onClick={onBack}
+          onClick={handleBack}
           disabled={isTagging}
           className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100 disabled:bg-gray-200"
         >

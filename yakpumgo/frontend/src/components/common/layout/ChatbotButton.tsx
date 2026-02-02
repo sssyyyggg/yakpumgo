@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Mic, X, MicOff, Upload, Volume2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -83,6 +84,59 @@ export function ChatbotButton() {
     });
   };
 
+  const chatMutation = useMutation({
+    mutationFn: async ({ blob, filename }: { blob: Blob; filename: string }) => {
+      const formData = new FormData();
+      formData.append("file", blob, filename);
+
+      const response = await fetch(buildChatUrl(), {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error(`Server returned ${response.status}`);
+      }
+
+      const contentType = response.headers.get("content-type") || "";
+
+      if (contentType.includes("application/json")) {
+        const payload = await response.json();
+        const text = typeof payload.text === "string" ? payload.text : undefined;
+        let audioUrl: string | undefined;
+
+        if (typeof payload.audio === "string") {
+          if (payload.audio.startsWith("data:")) {
+            audioUrl = payload.audio;
+          } else if (payload.audio.startsWith("http")) {
+            audioUrl = payload.audio;
+          } else if (isProbablyBase64(payload.audio)) {
+            const blobData = base64ToBlob(payload.audio, "audio/mpeg");
+            audioUrl = URL.createObjectURL(blobData);
+          }
+        }
+
+        return { text: text || "??? ??? ??????.", audioUrl, revoke: audioUrl?.startsWith("blob:") };
+      }
+
+      if (contentType.startsWith("audio/")) {
+        const audioBlob = await response.blob();
+        const audioUrl = URL.createObjectURL(audioBlob);
+        return { text: "?? ??? ?????.", audioUrl, revoke: true };
+      }
+
+      if (contentType.startsWith("text/")) {
+        const text = await response.text();
+        return { text: text || "??? ??? ?????.", audioUrl: undefined, revoke: false };
+      }
+
+      throw new Error("Unexpected response format.");
+    },
+  });
+
   const requestMic = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       handleError("Audio recording is not supported in this browser.");
@@ -163,73 +217,18 @@ export function ChatbotButton() {
     });
 
     try {
-      const formData = new FormData();
-      formData.append("file", blob, filename);
+      const result = await chatMutation.mutateAsync({ blob, filename });
 
-      const response = await fetch(buildChatUrl(), {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-        },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        throw new Error(`Server returned ${response.status}`);
+      if (result.audioUrl && result.revoke) {
+        objectUrlsRef.current.push(result.audioUrl);
       }
-
-      const contentType = response.headers.get("content-type") || "";
-
-      if (contentType.includes("application/json")) {
-        const payload = await response.json();
-        const text = typeof payload.text === "string" ? payload.text : undefined;
-        let audioUrl: string | undefined;
-
-        if (typeof payload.audio === "string") {
-          if (payload.audio.startsWith("data:")) {
-            audioUrl = payload.audio;
-          } else if (payload.audio.startsWith("http")) {
-            audioUrl = payload.audio;
-          } else if (isProbablyBase64(payload.audio)) {
-            const blobData = base64ToBlob(payload.audio, "audio/mpeg");
-            audioUrl = URL.createObjectURL(blobData);
-            objectUrlsRef.current.push(audioUrl);
-          }
-        }
 
       addMessage({
         id: `${Date.now()}-assistant`,
         role: "assistant",
-        text: text || "텍스트 응답이 비어있습니다.",
-        audioUrl,
+        text: result.text,
+        audioUrl: result.audioUrl,
       });
-        return;
-      }
-
-      if (contentType.startsWith("audio/")) {
-        const audioBlob = await response.blob();
-        const audioUrl = URL.createObjectURL(audioBlob);
-        objectUrlsRef.current.push(audioUrl);
-        addMessage({
-          id: `${Date.now()}-assistant`,
-          role: "assistant",
-          text: "음성 응답을 받았습니다.",
-          audioUrl,
-        });
-        return;
-      }
-
-      if (contentType.startsWith("text/")) {
-        const text = await response.text();
-        addMessage({
-          id: `${Date.now()}-assistant`,
-          role: "assistant",
-          text: text || "텍스트 응답을 받았습니다.",
-        });
-        return;
-      }
-
-      handleError("Unexpected response format.");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Chat request failed.";
       handleError(message);

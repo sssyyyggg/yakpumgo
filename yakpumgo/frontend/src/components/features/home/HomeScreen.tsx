@@ -1,53 +1,50 @@
-import { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { StatusSummary } from '@/components/features/management/StatusSummary';
-import { ActionButtons } from '@/components/common/layout/ActionButtons';
-import { AreaChart, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { fetchTemperatureEvents, TemperatureEvents } from '@/api/temperature';
-import { useTemperatureAlert } from '@/providers/TemperatureAlertProvider';
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AreaChart, X } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+
+import { ActionButtons } from "@/components/common/layout/ActionButtons";
+import { StatusSummary } from "@/components/features/management/StatusSummary";
+import { fetchTemperatureEvents, type TemperatureEvents } from "@/api/temperature";
+import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
 
 export function HomeScreen() {
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [events, setEvents] = useState<TemperatureEvents | null>(null);
 
-  // SSE가 TEMP_ALERT_STARTED 수신 시 refreshUnresolvedCount가 호출되므로,
-  // unresolvedCount 변화는 "온도 이벤트 뭔가 생겼다"의 트리거로 활용 가능
   const { unresolvedCount } = useTemperatureAlert();
 
   const eventsQuery = useQuery({
-    queryKey: ['temperature', 'events', '24h'],
-    queryFn: () => fetchTemperatureEvents('24h'),
+    queryKey: ["temperature", "events", "24h"],
+    queryFn: () => fetchTemperatureEvents("24h"),
     enabled: isSummaryOpen,
-    onError: (error) => console.error("Failed to fetch temperature events", error),
   });
 
   useEffect(() => {
     if (eventsQuery.data) setEvents(eventsQuery.data);
   }, [eventsQuery.data]);
 
+  // 요약 열려있는 동안만 최신화
   useEffect(() => {
     if (!isSummaryOpen) return;
     void eventsQuery.refetch();
-  }, [unresolvedCount, isSummaryOpen, eventsQuery.refetch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSummaryOpen]);
 
   const isLoading = eventsQuery.isLoading;
 
   const statusDataProps = {
-    todayTempIssues: isLoading ? null : events?.total ?? 0,
-    unhandledTempIssues: isLoading ? null : events?.unresolved_count ?? 0,
-    // TODO: Fetch real data for expired medicines
+    todayTempIssues: isLoading ? null : events?.total ?? 0, 
+    unhandledTempIssues: unresolvedCount,
     expiredMedicines: 3,
   };
 
   return (
     <>
       <div className="relative h-full flex items-center justify-center">
-        {/* Main content */}
         <ActionButtons />
       </div>
 
-      {/* Floating button to toggle summary */}
       {!isSummaryOpen && (
         <button
           onClick={() => setIsSummaryOpen(true)}
@@ -58,26 +55,23 @@ export function HomeScreen() {
           <span>현재 상태 보기</span>
         </button>
       )}
-      
-      {/* Side Panel for Status Summary */}
+
       <AnimatePresence>
         {isSummaryOpen && (
           <motion.div
-            initial={{ x: '100%' }}
+            initial={{ x: "100%" }}
             animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            exit={{ x: "100%" }}
+            transition={{ type: "spring", stiffness: 300, damping: 30 }}
             className="fixed top-0 right-0 h-full bg-white p-6 border-l-2 border-gray-200 shadow-2xl w-96 z-50"
           >
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold">현재 상태 요약</h3>
-              <button 
-                onClick={() => setIsSummaryOpen(false)}
-                className="p-2 hover:bg-gray-200 rounded-full"
-              >
+              <button onClick={() => setIsSummaryOpen(false)} className="p-2 hover:bg-gray-200 rounded-full">
                 <X className="w-6 h-6" />
               </button>
             </div>
+
             <div className="h-full overflow-y-auto pb-16">
               <StatusSummary {...statusDataProps} />
             </div>

@@ -1,3 +1,4 @@
+// src/components/common/layout/MainLayout.tsx
 import { useQuery } from "@tanstack/react-query";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "@/providers/AuthProvider";
@@ -12,8 +13,7 @@ import { getCurrentResponsible } from "@/api/user";
 export function MainLayout() {
   const { isTagged, currentUser, logout } = useAuth();
 
-  const { alerts, unresolvedCount, isOpen, open, close } =
-    useTemperatureAlert();
+  const { unresolvedCount, syncFromEvent } = useTemperatureAlert();
 
   const latestQuery = useQuery({
     queryKey: ["temperature", "latest"],
@@ -21,6 +21,7 @@ export function MainLayout() {
     refetchInterval: 10000,
     onError: (err) => console.error(err),
   });
+
   const latestTemp = latestQuery.data ?? null;
 
   const { data: responsibleData, isLoading: isResponsibleLoading } = useQuery({
@@ -50,18 +51,14 @@ export function MainLayout() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      <StatusBar
-        {...systemStatus}
-        onLogout={logout}
-        isTagged={isTagged}
-      />
+      <StatusBar {...systemStatus} onLogout={logout} isTagged={isTagged} />
 
       <main className="flex-1 p-6 max-w-[1400px] mx-auto w-full">
         <Outlet />
       </main>
-      
+
       <button
-        onClick={open}
+        onClick={() => void syncFromEvent(true)}
         className="fixed bottom-6 left-6 px-4 py-2 bg-red-600 text-white rounded-lg font-bold shadow-lg hover:bg-red-700 z-40"
       >
         🔔 온도 알림

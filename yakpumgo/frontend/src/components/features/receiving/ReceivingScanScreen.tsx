@@ -794,7 +794,7 @@ export function ReceivingScanScreen() {
                       </span>
                     ))}
                   </div>
-                  <div className="text-sm text-gray-600">Barcode: {item.barcode}</div>
+                  <div className="text-sm text-gray-600">Barcode: {item.rawBarcode ?? item.barcode}</div>
                   {lineErrors[index] && (
                     <div className="text-xs text-red-600 mt-1">{lineErrors[index]}</div>
                   )}

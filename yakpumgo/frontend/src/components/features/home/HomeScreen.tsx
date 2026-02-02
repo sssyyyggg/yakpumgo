@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { StatusSummary } from '@/components/features/management/StatusSummary';
 import { ActionButtons } from '@/components/common/layout/ActionButtons';
 import { AreaChart, X } from 'lucide-react';
@@ -9,40 +10,28 @@ import { useTemperatureAlert } from '@/providers/TemperatureAlertProvider';
 export function HomeScreen() {
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [events, setEvents] = useState<TemperatureEvents | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
 
   // SSE가 TEMP_ALERT_STARTED 수신 시 refreshUnresolvedCount가 호출되므로,
   // unresolvedCount 변화는 "온도 이벤트 뭔가 생겼다"의 트리거로 활용 가능
   const { unresolvedCount } = useTemperatureAlert();
 
-  const refetchStatus = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const eventsData = await fetchTemperatureEvents('24h');
-      setEvents(eventsData);
-    } catch (error) {
-      console.error("Failed to fetch temperature events", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const eventsQuery = useQuery({
+    queryKey: ['temperature', 'events', '24h'],
+    queryFn: () => fetchTemperatureEvents('24h'),
+    enabled: isSummaryOpen,
+    onError: (error) => console.error("Failed to fetch temperature events", error),
+  });
 
   useEffect(() => {
-    const fetchStatusData = async () => {
-      // Only fetch if the panel is open and we don't have data yet
-      if (isSummaryOpen && !events) {
-        await refetchStatus();
-      }
-    };
-
-    fetchStatusData();
-  }, [isSummaryOpen, events, refetchStatus]);
+    if (eventsQuery.data) setEvents(eventsQuery.data);
+  }, [eventsQuery.data]);
 
   useEffect(() => {
     if (!isSummaryOpen) return;
-    // 패널 열려있을 때만 리프레시
-    refetchStatus();
-  }, [unresolvedCount, isSummaryOpen, refetchStatus]);
+    void eventsQuery.refetch();
+  }, [unresolvedCount, isSummaryOpen, eventsQuery.refetch]);
+
+  const isLoading = eventsQuery.isLoading;
 
   const statusDataProps = {
     todayTempIssues: isLoading ? null : events?.total ?? 0,

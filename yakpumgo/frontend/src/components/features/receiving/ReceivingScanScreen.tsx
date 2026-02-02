@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QrCode, Keyboard, Plus, Check, Edit2, Trash2, AlertTriangle, Shield, Calendar, RefreshCw, XCircle, ArrowLeft, Edit3 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '@/providers/AuthProvider';
+import { useReceivingStore, type ScannedItem } from '@/store/receivingStore';
 import { ItemEditScreen } from '@/components/features/inventory/ItemEditScreen';
 import { DispensingDisposalModal } from '@/components/features/dispensing/DispensingDisposalModal';
 import { ReceivingSummaryScreen } from '@/components/features/receiving/ReceivingSummaryScreen';
@@ -21,97 +22,18 @@ import { Button } from '@/components/common/ui/button'; // 추가
 import { format } from 'date-fns'; // 추가
 import { validateInbound, InboundValidateIn, InboundItemIn, ValidationResult, ValidationMessage } from '@/api/inbound'; // 추가
 
-interface ScannedItem {
-  id: string; // Will use barcode as id for now
-  barcode: string;
-  medicineName: string;
-  quantity: number;
-  remainingPercent: number;
-  expiryDate: string;
-  isNarcotic: boolean;
-  isExpiryWarning: boolean;
-  isExpired: boolean;
-  isTemporary: boolean;
-  hasError?: boolean;
-  errorMessage?: string;
-  isModified?: boolean;
-  lotNumber?: string;
-  memo?: string;
-  category?: string;
-  storageTemp?: string;
-  isDisposed?: boolean;
-  disposalReason?: string;
-  disposalMemo?: string;
-  disposalBy?: string;
-  note?: string | null;
-}
-
 type TabType = 'receiving' | 'disposed';
 
 export function ReceivingScanScreen() {
   const navigate = useNavigate();
-  const { logout } = useAuth();
-  const [scannedItems, setScannedItems] = useState<ScannedItem[]>([
-    {
-      id: '880123456', // Example barcode
-      barcode: '880123456',
-      medicineName: '타이레놀 500mg',
-      quantity: 50,
-      remainingPercent: 100,
-      expiryDate: '2026-12-31',
-      isNarcotic: false,
-      isExpiryWarning: false,
-      isExpired: false,
-      isTemporary: false,
-      category: '해열진통제',
-      storageTemp: '2~8°C',
-      lotNumber: 'LOT-20250115-001',
-    },
-    {
-      id: '880987654', // Example barcode
-      barcode: '880987654',
-      medicineName: '펜타닐 주사 100mcg',
-      quantity: 10,
-      remainingPercent: 100,
-      expiryDate: '2025-03-15',
-      isNarcotic: true,
-      isExpiryWarning: true,
-      isExpired: false,
-      isTemporary: false,
-      category: '주사제',
-      storageTemp: '2~8°C',
-      lotNumber: 'LOT-20240801-045',
-    },
-    {
-      id: 'TEMP_ABC123', // Example temporary barcode
-      barcode: 'TEMP_ABC123',
-      medicineName: '신규약품-ABC123',
-      quantity: 20,
-      remainingPercent: 100,
-      expiryDate: '2027-06-30',
-      isNarcotic: false,
-      isExpiryWarning: false,
-      isExpired: false,
-      isTemporary: true,
-      category: '기타',
-      storageTemp: '2~8°C',
-    },
-    {
-      id: '880000001', // Example barcode
-      barcode: '880000001',
-      medicineName: '만료된약 500mg',
-      quantity: 15,
-      remainingPercent: 100,
-      expiryDate: '2024-12-31',
-      isNarcotic: false,
-      isExpiryWarning: false,
-      isExpired: true,
-      isTemporary: false,
-      category: '해열진통제',
-      storageTemp: '2~8°C',
-      lotNumber: 'LOT-20240101-003',
-    },
-  ]);
+  const scannedItems = useReceivingStore((state) => state.scannedItems);
+  const setScannedItems = useReceivingStore((state) => state.setScannedItems);
+  const resetSession = useReceivingStore((state) => state.resetSession);
+  const sessionStartTime = useReceivingStore((state) => state.sessionStartTime);
+
+  useEffect(() => {
+    resetSession();
+  }, [resetSession]);
 
   const [activeTab, setActiveTab] = useState<TabType>('receiving');
   const [isScanning, setIsScanning] = useState(false);
@@ -120,21 +42,22 @@ export function ReceivingScanScreen() {
   const [showDisposalScreen, setShowDisposalScreen] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [isBackConfirmModalOpen, setIsBackConfirmModalOpen] = useState(false);
-  const [sessionId] = useState<string>(`session-${Date.now()}`); // Generate a unique session ID, used for backend
-  const [sessionStartTime] = useState<Date>(new Date()); // Store session start time for display
 
   // State for manual input
   const [barcodeInput, setBarcodeInput] = useState<string>('');
   const [quantityInput, setQuantityInput] = useState<number | ''>(1);
   const [expiryDateInput, setExpiryDateInput] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
-      const [newInputError, setNewInputError] = useState<string | null>(null);
-    const { user } = useAuth(); // useAuth 훅에서 user 정보를 가져옵니다.
+  const [newInputError, setNewInputError] = useState<string | null>(null);
   
-    const receivingItems = scannedItems.filter(item => !item.isDisposed);
-    const disposedItems = scannedItems.filter(item => item.isDisposed);  
+  const receivingItems = scannedItems.filter(item => !item.isDisposed);
+  const disposedItems = scannedItems.filter(item => item.isDisposed);
   const successCount = receivingItems.filter(item => !item.hasError && !item.isExpired).length;
   const errorCount = receivingItems.filter(item => item.hasError).length;
   const expiredCount = receivingItems.filter(item => item.isExpired).length;
+
+  const validateMutation = useMutation({
+    mutationFn: validateInbound,
+  });
 
   const handleAddManualItem = () => {
     setNewInputError(null);
@@ -188,7 +111,7 @@ export function ReceivingScanScreen() {
 
     try {
       const payload: InboundValidateIn = { items: itemsToValidate };
-      const result: ValidationResult = await validateInbound(payload);
+      const result: ValidationResult = await validateMutation.mutateAsync(payload);
 
       setScannedItems(prevScannedItems => {
         return prevScannedItems.map(item => {
@@ -431,10 +354,8 @@ export function ReceivingScanScreen() {
         />
       ) : showSummary ? (
         <ReceivingSummaryScreen
-          items={scannedItems.filter(item => !item.isDisposed && !item.hasError)} // Only pass valid items
           onBack={() => setShowSummary(false)}
           onConfirm={handleFinalConfirm}
-          sessionId={sessionId}
         />
       ) : editingItem ? (
         <ItemEditScreen

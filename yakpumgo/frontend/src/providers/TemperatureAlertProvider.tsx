@@ -1,15 +1,7 @@
-import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  ReactNode,
-  useCallback,
-} from "react";
-
-import { fetchAlerts, fetchUnresolvedCount, type ActiveAlertItem } from "../api/alert";
+import { ReactNode, useEffect, useRef, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { fetchAlerts, fetchUnresolvedCount, type ActiveAlertItem } from "@/api/alert";
+import { useTemperatureAlertStore } from "@/store/temperatureAlertStore";
 
 interface AlertContextType {
   alerts: ActiveAlertItem[];
@@ -20,45 +12,54 @@ interface AlertContextType {
   syncFromEvent: (openModal?: boolean) => Promise<void>;
 }
 
-const AlertContext = createContext<AlertContextType | undefined>(undefined);
-
 export const TemperatureAlertProvider = ({ children }: { children: ReactNode }) => {
-  const [alerts, setAlerts] = useState<ActiveAlertItem[]>([]);
-  const [unresolvedCount, setUnresolvedCount] = useState(0);
-  const [isOpen, setIsOpen] = useState(false);
+  const { syncFromEvent } = useTemperatureAlert();
 
-  // debounce control refs
+  useEffect(() => {
+    void syncFromEvent(false);
+  }, [syncFromEvent]);
+
+  return <>{children}</>;
+};
+
+export const useTemperatureAlert = (): AlertContextType => {
+  const alerts = useTemperatureAlertStore((state) => state.alerts);
+  const unresolvedCount = useTemperatureAlertStore((state) => state.unresolvedCount);
+  const isOpen = useTemperatureAlertStore((state) => state.isOpen);
+  const open = useTemperatureAlertStore((state) => state.open);
+  const close = useTemperatureAlertStore((state) => state.close);
+  const setAlerts = useTemperatureAlertStore((state) => state.setAlerts);
+  const setUnresolvedCount = useTemperatureAlertStore((state) => state.setUnresolvedCount);
+
   const syncingRef = useRef(false);
   const lastSyncAtRef = useRef(0);
 
-  const loadAlerts = useCallback(async () => {
-    try {
-      const data = await fetchAlerts();
-      setAlerts(data.alerts ?? []);
-    } catch (err) {
-      console.error("[alerts] fetch failed", err);
-    }
-  }, []);
+  const alertsQuery = useQuery({
+    queryKey: ["alerts"],
+    queryFn: fetchAlerts,
+    enabled: false,
+    onSuccess: (data) => setAlerts(data.alerts ?? []),
+    onError: (err) => console.error("[alerts] fetch failed", err),
+  });
 
-  const loadUnresolvedCount = useCallback(async () => {
-    try {
-      const data = await fetchUnresolvedCount();
-      setUnresolvedCount(Number(data.unresolved_count ?? 0));
-    } catch (err) {
-      console.error("[alerts] unresolved-count fetch failed", err);
-    }
-  }, []);
+  const unresolvedQuery = useQuery({
+    queryKey: ["alerts", "unresolved-count"],
+    queryFn: fetchUnresolvedCount,
+    enabled: false,
+    onSuccess: (data) => setUnresolvedCount(Number(data.unresolved_count ?? 0)),
+    onError: (err) => console.error("[alerts] unresolved-count fetch failed", err),
+  });
 
   const syncFromEvent = useCallback(
     async (openModal: boolean = false) => {
       const now = Date.now();
 
       if (now - lastSyncAtRef.current < 500) {
-        if (openModal) setIsOpen(true);
+        if (openModal) open();
         return;
       }
       if (syncingRef.current) {
-        if (openModal) setIsOpen(true);
+        if (openModal) open();
         return;
       }
 
@@ -66,36 +67,21 @@ export const TemperatureAlertProvider = ({ children }: { children: ReactNode }) 
       lastSyncAtRef.current = now;
 
       try {
-        await Promise.all([loadAlerts(), loadUnresolvedCount()]);
-        if (openModal) setIsOpen(true);
+        await Promise.all([alertsQuery.refetch(), unresolvedQuery.refetch()]);
+        if (openModal) open();
       } finally {
         syncingRef.current = false;
       }
     },
-    [loadAlerts, loadUnresolvedCount]
+    [alertsQuery, unresolvedQuery, open]
   );
 
-  useEffect(() => {
-    void syncFromEvent(false);
-  }, [syncFromEvent]);
-
-  const value = useMemo(
-    () => ({
-      alerts,
-      unresolvedCount,
-      isOpen,
-      open: () => setIsOpen(true),
-      close: () => setIsOpen(false),
-      syncFromEvent,
-    }),
-    [alerts, unresolvedCount, isOpen, syncFromEvent]
-  );
-
-  return <AlertContext.Provider value={value}>{children}</AlertContext.Provider>;
-};
-
-export const useTemperatureAlert = () => {
-  const ctx = useContext(AlertContext);
-  if (!ctx) throw new Error("useTemperatureAlert must be used within TemperatureAlertProvider");
-  return ctx;
+  return {
+    alerts,
+    unresolvedCount,
+    isOpen,
+    open,
+    close,
+    syncFromEvent,
+  };
 };

@@ -28,7 +28,7 @@ from app.domains.admin.service import (
 logs_router = APIRouter(prefix="/admin/log", tags=["admin-logs"])
 
 
-@logs_router.get("/logs/summary", response_model=LogSummaryOut)
+@logs_router.get("/summary", response_model=LogSummaryOut)
 def read_log_summary(
     date_: date = Query(..., alias="date", description="YYYY-MM-DD (KST 기준)"),
     db: Session = Depends(get_db),
@@ -36,7 +36,7 @@ def read_log_summary(
     return get_log_summary(db, date_)
 
 
-@logs_router.get("/logs/recent-warnings", response_model=RecentWarningsOut)
+@logs_router.get("/recent-warnings", response_model=RecentWarningsOut)
 def read_recent_warnings(
     limit: int = Query(5, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -44,7 +44,7 @@ def read_recent_warnings(
     return get_recent_warnings(db, limit=limit)
 
 
-@logs_router.get("/logs", response_model=AdminLogsOut)
+@logs_router.get("", response_model=AdminLogsOut)
 def read_admin_logs(
     type: List[str] = Query(
         default=["SESSION", "TEMP_EVENT", "POLICY_CHANGE"],
@@ -67,17 +67,17 @@ def read_admin_logs(
 
 policies_router = APIRouter(prefix="/admin/policies", tags=["admin-policies"])
 
-@policies_router.get("/policies/latest", response_model=PolicyOut)
+@policies_router.get("/latest", response_model=PolicyOut)
 def read_latest_policy(db: Session = Depends(get_db)) -> PolicyOut:
     return get_latest_policy(db)
 
 
-@policies_router.post("/policies", response_model=PolicyCreateOut)
+@policies_router.post("", response_model=PolicyCreateOut)
 def create_policy_log(payload: PolicyCreateIn, db: Session = Depends(get_db)) -> PolicyCreateOut:
     return create_policy(db, payload)
 
 
-@policies_router.get("/policies", response_model=PolicyListOut)
+@policies_router.get("", response_model=PolicyListOut)
 def read_policy_list(
     page: int = Query(1, ge=1, description="페이지 번호(1부터 시작)"),
     size: int = Query(30, ge=1, le=100, description="페이지 크기(기본 30, 최대 100)"),

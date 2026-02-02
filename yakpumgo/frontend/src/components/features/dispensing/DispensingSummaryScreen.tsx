@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Package, AlertTriangle, Shield, Trash2, CreditCard, CheckCircle } from 'lucide-react';
+import { ArrowLeft, Package, AlertTriangle, Shield, Trash2, CreditCard, CheckCircle, Check } from 'lucide-react';
 
 interface MedicineItem {
   id: string;
@@ -26,7 +26,7 @@ interface DispensingSummaryScreenProps {
 
 export function DispensingSummaryScreen({ items, onBack, onConfirm }: DispensingSummaryScreenProps) {
   const [isConfirmed, setIsConfirmed] = useState(false);
-  const [isTagging, setIsTagging] = useState(false);
+  // const [isTagging, setIsTagging] = useState(false); // Removed isTagging state
 
   const safeItems = items || [];
 
@@ -44,26 +44,15 @@ export function DispensingSummaryScreen({ items, onBack, onConfirm }: Dispensing
     if (!isConfirmed) {
       return;
     }
-    setIsTagging(true);
+    // setIsTagging(true); // Removed setIsTagging(true)
     setTimeout(() => {
-      setIsTagging(false);
+      // setIsTagging(false); // Removed setIsTagging(false)
       onConfirm();
     }, 1500);
   };
 
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
-      {/* 카드 태깅 중 오버레이 */}
-      {isTagging && (
-        <div className="fixed inset-0 bg-white bg-opacity-95 flex items-center justify-center z-50">
-          <div className="text-center">
-            <CreditCard className="w-20 h-20 mx-auto mb-4 text-green-600 animate-pulse" />
-            <p className="text-2xl font-bold mb-2">카드를 태깅해주세요</p>
-            <p className="text-gray-600 text-lg">출고 확정을 위해 RFID 카드를 태깅하세요</p>
-          </div>
-        </div>
-      )}
-
       {/* 상단 헤더 */}
       <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4 mb-6">
         <div className="flex items-center gap-3">
@@ -256,18 +245,18 @@ export function DispensingSummaryScreen({ items, onBack, onConfirm }: Dispensing
       <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
         <button
           onClick={onBack}
-          disabled={isTagging}
+          disabled={false} // isTagging removed
           className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100 disabled:bg-gray-200"
         >
           이전
         </button>
         <button
           onClick={handleConfirm}
-          disabled={!isConfirmed || isTagging}
+          disabled={!isConfirmed} // isTagging removed
           className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-green-600 text-white rounded-lg font-bold text-lg hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
         >
-          <CreditCard className="w-6 h-6" />
-          카드 태깅하고 확정
+          <Check className="w-6 h-6" />
+          확정
         </button>
       </div>
     </div>

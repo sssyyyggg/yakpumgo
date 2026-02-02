@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.redis_keys import TEMP_LATEST_KEY, TEMP_LATEST_TTL_SECONDS
+from app.core.sse_broker import user_broker
 from app.domains.temperature import repository
 from app.domains.temperature.schemas import (
     TemperatureActionCreateIn,
@@ -32,6 +33,10 @@ RANGE_CONFIG = {
     "24h": {"delta": timedelta(hours=24), "bucket_seconds": 3600},
     "7d": {"delta": timedelta(days=7), "bucket_seconds": 86400},
 }
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def get_latest_event(db: Session) -> TemperatureEventLatestOut:
@@ -65,7 +70,12 @@ def get_latest_event(db: Session) -> TemperatureEventLatestOut:
     )
 
 
-def create_action(db: Session, event_id: int, payload: TemperatureActionCreateIn) -> TemperatureActionOut:
+def create_action(
+    db: Session,
+    event_id: int,
+    payload: TemperatureActionCreateIn,
+    broker=None,
+) -> TemperatureActionOut:
     if not repository.event_exists(db, event_id):
         raise HTTPException(status_code=404, detail="Temperature event not found")
 
@@ -83,16 +93,29 @@ def create_action(db: Session, event_id: int, payload: TemperatureActionCreateIn
             },
         )
 
-        if payload.status == ActionStatus.RESOLVED:
-            updated = repository.update_session_ended_at(
-                db,
-                session_id=payload.session_id,
-                ended_at=payload.action_at,
-            )
-            if updated is None:
-                raise HTTPException(status_code=400, detail="Session not found or already ended")
+        ended_at = action.get("action_at")
+        updated = repository.update_session_ended_at(
+            db,
+            session_id=payload.session_id,
+            ended_at=ended_at,
+        )
+        if updated is None:
+            raise HTTPException(status_code=400, detail="Session not found or already ended")
 
         db.commit()
+
+        if broker is not None:
+            broker.publish(
+                {
+                    "type": "TEMP_ALERT_HANDLED",
+                    "event_id": event_id,
+                    "occurred_at": _utc_now().isoformat(),
+                    "message": "온도 이상 조치가 기록되었습니다",
+                },
+                persist_last=False,
+            )
+
+        return TemperatureActionOut(**action)
 
     except HTTPException:
         db.rollback()
@@ -101,24 +124,45 @@ def create_action(db: Session, event_id: int, payload: TemperatureActionCreateIn
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to create action") from exc
 
-    return TemperatureActionOut(**action)
-
 
 def ingest_device_temperature(
     db: Session,
     payload: TemperatureDeviceIn,
     r: redis_lib.Redis | None,
 ) -> TemperatureLatestOut:
+    closed_event_id: int | None = None
+
     try:
+        policy = repository.fetch_latest_active_policy(db)
+
+        if policy:
+            is_abnormal = not (
+                float(policy["temp_min"]) <= float(payload.temperature) <= float(policy["temp_max"])
+            )
+            recovery_seconds = int(policy["temp_recovery_seconds"])
+        else:
+            is_abnormal = bool(payload.is_abnormal)
+            recovery_seconds = None
+
         log_row = repository.insert_temperature_log(
             db,
             {
                 "temperature": payload.temperature,
                 "recorded_at": payload.recorded_at,
-                "is_abnormal": payload.is_abnormal,
+                "is_abnormal": is_abnormal,
             },
         )
+
+        if recovery_seconds is not None and not is_abnormal:
+            closed_event_id = repository.try_close_active_event(
+                db,
+                end_log_id=int(log_row["temp_log_id"]),
+                end_recorded_at=log_row["recorded_at"],
+                recovery_seconds=recovery_seconds,
+            )
+
         db.commit()
+
     except SQLAlchemyError as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail="Failed to ingest temperature") from exc
@@ -143,6 +187,21 @@ def ingest_device_temperature(
                         "is_abnormal": out.is_abnormal,
                     }
                 ),
+            )
+        except Exception:
+            pass
+
+    if closed_event_id is not None:
+        try:
+            user_broker.publish(
+                {
+                    "type": "TEMP_EVENT_ENDED",
+                    "event_id": closed_event_id,
+                    "end_log_id": out.temp_log_id,
+                    "occurred_at": _utc_now().isoformat(),
+                    "message": "온도 이상 이벤트가 정상 복귀로 종료되었습니다",
+                },
+                persist_last=False,
             )
         except Exception:
             pass
@@ -223,7 +282,6 @@ def get_temperature_events_ui(db: Session, *, range: str) -> dict:
     from_ts = to_ts - cfg["delta"]
 
     rows = repository.fetch_temperature_events_ui(db, from_ts=from_ts, to_ts=to_ts)
-    unresolved_count = repository.fetch_unresolved_count(db)
 
     events = []
     for r in rows:
@@ -247,7 +305,7 @@ def get_temperature_events_ui(db: Session, *, range: str) -> dict:
             {
                 "event_id": r["event_id"],
                 "event_type": r["event_type"],
-                "status": r["status"],  # UNRESOLVED/RESOLVED
+                "status": r["status"], 
                 "started_at": r["started_at"],
                 "ended_at": r.get("ended_at"),
                 "duration_seconds": int(r["duration_seconds"]),
@@ -257,11 +315,16 @@ def get_temperature_events_ui(db: Session, *, range: str) -> dict:
             }
         )
 
+    unresolved_count = repository.fetch_unresolved_unactioned_count(
+        db, from_ts=from_ts, to_ts=to_ts
+    )
+
     return {
         "total": len(events),
         "unresolved_count": int(unresolved_count),
         "events": events,
     }
+
 
 
 def get_temperature_event_detail(db: Session, event_id: int) -> TemperatureEventDetailOut:
@@ -291,7 +354,6 @@ def get_temperature_event_detail(db: Session, event_id: int) -> TemperatureEvent
     last_status: ActionStatus | None = None
 
     for r in action_rows:
-        # 마지막 상태 갱신
         try:
             if r.get("status") is not None:
                 last_status = ActionStatus(str(r["status"]))
@@ -307,10 +369,7 @@ def get_temperature_event_detail(db: Session, event_id: int) -> TemperatureEvent
                 action_note=r.get("action_note"),
                 action_at=r["action_at"],
                 status=r["status"],
-                user=ActionUserOut(
-                    user_id=r["user_id"],
-                    user_name=r.get("user_name"),
-                ),
+                user=ActionUserOut(user_id=r["user_id"], user_name=r.get("user_name")),
                 session=SessionOut(
                     session_id=r["session_id"],
                     mode=str(r.get("session_mode")),

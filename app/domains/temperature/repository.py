@@ -135,20 +135,17 @@ SELECT
   e.event_type,
 
   sl.recorded_at AS started_at,
-  NULL::timestamptz AS ended_at,
+  el.recorded_at AS ended_at,
 
   CASE
-    WHEN act.action_status::text = 'RESOLVED' THEN 'RESOLVED'
+    WHEN e.end_log_id IS NOT NULL THEN 'RESOLVED'
     ELSE 'UNRESOLVED'
-    END AS status,
+  END AS status,
 
   GREATEST(
     0,
     EXTRACT(EPOCH FROM (
-      COALESCE(
-        CASE WHEN act.action_status = 'RESOLVED' THEN act.action_at END,
-        NOW()
-      ) - sl.recorded_at
+      COALESCE(el.recorded_at, NOW()) - sl.recorded_at
     ))::int
   ) AS duration_seconds,
 
@@ -162,6 +159,7 @@ SELECT
 
 FROM temperature_event e
 JOIN temperature_log sl ON e.start_log_id = sl.temp_log_id
+LEFT JOIN temperature_log el ON e.end_log_id = el.temp_log_id
 
 LEFT JOIN LATERAL (
   SELECT
@@ -169,7 +167,7 @@ LEFT JOIN LATERAL (
     MIN(tl.temperature)::float AS min_temperature
   FROM temperature_log tl
   WHERE tl.recorded_at >= sl.recorded_at
-    AND tl.recorded_at <= NOW()
+    AND tl.recorded_at <= COALESCE(el.recorded_at, NOW())
 ) stats ON TRUE
 
 LEFT JOIN LATERAL (
@@ -190,18 +188,23 @@ WHERE sl.recorded_at >= :from_ts
 ORDER BY e.event_id DESC;
 """
 
+
 FETCH_UNRESOLVED_COUNT_SQL = """
 SELECT COUNT(*) AS unresolved_count
 FROM temperature_event e
+JOIN temperature_log sl ON e.start_log_id = sl.temp_log_id
 LEFT JOIN LATERAL (
-  SELECT a.status::text AS last_status
+  SELECT a.status AS action_status
   FROM temperature_event_action a
   WHERE a.event_id = e.event_id
   ORDER BY a.action_at DESC, a.action_id DESC
   LIMIT 1
-) last_act ON TRUE
-WHERE COALESCE(last_act.last_status, 'ONGOING') <> 'RESOLVED';
+) act ON TRUE
+WHERE sl.recorded_at >= :from_ts
+  AND sl.recorded_at <  :to_ts
+  AND (act.action_status IS NULL OR act.action_status <> 'CONFIRMED');
 """
+
 
 UPDATE_SESSION_END_SQL = """
 UPDATE sessions
@@ -249,6 +252,101 @@ JOIN sessions s ON a.session_id = s.session_id
 WHERE a.event_id = :event_id
 ORDER BY a.action_at ASC, a.action_id ASC;
 """
+
+TRY_CLOSE_ACTIVE_EVENT_SQL = """
+WITH active AS (
+  SELECT e.event_id, sl.recorded_at AS start_at
+  FROM temperature_event e
+  JOIN temperature_log sl ON e.start_log_id = sl.temp_log_id
+  WHERE e.end_log_id IS NULL
+  ORDER BY e.event_id DESC
+  LIMIT 1
+),
+win AS (
+  SELECT
+    COUNT(*) AS n,
+    BOOL_AND(tl.is_abnormal = false) AS all_normal,
+    MIN(tl.recorded_at) AS min_at,
+    GREATEST(
+      active.start_at,
+      :end_recorded_at - (:recovery_seconds::text || ' seconds')::interval
+    ) AS window_start
+  FROM active
+  JOIN temperature_log tl
+    ON tl.recorded_at >= GREATEST(
+         active.start_at,
+         :end_recorded_at - (:recovery_seconds::text || ' seconds')::interval
+       )
+   AND tl.recorded_at <= :end_recorded_at
+)
+UPDATE temperature_event e
+SET end_log_id = :end_log_id
+FROM active, win
+WHERE e.event_id = active.event_id
+  AND win.n > 0
+  AND win.all_normal = true
+  AND win.min_at <= win.window_start
+RETURNING e.event_id;
+"""
+
+FETCH_LATEST_ACTIVE_POLICY_SQL = """
+SELECT
+  temp_min::float AS temp_min,
+  temp_max::float AS temp_max,
+  temp_recovery_seconds::int AS temp_recovery_seconds
+FROM policy_log
+WHERE is_active = true
+ORDER BY created_at DESC
+LIMIT 1;
+"""
+
+FETCH_UNRESOLVED_UNACTIONED_COUNT_SQL = """
+SELECT COUNT(*) AS unresolved_count
+FROM temperature_event e
+JOIN temperature_log sl ON e.start_log_id = sl.temp_log_id
+WHERE sl.recorded_at >= :from_ts
+  AND sl.recorded_at <  :to_ts
+  AND e.end_log_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1
+    FROM temperature_event_action a
+    WHERE a.event_id = e.event_id
+  );
+"""
+
+def fetch_unresolved_unactioned_count(db: Session, *, from_ts, to_ts) -> int:
+    row = db.execute(
+        text(FETCH_UNRESOLVED_UNACTIONED_COUNT_SQL),
+        {"from_ts": from_ts, "to_ts": to_ts},
+    ).mappings().first()
+    return int(row["unresolved_count"]) if row else 0
+
+
+def fetch_latest_active_policy(db: Session) -> dict | None:
+    row = db.execute(text(FETCH_LATEST_ACTIVE_POLICY_SQL)).mappings().first()
+    return dict(row) if row else None
+
+def try_close_active_event(
+    db: Session,
+    *,
+    end_log_id: int,
+    end_recorded_at,
+    recovery_seconds: int,
+) -> int | None:
+    row = (
+        db.execute(
+            text(TRY_CLOSE_ACTIVE_EVENT_SQL),
+            {
+                "end_log_id": end_log_id,
+                "end_recorded_at": end_recorded_at,
+                "recovery_seconds": int(recovery_seconds),
+            },
+        )
+        .mappings()
+        .first()
+    )
+    return int(row["event_id"]) if row else None
+
 
 
 def fetch_latest_event(db: Session) -> tuple[dict, list[dict]] | None:
@@ -331,8 +429,11 @@ def fetch_temperature_events_ui(db: Session, *, from_ts, to_ts) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def fetch_unresolved_count(db: Session) -> int:
-    row = db.execute(text(FETCH_UNRESOLVED_COUNT_SQL)).mappings().first()
+def fetch_unresolved_count(db: Session, *, from_ts, to_ts) -> int:
+    row = db.execute(
+        text(FETCH_UNRESOLVED_COUNT_SQL),
+        {"from_ts": from_ts, "to_ts": to_ts},
+    ).mappings().first()
     return int(row["unresolved_count"]) if row else 0
 
 

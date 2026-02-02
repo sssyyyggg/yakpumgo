@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Request, status, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.sse_broker import user_broker
 from app.domains.temperature.schemas import (
     TemperatureActionCreateIn,
     TemperatureActionOut,
@@ -46,7 +47,7 @@ def add_action(
     payload: TemperatureActionCreateIn,
     db: Session = Depends(get_db),
 ) -> TemperatureActionOut:
-    return create_action(db, event_id, payload)
+    return create_action(db, event_id, payload, broker=user_broker)
 
 
 @router.post("/device", response_model=TemperatureLatestOut)

@@ -34,7 +34,6 @@ def get_unresolved_alerts(db: Session) -> dict:
         out.append(
             {
                 **a,
-                # ✅ 하드코딩 제거: SQL에서 내려준 status(ONGOING/CONFIRMED)를 그대로 사용
                 "status": a["status"],
                 "label": LABELS.get(et, et),
                 "start_temperature": float(a["start_temperature"]),

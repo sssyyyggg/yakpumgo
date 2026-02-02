@@ -287,6 +287,35 @@ export function ReceivingScanScreen() {
   const handleValidate = async () => {
     setLineErrors({});
     if (itemsForCommit.length === 0) return alert("검증할 항목이 없습니다.");
+    
+    // 프론트엔드 사전 검증: 유효기간 만료, 마스터 미등록
+    const preErrors: LineErrorMap = {};
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    scannedItems.forEach((item, index) => {
+      // 유효기간 만료 검증
+      const expiryDate = new Date(item.expiryDate);
+      expiryDate.setHours(0, 0, 0, 0);
+      if (expiryDate < today) {
+        preErrors[index] = "유효기간이 만료된 약품입니다.";
+        return;
+      }
+      
+      // 마스터 미등록 검증
+      if (item.masterStatus === 'missing') {
+        preErrors[index] = "마스터에 등록되지 않은 약품입니다.";
+      }
+    });
+    
+    // 프론트 검증 에러가 있으면 여기서 반환
+    if (Object.keys(preErrors).length > 0) {
+      setLineErrors(preErrors);
+      alert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
+      return;
+    }
+    
+    // 프론트 검증 통과 후 서버 검증 진행
     try {
       const result = await validateMutation.mutateAsync({ items: itemsForCommit });
       if (result.errors?.length) {

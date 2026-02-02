@@ -13,7 +13,7 @@ router = APIRouter(prefix="/logs", tags=["logs"])
 @router.get("", response_model=LogsListOut)
 def read_logs(
     range_days: int = Query(7, ge=1, le=30, description="기본 7일, 선택 30일"),
-    mode: Mode | None = Query(None, description="세션 유형(INBOUND/DISPENSE/MANAGE)"),
+    mode: Mode | None = Query(None, description="세션 유형(INBOUND/OUTBOUND/MANAGE)"),
     page: int = Query(1, ge=1, description="페이지 번호(1부터 시작)"),
     size: int = Query(20, ge=1, le=100, description="페이지 크기(기본 20, 최대 100)"),
     db: Session = Depends(get_db),

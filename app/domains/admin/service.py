@@ -30,14 +30,14 @@ def _day_range_kst(d: date) -> Tuple[datetime, datetime]:
 
 def get_log_summary(db: Session, d: date) -> LogSummaryOut:
     start, end = _day_range_kst(d)
-    total, inbound, dispense = repository.fetch_session_counts(db, start, end)
+    total, inbound, outbound = repository.fetch_session_counts(db, start, end)
     temp_events = repository.fetch_temperature_event_count(db, start, end)
 
     return LogSummaryOut(
         date=d,
         totalSessions=total,
         inboundSessions=inbound,
-        dispenseSessions=dispense,
+        outboundSessions=outbound,
         temperatureEvents=temp_events,
         errors=0,
     )

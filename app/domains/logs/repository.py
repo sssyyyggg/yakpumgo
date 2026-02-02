@@ -26,13 +26,13 @@ WITH unioned AS (
     u.user_name AS user_name,
     '세션 완료' AS title,
     CASE
-      WHEN s.mode::text = 'DISPENSE' THEN '출고'
+      WHEN s.mode::text = 'OUTBOUND' THEN '출고'
       WHEN s.mode::text = 'INBOUND' THEN '입고'
       WHEN s.mode::text = 'MANAGE' THEN '관리'
       ELSE NULL
     END AS badge,
     CASE
-      WHEN s.mode::text = 'DISPENSE' THEN CONCAT('출고 ', COALESCE(oh.cnt, 0), '건 완료')
+      WHEN s.mode::text = 'OUTBOUND' THEN CONCAT('출고 ', COALESCE(oh.cnt, 0), '건 완료')
       WHEN s.mode::text = 'INBOUND' THEN CONCAT('입고 ', COALESCE(ih.cnt, 0), '건 완료')
       ELSE '업무 완료'
     END AS msg

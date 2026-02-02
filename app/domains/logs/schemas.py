@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 class Mode(str, Enum):
     INBOUND = "INBOUND"
-    DISPENSE = "DISPENSE"
+    OUTBOUND = "OUTBOUND"
     MANAGE = "MANAGE"
 
 

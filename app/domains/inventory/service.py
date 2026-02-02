@@ -2,21 +2,17 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.domains.inventory import repository
-from app.domains.inventory.schemas import *
-
-
-def get_inventory_list(db: Session) -> InventoryListOut:
-    total, items = repository.list_inventory_items(
-        db,
-        q=None,
-        filter_status="ALL",
-        expiry_days=30,
-        narcotic=None,
-        opened=None,
-        page=0,
-        size=1000,
-    )
-    return InventoryListOut(total=total, page=0, size=1000, items=items)
+from app.domains.inventory.schemas import (
+    InventoryListOut,
+    InventoryItemOut,
+    InventoryItemDetailOut,
+    InventoryInstanceOut,
+    InventoryUpdateIn,
+    InventoryUpdateOut,
+    InventoryTimelineOut,
+    StocktakeCommitIn,
+    StocktakeCommitOut,
+)
 
 
 def get_inventory_items(
@@ -46,7 +42,6 @@ def get_inventory_items(
     )
 
 
-
 def get_item_detail(db: Session, item_id: int) -> InventoryItemDetailOut:
     result = repository.fetch_item_detail(db, item_id)
     if not result:
@@ -65,7 +60,7 @@ def get_instance_detail(db: Session, instance_id: int) -> InventoryInstanceOut:
     return InventoryInstanceOut(**row)
 
 
-def patch_inventory(db: Session, instance_id: int, payload: InventoryUpdateIn):
+def patch_inventory(db: Session, instance_id: int, payload: InventoryUpdateIn) -> InventoryUpdateOut:
     updates = payload.model_dump(exclude_unset=True)
     updated = repository.update_inventory(db, instance_id, updates)
     if not updated:
@@ -85,9 +80,62 @@ def get_inventory_timeline(db: Session, instance_id: int) -> InventoryTimelineOu
 
 
 def commit_stocktake(db: Session, payload: StocktakeCommitIn) -> StocktakeCommitOut:
-    check_id = repository.insert_inventory_check(
-        db, payload.session_id, payload.user_id
-    )
+    if not payload.lines:
+        raise HTTPException(400, "No scanned lines")
+
+    # 1) 인스턴스 환산용 capacity 필요
+    instance_ids = [l.instance_id for l in payload.lines]
+    inst_rows = repository.fetch_instances_for_stocktake(db, instance_ids)
+
+    # 존재 검증
+    found = {r["instance_id"] for r in inst_rows}
+    missing = [i for i in instance_ids if i not in found]
+    if missing:
+        raise HTTPException(404, f"Instance not found: {missing}")
+
+    meta = {int(r["instance_id"]): r for r in inst_rows}
+
+    # 2) percent -> remaining_value 환산
+    updates = []
+    scanned_count_by_item: dict[int, int] = {}
+
+    for line in payload.lines:
+        m = meta[int(line.instance_id)]
+        capacity = float(m["capacity"])
+        remaining_value = capacity * (float(line.remaining_percent) / 100.0)
+
+        updates.append(
+            {
+                "instance_id": int(line.instance_id),
+                "remaining_value": float(remaining_value),
+            }
+        )
+
+        item_id = int(m["item_id"])
+        scanned_count_by_item[item_id] = scanned_count_by_item.get(item_id, 0) + 1
+
+    # 3) inventory_check 생성
+    check_id = repository.insert_inventory_check(db, payload.session_id, payload.user_id)
+
+    # 4) inventory_check_line 적재 
+    item_ids = list(scanned_count_by_item.keys())
+    system_count_by_item = repository.count_inventory_by_item_ids(db, item_ids)
+
+    for item_id, scanned_count in scanned_count_by_item.items():
+        system_count = int(system_count_by_item.get(item_id, 0))
+        repository.insert_inventory_check_line(
+            db=db,
+            check_id=check_id,
+            item_id=item_id,
+            system_count=system_count,
+            scanned_count=scanned_count,
+        )
+
+    # 5) inventory.remaining_value update
+    repository.bulk_update_remaining_values(db, updates)
+
+    # 6) 세션 종료 + commit
     repository.end_session(db, payload.session_id)
     db.commit()
+
     return StocktakeCommitOut(check_id=check_id)

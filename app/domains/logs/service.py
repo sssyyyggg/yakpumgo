@@ -160,7 +160,7 @@ def _build_session_detail(db: Session, *, log_id: int, session_id: str) -> LogDe
             )
         )
 
-    badge = "출고" if info["mode"] == "DISPENSE" else ("입고" if info["mode"] == "INBOUND" else "관리")
+    badge = "출고" if info["mode"] == "OUTBOUND" else ("입고" if info["mode"] == "INBOUND" else "관리")
 
     return LogDetailOut(
         logId=log_id,

@@ -4,6 +4,22 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 
+def get_latest_expiry_warn_days(db: Session) -> int:
+    q = text(
+        """
+        SELECT expiry_warn_days::int AS expiry_warn_days
+        FROM ypg_db_dev.policy_log
+        WHERE is_active = true
+        ORDER BY created_at DESC
+        LIMIT 1
+        """
+    )
+    row = db.execute(q).mappings().first()
+    if not row or row.get("expiry_warn_days") is None:
+        return 30
+    return int(row["expiry_warn_days"])
+
+
 def get_session_for_confirm(db: Session, session_id: str, user_id: int):
     q = text(
         """
@@ -29,6 +45,37 @@ def get_inventory_by_barcode(db: Session, barcode_id: str):
         SELECT i.barcode_id,
                i.item_id,
                im.item_name
+        FROM ypg_db_dev.inventory i
+        JOIN ypg_db_dev.item_master im ON im.item_id = i.item_id
+        WHERE i.barcode_id = :barcode_id
+        LIMIT 1
+        """
+    )
+    return db.execute(q, {"barcode_id": barcode_id}).mappings().first()
+
+
+def get_inventory_scan_detail_by_barcode(db: Session, barcode_id: str):
+    q = text(
+        """
+        SELECT
+            i.instance_id::bigint AS instance_id,
+            i.barcode_id::text AS barcode_id,
+            i.item_id::bigint AS item_id,
+            im.item_name::text AS item_name,
+            im.unit::text AS unit,
+            i.expires_at,
+            i.is_opened::bool AS is_opened,
+            i.opened_at,
+            i.remaining_value::float AS remaining_value,
+            i.note::text AS note,
+            im.is_controlled::bool AS is_controlled,
+            im.method::text AS method,
+            EXISTS (
+                SELECT 1
+                FROM ypg_db_dev.outbound_history oh
+                WHERE oh.instance_id = i.instance_id
+                  AND oh.disposal_at IS NOT NULL
+            ) AS has_disposal_done
         FROM ypg_db_dev.inventory i
         JOIN ypg_db_dev.item_master im ON im.item_id = i.item_id
         WHERE i.barcode_id = :barcode_id
@@ -323,9 +370,6 @@ def get_check_lines_with_item(db: Session, check_id: int):
 
 
 def get_inventory_instances_by_item(db: Session, item_id: int, limit: int = 200):
-    """
-    LOT은 barcode_id로 표기하므로 인스턴스 단위로 barcode_id 내려줌.
-    """
     q = text(
         """
         SELECT

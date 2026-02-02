@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException
@@ -21,17 +21,84 @@ from app.domains.handover.schemas import (
 from app.domains.sessions import repository as sessions_repository
 
 
+UTC = timezone.utc
+
+
 def _dedupe_keep_order(xs: list[str]) -> list[str]:
     return list(dict.fromkeys(xs))
+
+
+def _apply_scan_enrichment(
+    db: Session,
+    *,
+    out: HandoverScanValidateOut,
+) -> HandoverScanValidateOut:
+    """
+    HandoverScanValidateOut에 스캔 상세(유효기한/개봉/향정/임박/경과/폐기대기)를 붙인다.
+    - NOT_FOUND인 경우에는 붙일 게 없어서 그대로 반환
+    """
+    if out.status == "NOT_FOUND":
+        return out
+
+    warn_days = repository.get_latest_expiry_warn_days(db)
+    detail = repository.get_inventory_scan_detail_by_barcode(db, out.barcode_id)
+
+    out.expiry_warn_days = warn_days
+
+    if not detail:
+        # inventory에서 못 찾으면 사실상 NOT_FOUND에 가깝지만,
+        # 기존 로직을 안 깨기 위해 그대로 두고 보강 필드만 비움
+        return out
+
+    # expires_at timezone naive 대비
+    exp = detail.get("expires_at")
+    if exp is not None and exp.tzinfo is None:
+        exp = exp.replace(tzinfo=UTC)
+
+    now = datetime.now(UTC)
+    cutoff = now + timedelta(days=warn_days)
+
+    is_expired = bool(exp and exp < now)
+    is_expiring = bool(exp and (now <= exp < cutoff))
+
+    has_disposal_done = bool(detail.get("has_disposal_done"))
+    # ✅ 옵션2: 만료 + 미폐기완료
+    is_disposal_pending = bool(is_expired and (not has_disposal_done))
+
+    # Out에 채우기
+    out.instance_id = int(detail["instance_id"]) if detail.get("instance_id") is not None else None
+    out.unit = str(detail["unit"]) if detail.get("unit") is not None else None
+    out.expires_at = exp
+
+    out.is_opened = bool(detail["is_opened"]) if detail.get("is_opened") is not None else None
+    out.opened_at = detail.get("opened_at")
+    out.remaining_value = float(detail["remaining_value"]) if detail.get("remaining_value") is not None else None
+    out.note = detail.get("note")
+
+    out.is_controlled = bool(detail["is_controlled"]) if detail.get("is_controlled") is not None else None
+    out.method = str(detail["method"]) if detail.get("method") is not None else None
+
+    out.is_expired = is_expired
+    out.is_expiring = is_expiring
+    out.is_disposal_pending = is_disposal_pending
+
+    # item_id/item_name은 기존 로직에서 이미 채우지만, 혹시라도 없는 경우 대비 보강
+    if out.item_id is None and detail.get("item_id") is not None:
+        out.item_id = int(detail["item_id"])
+    if out.item_name is None and detail.get("item_name") is not None:
+        out.item_name = str(detail["item_name"])
+
+    return out
 
 
 def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) -> HandoverScanValidateOut:
     total_count = repository.get_inventory_total_count(db)
     scanned_uniq = _dedupe_keep_order(scanned_barcode_ids)
 
+    # DUPLICATE
     if barcode_id in scanned_uniq:
         inv = repository.get_inventory_by_barcode(db, barcode_id)
-        return HandoverScanValidateOut(
+        out = HandoverScanValidateOut(
             status="DUPLICATE",
             barcode_id=barcode_id,
             item_id=int(inv["item_id"]) if inv else None,
@@ -39,17 +106,20 @@ def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) 
             scanned_count=len(scanned_uniq),
             total_count=total_count,
         )
+        return _apply_scan_enrichment(db, out=out)
 
     inv = repository.get_inventory_by_barcode(db, barcode_id)
     if inv is None:
-        return HandoverScanValidateOut(
+        out = HandoverScanValidateOut(
             status="NOT_FOUND",
             barcode_id=barcode_id,
             scanned_count=len(scanned_uniq),
             total_count=total_count,
         )
+        return _apply_scan_enrichment(db, out=out)
 
-    return HandoverScanValidateOut(
+    # OK
+    out = HandoverScanValidateOut(
         status="OK",
         barcode_id=barcode_id,
         item_id=int(inv["item_id"]),
@@ -57,6 +127,7 @@ def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) 
         scanned_count=len(scanned_uniq) + 1,
         total_count=total_count,
     )
+    return _apply_scan_enrichment(db, out=out)
 
 
 def confirm_handover(

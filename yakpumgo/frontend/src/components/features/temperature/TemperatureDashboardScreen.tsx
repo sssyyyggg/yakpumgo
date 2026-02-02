@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Thermometer, AlertTriangle, TrendingUp, TrendingDown, Clock, DoorOpen, X, CheckCircle, AlertCircle, ArrowLeft } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
@@ -7,9 +8,6 @@ import {
   fetchTemperatureTrend,
   fetchTemperatureEvents,
   RangeType,
-  TemperatureLatest,
-  TemperatureTrend,
-  TemperatureEvents,
 } from '@/api/temperature';
 import { Skeleton } from '@/components/common/ui/skeleton';
 
@@ -26,39 +24,36 @@ export function TemperatureDashboardScreen() {
   const navigate = useNavigate();
   const [timeRange, setTimeRange] = useState<RangeType>('24h');
   
-  // Data states
-  const [latestTemp, setLatestTemp] = useState<TemperatureLatest | null>(null);
-  const [trendData, setTrendData] = useState<TemperatureTrend | null>(null);
-  const [eventsData, setEventsData] = useState<TemperatureEvents | null>(null);
+  const latestQuery = useQuery({
+    queryKey: ['temperature', 'latest'],
+    queryFn: fetchLatestTemperature,
+    onError: (err) => console.error(err),
+  });
+  const trendQuery = useQuery({
+    queryKey: ['temperature', 'trend', timeRange],
+    queryFn: () => fetchTemperatureTrend(timeRange),
+    onError: (err) => console.error(err),
+  });
+  const eventsQuery = useQuery({
+    queryKey: ['temperature', 'events', timeRange],
+    queryFn: () => fetchTemperatureEvents(timeRange),
+    onError: (err) => console.error(err),
+  });
 
-  // Loading and error states
-  const [loading, setLoading] = useState({ latest: true, trend: true, events: true });
-  const [error, setError] = useState<string | null>(null);
-  
-  useEffect(() => {
-    const fetchDashboardData = async (range: RangeType) => {
-      setLoading({ latest: true, trend: true, events: true });
-      setError(null);
-      try {
-        // Fetch all data in parallel
-        const [latest, trend, events] = await Promise.all([
-          fetchLatestTemperature(),
-          fetchTemperatureTrend(range),
-          fetchTemperatureEvents(range),
-        ]);
-        setLatestTemp(latest);
-        setTrendData(trend);
-        setEventsData(events);
-      } catch (err) {
-        setError('데이터를 불러오는 데 실패했습니다.');
-        console.error(err);
-      } finally {
-        setLoading({ latest: false, trend: false, events: false });
-      }
-    };
+  const latestTemp = latestQuery.data ?? null;
+  const trendData = trendQuery.data ?? null;
+  const eventsData = eventsQuery.data ?? null;
 
-    fetchDashboardData(timeRange);
-  }, [timeRange]);
+  const loading = {
+    latest: latestQuery.isLoading,
+    trend: trendQuery.isLoading,
+    events: eventsQuery.isLoading,
+  };
+
+  const error =
+    latestQuery.isError || trendQuery.isError || eventsQuery.isError
+      ? '데이터를 불러오는 데 실패했습니다.'
+      : null;
 
   // Derived data for rendering
   const tempStatus = latestTemp?.is_abnormal ? 'danger' : 'normal';

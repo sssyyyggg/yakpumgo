@@ -1,13 +1,12 @@
 import { CreditCard, Thermometer, AlertTriangle } from "lucide-react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/providers/AuthProvider";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import {
   fetchLatestTemperature,
   fetchTemperatureEvents,
-  TemperatureLatest,
-  TemperatureEvents,
 } from "@/api/temperature";
 import { Skeleton } from "@/components/common/ui/skeleton";
 
@@ -15,33 +14,20 @@ export function CardTaggingScreen() {
   const navigate = useNavigate();
   const { isTagged } = useAuth();
 
-  // State for live data
-  const [latestTemp, setLatestTemp] = useState<TemperatureLatest | null>(null);
-  const [events, setEvents] = useState<TemperatureEvents | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const latestQuery = useQuery({
+    queryKey: ["temperature", "latest"],
+    queryFn: fetchLatestTemperature,
+    onError: (error) => console.error("Failed to fetch status data", error),
+  });
+  const eventsQuery = useQuery({
+    queryKey: ["temperature", "events", "24h"],
+    queryFn: () => fetchTemperatureEvents("24h"),
+    onError: (error) => console.error("Failed to fetch status data", error),
+  });
 
-  // Fetch data on mount
-  useEffect(() => {
-    const fetchStatusData = async () => {
-      setIsLoading(true);
-      try {
-        const [tempData, eventsData] = await Promise.all([
-          fetchLatestTemperature(),
-          fetchTemperatureEvents("24h"),
-        ]);
-        setLatestTemp(tempData);
-        setEvents(eventsData);
-      } catch (error) {
-        console.error("Failed to fetch status data", error);
-        setLatestTemp(null);
-        setEvents(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchStatusData();
-  }, []);
+  const latestTemp = latestQuery.data ?? null;
+  const events = eventsQuery.data ?? null;
+  const isLoading = latestQuery.isLoading || eventsQuery.isLoading;
 
   // Derived values
   const tempStatus = latestTemp?.is_abnormal ? "danger" : "normal";

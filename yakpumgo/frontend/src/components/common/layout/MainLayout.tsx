@@ -1,31 +1,26 @@
-import { useEffect, useState } from "react";
-import { Outlet, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Outlet } from "react-router-dom";
 import { useAuth } from "@/providers/AuthProvider";
 import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
 
 import { StatusBar } from "@/components/common/layout/StatusBar";
 import { ChatbotButton } from "@/components/common/layout/ChatbotButton";
 import { TemperatureAlertModal } from "@/components/features/temperature/TemperatureAlertModal";
-import { fetchLatestTemperature, TemperatureLatest } from "@/api/temperature";
+import { fetchLatestTemperature } from "@/api/temperature";
 
 export function MainLayout() {
   const { isTagged, currentUser, logout } = useAuth();
-  const navigate = useNavigate();
 
   const { alerts, unresolvedCount, isOpen, open, close } =
     useTemperatureAlert();
 
-  const [latestTemp, setLatestTemp] = useState<TemperatureLatest | null>(null);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      const data = await fetchLatestTemperature();
-      setLatestTemp(data);
-    };
-    fetchData();
-    const id = setInterval(fetchData, 10000);
-    return () => clearInterval(id);
-  }, []);
+  const latestQuery = useQuery({
+    queryKey: ["temperature", "latest"],
+    queryFn: fetchLatestTemperature,
+    refetchInterval: 10000,
+    onError: (err) => console.error(err),
+  });
+  const latestTemp = latestQuery.data ?? null;
 
   const systemStatus = {
     refrigeratorName: "3병동 약품냉장고",

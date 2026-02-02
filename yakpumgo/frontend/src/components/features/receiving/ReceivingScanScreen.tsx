@@ -271,12 +271,12 @@ export function ReceivingScanScreen() {
       const gtin = parsed.gtin;
       const expiryDate = parsed.expiryDate ?? format(new Date(), "yyyy-MM-dd");
 
-      addScanEvent(gtin);
+      addScanEvent(parsed.raw);
       await playBeep();
 
       let shouldFetchMaster = false;
       setScannedItems((prev) => {
-        const index = prev.findIndex((item) => item.barcode === gtin);
+        const index = prev.findIndex((item) => item.rawBarcode === parsed.raw);
         if (index >= 0) {
           const next = [...prev];
           next[index] = {
@@ -291,7 +291,7 @@ export function ReceivingScanScreen() {
         return [
           ...prev,
           {
-            id: gtin,
+            id: parsed.raw,
             barcode: gtin,
             rawBarcode: parsed.raw,
             name: "Loading...",
@@ -397,8 +397,12 @@ export function ReceivingScanScreen() {
                 for (const code of codes) {
                   if (typeof code === "string") {
                     await handleBarcode(code);
+                  } else if (code && typeof (code as { code?: unknown }).code === "string") {
+                    await handleBarcode((code as { code: string }).code);
                   }
                 }
+              } else if (typeof codes === "string") {
+                await handleBarcode(codes);
               }
               return;
             }
@@ -604,7 +608,7 @@ export function ReceivingScanScreen() {
     try {
       const payload = JSON.stringify({
         action: "FORGET",
-        barcodes: [rawBarcode],
+        data: rawBarcode,
       });
       wsRef.current.send(payload);
     } catch {
@@ -790,7 +794,7 @@ export function ReceivingScanScreen() {
                       </span>
                     ))}
                   </div>
-                  <div className="text-sm text-gray-600">Barcode: {item.barcode}</div>
+                  <div className="text-sm text-gray-600">Barcode: {item.rawBarcode ?? item.barcode}</div>
                   {lineErrors[index] && (
                     <div className="text-xs text-red-600 mt-1">{lineErrors[index]}</div>
                   )}

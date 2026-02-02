@@ -1,52 +1,75 @@
 from fastapi import HTTPException
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.domains.inventory import repository
-from app.domains.inventory.schemas import (
-    InventoryItemOut,
-    InventoryListOut,
-    InventoryTimelineOut,
-    InventoryUpdateIn,
-    InventoryUpdateOut,
-)
+from app.domains.inventory.schemas import *
 
 
 def get_inventory_list(db: Session) -> InventoryListOut:
-    items = repository.list_inventory(db)
-    return InventoryListOut(items=[InventoryItemOut(**item) for item in items])
+    total, items = repository.list_inventory_items(
+        db,
+        q=None,
+        filter_status="ALL",
+        expiry_days=30,
+        narcotic=None,
+        opened=None,
+        page=0,
+        size=1000,
+    )
+    return InventoryListOut(total=total, page=0, size=1000, items=items)
 
 
-def patch_inventory(
-    db: Session,
-    instance_id: int,
-    payload: InventoryUpdateIn,
-) -> InventoryUpdateOut:
+def get_inventory_items(db: Session, **kwargs) -> InventoryListOut:
+    total, rows = repository.list_inventory_items(db, **kwargs)
+    return InventoryListOut(
+        total=total,
+        page=kwargs["page"],
+        size=kwargs["size"],
+        items=[InventoryItemOut(**r) for r in rows],
+    )
+
+
+def get_item_detail(db: Session, item_id: int) -> InventoryItemDetailOut:
+    result = repository.fetch_item_detail(db, item_id)
+    if not result:
+        raise HTTPException(404, "Item not found")
+    item, instances = result
+    return InventoryItemDetailOut(
+        **item,
+        instances=[InventoryItemOut(**i) for i in instances],
+    )
+
+
+def get_instance_detail(db: Session, instance_id: int) -> InventoryInstanceOut:
+    row = repository.fetch_instance_detail(db, instance_id)
+    if not row:
+        raise HTTPException(404, "Instance not found")
+    return InventoryInstanceOut(**row)
+
+
+def patch_inventory(db: Session, instance_id: int, payload: InventoryUpdateIn):
     updates = payload.model_dump(exclude_unset=True)
-    if not updates:
-        raise HTTPException(status_code=400, detail="No fields to update")
-
-    try:
-        updated = repository.update_inventory(db, instance_id, updates)
-        if not updated:
-            raise HTTPException(status_code=404, detail="Inventory instance not found")
-        db.commit()
-    except SQLAlchemyError as exc:
-        db.rollback()
-        raise HTTPException(status_code=500, detail="Failed to update inventory") from exc
-
+    updated = repository.update_inventory(db, instance_id, updates)
+    if not updated:
+        raise HTTPException(404, "Instance not found")
+    db.commit()
     return InventoryUpdateOut(**updated)
 
 
 def get_inventory_timeline(db: Session, instance_id: int) -> InventoryTimelineOut:
     if not repository.inventory_exists(db, instance_id):
-        raise HTTPException(status_code=404, detail="Inventory instance not found")
-
-    inbound = repository.fetch_inbound(db, instance_id)
-    outbound = repository.fetch_outbound(db, instance_id)
-
+        raise HTTPException(404, "Instance not found")
     return InventoryTimelineOut(
         instance_id=instance_id,
-        inbound=inbound,
-        outbound=outbound,
+        inbound=repository.fetch_inbound(db, instance_id),
+        outbound=repository.fetch_outbound(db, instance_id),
     )
+
+
+def commit_stocktake(db: Session, payload: StocktakeCommitIn) -> StocktakeCommitOut:
+    check_id = repository.insert_inventory_check(
+        db, payload.session_id, payload.user_id
+    )
+    repository.end_session(db, payload.session_id)
+    db.commit()
+    return StocktakeCommitOut(check_id=check_id)

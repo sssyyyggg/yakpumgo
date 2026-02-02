@@ -70,7 +70,12 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
-        "/api": {
+        "/user": {
+          target: backendBase,
+          changeOrigin: true,
+          secure: false,
+        },
+        "/temperature": {
           target: backendBase,
           changeOrigin: true,
           secure: false,

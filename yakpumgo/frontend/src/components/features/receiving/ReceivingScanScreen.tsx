@@ -1,115 +1,123 @@
-import { useState, useEffect } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
-import { QrCode, Plus, Trash2, AlertTriangle, Shield, Calendar, Check, ArrowLeft, RefreshCw, XCircle, Loader2 } from 'lucide-react';
-import { useAuth } from '@/providers/AuthProvider';
-import { useReceivingStore, type ScannedItem } from '@/store/receivingStore';
-import { ItemEditScreen } from '@/components/features/inventory/ItemEditScreen';
-import { DispensingDisposalModal } from '@/components/features/dispensing/DispensingDisposalModal';
-import { ReceivingSummaryScreen } from '@/components/features/receiving/ReceivingSummaryScreen';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/common/ui/alert-dialog';
-import { Input } from '@/components/common/ui/input';
-import { Button } from '@/components/common/ui/button';
-import { validateInbound, InboundValidateIn, ValidationResult } from '@/api/inbound';
-import { startSession } from '@/api/sessions';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { CheckCircle, RefreshCw, Volume2, QrCode, Loader2 } from "lucide-react";
+import { format } from "date-fns";
+import { useAuth } from "@/providers/AuthProvider";
+import { useReceivingStore } from "@/store/receivingStore";
+import { validateInbound, commitInbound, type InboundCommitOut } from "@/api/inbound";
+import { startSession, finishSession } from "@/api/sessions";
+import { fetchMediItemByBarcode } from "@/api/medi";
+import { Input } from "@/components/common/ui/input";
+import { Button } from "@/components/common/ui/button";
+import beepSound from "@/assets/sound/short-beep.mp3";
 
-// Infer the store type from the hook itself
-type ReceivingStore = ReturnType<typeof useReceivingStore.getState>;
+const WS_ENV_URL = (import.meta.env.VITE_JETSON_WS_URL as string | undefined) ||
+  (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) ||
+  "";
 
-type TabType = 'receiving' | 'disposed';
+const RECONNECT_DELAYS = [3000, 5000, 10000];
 
-// Translation map for backend messages
-const translatedMessages: { [key: string]: string } = {
-  "barcode not found in item_master": "바코드가 약품 마스터에 등록되어 있지 않습니다.",
-  "expiry_date is in the past": "유효기한이 이미 지났습니다.",
-  "All fields are required.": "모든 필드를 입력해주세요.",
-  "Quantity must be greater than 0.": "수량은 0보다 커야 합니다.",
-  "Invalid expiry date. Please use YYYY-MM-DD format.": "유효하지 않은 유효기한입니다. YYYY-MM-DD 형식으로 입력해주세요.",
-  "An active session already exists.": "이미 활성화된 세션이 존재합니다.",
-  "Unknown error occurred": "알 수 없는 오류가 발생했습니다.",
-  "세션을 시작할 수 없습니다: 사용자 정보가 없습니다.": "세션을 시작할 수 없습니다: 사용자 정보가 없습니다.",
-  "세션 시작 중 오류가 발생했습니다: 알 수 없는 오류": "세션 시작 중 오류가 발생했습니다: 알 수 없는 오류",
-  "Validation Failed": "유효성 검사에 실패했습니다."
+type LineErrorMap = Record<number, string>;
+
+type WsStatus = "idle" | "connecting" | "connected" | "disconnected" | "failed";
+
+type ScanStatus = "IDLE" | "RUNNING";
+
+type ScanEvent = {
+  code: string;
+  time: string;
 };
 
-const translateMessage = (message: string | undefined): string => {
-  if (!message) return "";
-  return translatedMessages[message] || message;
+type ParsedBarcode = {
+  gtin: string;
+  expiryDate: string | null;
+  lot: string | null;
+  serial: string | null;
+  raw: string;
+};
+
+const parseGs1Barcode = (raw: string): ParsedBarcode => {
+  const trimmed = raw.trim();
+  const matches = [...trimmed.matchAll(/\((\d{2})\)([^()]+)/g)];
+  const data: Record<string, string> = {};
+
+  for (const match of matches) {
+    const key = match[1];
+    const value = match[2];
+    if (key && value) {
+      data[key] = value;
+    }
+  }
+
+  const gtin = data["01"] ?? trimmed;
+  const expiryRaw = data["17"] ?? null;
+  let expiryDate: string | null = null;
+  if (expiryRaw && /^\d{6}$/.test(expiryRaw)) {
+    const year = Number(expiryRaw.slice(0, 2));
+    const month = expiryRaw.slice(2, 4);
+    const day = expiryRaw.slice(4, 6);
+    const fullYear = 2000 + year;
+    expiryDate = `${fullYear}-${month}-${day}`;
+  }
+
+  return {
+    gtin,
+    expiryDate,
+    lot: data["10"] ?? null,
+    serial: data["21"] ?? null,
+    raw: trimmed,
+  };
 };
 
 export function ReceivingScanScreen() {
-  const navigate = useNavigate();
   const { currentUser } = useAuth();
-  
-  // Zustand store state
-  const scannedItems = useReceivingStore((state: ReceivingStore) => state.scannedItems);
-  const setScannedItems = useReceivingStore((state: ReceivingStore) => state.setScannedItems);
-  const setSessionId = useReceivingStore((state: ReceivingStore) => state.setSessionId);
-  const resetSession = useReceivingStore((state: ReceivingStore) => state.resetSession);
-  const sessionStartTime = useReceivingStore((state: ReceivingStore) => state.sessionStartTime);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
-  // Local component state
-  const [activeTab, setActiveTab] = useState<TabType>('receiving');
-  const [editingItem, setEditingItem] = useState<ScannedItem | null>(null);
-  const [disposingItem, setDisposingItem] = useState<ScannedItem | null>(null); // Added missing state
-  const [showSummary, setShowSummary] = useState(false);
-  const [isBackConfirmModalOpen, setIsBackConfirmModalOpen] = useState(false);
-  const [isSessionLoading, setIsSessionLoading] = useState(true);
-  const [sessionError, setSessionError] = useState<string | null>(null);
-  
-  // Manual input state
-  const [barcodeInput, setBarcodeInput] = useState<string>('');
-  const [quantityInput, setQuantityInput] = useState<number | ''>(1);
-  const [expiryDateInput, setExpiryDateInput] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
-  const [newInputError, setNewInputError] = useState<string | null>(null);
+  const scannedItems = useReceivingStore((state) => state.scannedItems);
+  const setScannedItems = useReceivingStore((state) => state.setScannedItems);
+  const sessionId = useReceivingStore((state) => state.sessionId);
+  const sessionStartedAt = useReceivingStore((state) => state.sessionStartedAt);
+  const setSessionId = useReceivingStore((state) => state.setSessionId);
+  const setSessionStartedAt = useReceivingStore((state) => state.setSessionStartedAt);
+  const resetSession = useReceivingStore((state) => state.resetSession);
 
-  // Reset Zustand store on mount
-  useEffect(() => {
-    resetSession();
-  }, [resetSession]);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [lineErrors, setLineErrors] = useState<LineErrorMap>({});
+  const [commitError, setCommitError] = useState<string | null>(null);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const [finishSuccess, setFinishSuccess] = useState(false);
+  const [commitResult, setCommitResult] = useState<InboundCommitOut | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
 
-  // Fetch or create session on component mount
-  useEffect(() => {
-    const initializeSession = async () => {
-      if (!currentUser?.id) {
-        setSessionError("세션을 시작할 수 없습니다: 사용자 정보가 없습니다.");
-        setIsSessionLoading(false);
-        return;
-      }
+  const [wsStatus, setWsStatus] = useState<WsStatus>("idle");
+  const [scanStatus, setScanStatus] = useState<ScanStatus>("IDLE");
+  const [showReconnect, setShowReconnect] = useState(false);
+  const [scanEvents, setScanEvents] = useState<ScanEvent[]>([]);
 
-      try {
-        const sessionData = await startSession({
-          user_id: currentUser.id,
-          mode: "INBOUND",
-        });
-        setSessionId(sessionData.session_id);
-        console.log("New session started:", sessionData.session_id);
-      } catch (error: any) {
-        const detail = error.detail;
-        if (detail?.code === "ACTIVE_SESSION_EXISTS") {
-          const existingSessionId = detail.active_session.session_id;
-          setSessionId(existingSessionId);
-          console.log("An active session already exists. Reusing session:", existingSessionId);
-        } else {
-          const errorMessage = detail?.message || error.message || "알 수 없는 오류";
-          setSessionError(`세션 시작 중 오류가 발생했습니다: ${errorMessage}`);
-          alert(`세션 시작 중 오류가 발생했습니다. 이전 화면으로 돌아갑니다.`);
-          navigate(-1);
-        }
-      } finally {
-        setIsSessionLoading(false);
-      }
-    };
+  const [soundError, setSoundError] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-    initializeSession();
-  }, [currentUser, navigate, setSessionId]);
-  
-  const receivingItems = scannedItems.filter((item: ScannedItem) => !item.isDisposed);
-  const disposedItems = scannedItems.filter((item: ScannedItem) => item.isDisposed);
-  
-  const successCount = receivingItems.filter((item: ScannedItem) => !item.hasError && !item.isExpired).length;
-  const errorCount = receivingItems.filter((item: ScannedItem) => item.hasError).length;
+  const wsRef = useRef<WebSocket | null>(null);
+  const retryRef = useRef(0);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const manualDisconnectRef = useRef(false);
+
+  const itemsForCommit = useMemo(
+    () =>
+      scannedItems.map((item) => ({
+        barcode: item.barcode,
+        expiry_date: item.expiryDate,
+        quantity: item.quantity,
+        note: item.note ?? null,
+      })),
+    [scannedItems]
+  );
+
+  const startMutation = useMutation({
+    mutationFn: startSession,
+  });
 
   const validateMutation = useMutation({
     mutationFn: validateInbound,
@@ -147,220 +155,756 @@ export function ReceivingScanScreen() {
     }
   });
 
-  const handleAddManualItem = () => {
-    setNewInputError(null);
-    if (!barcodeInput || !quantityInput || !expiryDateInput) {
-      setNewInputError(translateMessage('All fields are required.'));
-      return;
-    }
-    if (quantityInput <= 0) {
-      setNewInputError(translateMessage('Quantity must be greater than 0.'));
-      return;
-    }
-    if (isNaN(new Date(expiryDateInput).getTime())) {
-      setNewInputError(translateMessage('Invalid expiry date. Please use YYYY-MM-DD format.'));
-      return;
-    }
-    const newItem: ScannedItem = {
-      id: barcodeInput,
-      barcode: barcodeInput,
-      medicineName: `수동입력-${barcodeInput}`,
-      quantity: quantityInput,
-      expiryDate: expiryDateInput,
-      isTemporary: true,
-      remainingPercent: 100, isNarcotic: false, isExpiryWarning: false, isExpired: false,
-    };
-    setScannedItems([...scannedItems, newItem]);
-    setBarcodeInput('');
-    setQuantityInput(1);
-  };
+  const commitMutation = useMutation({
+    mutationFn: commitInbound,
+  });
 
-  const handleValidateScannedItems = () => {
-    const itemsToValidate = receivingItems
-      .filter((item: ScannedItem) => item.isTemporary || item.hasError)
-      .map((item: ScannedItem) => ({ barcode: item.barcode, expiry_date: item.expiryDate, quantity: item.quantity, note: item.memo }));
-    if (itemsToValidate.length === 0) {
-      console.log('No new or erroneous items to validate.');
-      return;
+  const finishMutation = useMutation({
+    mutationFn: ({ sessionId, userId }: { sessionId: string; userId: number }) =>
+      finishSession(sessionId, { user_id: userId }),
+  });
+
+  const devLog = useCallback((...args: unknown[]) => {
+    if (import.meta.env.DEV) {
+      console.debug("[Inbound]", ...args);
     }
-    const payload: InboundValidateIn = { items: itemsToValidate };
-    validateMutation.mutate(payload);
-  };
+  }, []);
 
-  const handleDelete = (id: string) => {
-    setScannedItems(scannedItems.filter((item: ScannedItem) => item.id !== id));
-  };
-  
-  const handleConfirm = () => {
-    if (errorCount > 0) {
-      alert('오류가 있는 항목을 먼저 해결해주세요.');
-      return;
+  const addScanEvent = useCallback((code: string) => {
+    const time = new Date().toLocaleTimeString();
+    setScanEvents((prev) => [{ code, time }, ...prev].slice(0, 50));
+  }, []);
+
+  const unlockSound = useCallback(async () => {
+    try {
+      if (!audioRef.current) {
+        audioRef.current = new Audio(beepSound);
+        audioRef.current.preload = "auto";
+      }
+      audioRef.current.volume = 0;
+      await audioRef.current.play();
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current.volume = 1;
+      setSoundError(false);
+      devLog("sound unlocked");
+    } catch (err) {
+      setSoundError(true);
+      devLog("sound unlock failed", err);
     }
-    const unvalidatedItems = receivingItems.filter((item: ScannedItem) => item.isTemporary);
-    if (unvalidatedItems.length > 0) {
-      alert('검증되지 않은 항목이 있습니다. 먼저 "전체 유효성 검사"를 진행해주세요.');
-      return;
+  }, [devLog]);
+
+  const playBeep = useCallback(async () => {
+    try {
+      if (!audioRef.current) {
+        await unlockSound();
+      }
+      if (!audioRef.current) return;
+      audioRef.current.currentTime = 0;
+      await audioRef.current.play();
+      setSoundError(false);
+    } catch (err) {
+      setSoundError(true);
+      devLog("beep failed", err);
     }
-    setShowSummary(true);
-  };
+  }, [devLog, unlockSound]);
 
-  const handleFinalConfirm = () => {
-    setShowSummary(false);
-    navigate('/');
-  };
+  const applyLineError = useCallback((index: number, message: string) => {
+    setLineErrors((prev) => ({ ...prev, [index]: message }));
+  }, []);
 
-  const handleBack = () => {
-    if (receivingItems.length > 0) {
-      setIsBackConfirmModalOpen(true);
-    } else {
-      navigate('/');
-    }
-  };
-
-  const handleDispose = (item: ScannedItem) => {
-    setDisposingItem(item);
-  };
-
-  const handleDisposalModalConfirm = (data: any) => {
-    if (disposingItem) {
-      const updatedItems = scannedItems.map((i: ScannedItem) =>
-        i.id === disposingItem.id
-          ? {
-              ...i,
-              isDisposed: true,
-              disposalReason: data.reason,
-              disposalBy: currentUser?.name || 'Unknown',
-            }
-          : i
-      );
-      setScannedItems(updatedItems);
-      setDisposingItem(null);
-      setActiveTab('disposed');
-    }
-  };
-
-  const renderItemCard = (item: ScannedItem) => (
-    <div
-      key={item.id}
-      className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md hover:shadow-lg transition-all min-h-[12rem] ${ 
-        item.hasError ? 'border-red-300 bg-red-50' : item.isExpired ? 'border-red-400 bg-red-50' : 'border-gray-200'
-      }`}
-    >
-      <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
-        <button onClick={() => handleDelete(item.id)} className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded" title="스캔 취소">
-          <Trash2 className="w-4 h-4 text-gray-600" />
-        </button>
-        {item.isTemporary && !item.hasError && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-yellow-500 text-white text-xs font-bold rounded">미검증</span>
-        )}
-      </div>
-      <div>
-        <div className="relative mb-2 pr-8">
-          <h4 className="font-bold text-lg line-clamp-2">{item.medicineName}</h4>
-        </div>
-        <div className="space-y-1 text-sm">
-          <div className="flex items-center gap-2">
-            <span className="text-gray-600">수량:</span>
-            <span className="font-semibold">{item.quantity}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <Calendar className="w-3 h-3 text-gray-500" />
-            <span className="text-gray-600">유효기한:</span>
-            <span className={`font-semibold ${item.isExpired ? 'text-red-600' : ''}`}>{item.expiryDate}</span>
-          </div>
-          {item.barcode && (<div className="text-gray-600">바코드: <span className="font-semibold">{item.barcode}</span></div>)}
-        </div>
-        <div className="flex flex-wrap gap-1 mt-2">
-          {item.isNarcotic && (<span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded"><Shield className="w-2.5 h-2.5" />향정</span>)}
-          {item.isExpired && (<span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded"><XCircle className="w-2.5 h-2.5" />경과</span>)}
-          {item.isExpiryWarning && (<span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-500 text-white text-xs font-bold rounded"><AlertTriangle className="w-2.5 h-2.5" />임박</span>)}
-        </div>
-        {item.hasError && (<div className="mt-2 p-1.5 bg-red-100 border border-red-300 rounded text-xs text-red-700"><strong>오류:</strong> {translateMessage(item.errorMessage)}</div>)}
-      </div>
-      <div className="flex items-center justify-end gap-2 mt-auto pt-2">
-        {item.isExpired && (<button onClick={() => handleDispose(item)} className="flex items-center justify-center gap-1 px-2 py-1.5 bg-red-100 hover:bg-red-200 rounded font-semibold text-red-600 text-sm"><Trash2 className="w-4 h-4" />폐기</button>)}
-      </div>
-    </div>
+  const fetchMasterInfo = useCallback(
+    async (barcode: string) => {
+      try {
+        const data = await queryClient.fetchQuery({
+          queryKey: ["medi", barcode],
+          queryFn: () => fetchMediItemByBarcode(barcode),
+          staleTime: 1000 * 60 * 5,
+        });
+        setScannedItems((prev) =>
+          prev.map((item) =>
+            item.barcode === barcode
+              ? {
+                  ...item,
+                  name: data.item_name,
+                  unit: data.unit,
+                  capacity: typeof data.capacity === "number" ? data.capacity : Number(data.capacity),
+                  methods: Array.isArray(data.method) ? data.method.map((method) => String(method)) : [],
+                  isControlled: data.is_controlled,
+                  masterStatus: "found",
+                  quantity:
+                    item.masterStatus === "loading" &&
+                    item.quantity === 1 &&
+                    data.unit === "ML" &&
+                    Number(data.capacity) > 0
+                      ? Number(data.capacity)
+                      : item.quantity,
+                }
+              : item
+          )
+        );
+      } catch (err) {
+        devLog("master fetch failed", err);
+        setScannedItems((prev) =>
+          prev.map((item) =>
+            item.barcode === barcode
+              ? {
+                  ...item,
+                  name: item.name || "(unregistered/unavailable)",
+                  masterStatus: "missing",
+                  warningMessage: "Master data not found",
+                }
+              : item
+          )
+        );
+      }
+    },
+    [devLog, queryClient, setScannedItems]
   );
 
-  if (isSessionLoading) {
-    return <div className="flex items-center justify-center h-full"><Loader2 className="w-12 h-12 text-blue-600 animate-spin" /><p className="ml-4 text-lg font-semibold">세션을 시작하는 중입니다...</p></div>;
+  const handleBarcode = useCallback(
+    async (barcode: string) => {
+      const cleaned = barcode.trim();
+      if (!cleaned) return;
+
+      const parsed = parseGs1Barcode(cleaned);
+      const gtin = parsed.gtin;
+      const expiryDate = parsed.expiryDate ?? format(new Date(), "yyyy-MM-dd");
+
+      addScanEvent(gtin);
+      await playBeep();
+
+      let shouldFetchMaster = false;
+      setScannedItems((prev) => {
+        const index = prev.findIndex((item) => item.barcode === gtin);
+        if (index >= 0) {
+          const next = [...prev];
+          next[index] = {
+            ...next[index],
+            quantity: next[index].quantity + 1,
+            rawBarcode: parsed.raw,
+          };
+          return next;
+        }
+
+        shouldFetchMaster = true;
+        return [
+          ...prev,
+          {
+            id: gtin,
+            barcode: gtin,
+            rawBarcode: parsed.raw,
+            name: "Loading...",
+            expiryDate,
+            quantity: 1,
+            note: null,
+            masterStatus: "loading",
+          },
+        ];
+      });
+
+      if (shouldFetchMaster) {
+        await fetchMasterInfo(gtin);
+      }
+    },
+    [addScanEvent, fetchMasterInfo, playBeep, setScannedItems]
+  );
+
+  const parseBarcodePayload = (data: string) => {
+    const trimmed = data.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(trimmed) as { barcode?: string };
+        if (parsed?.barcode) return parsed.barcode;
+      } catch {
+        return trimmed;
+      }
+    }
+    return trimmed;
+  };
+
+  const cleanupSocket = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+  }, []);
+
+  const scheduleReconnect = useCallback(() => {
+    if (manualDisconnectRef.current) {
+      return;
+    }
+    if (retryRef.current >= RECONNECT_DELAYS.length) {
+      setShowReconnect(true);
+      setWsStatus("failed");
+      return;
+    }
+    const delay = RECONNECT_DELAYS[retryRef.current];
+    retryRef.current += 1;
+    setWsStatus("disconnected");
+    reconnectTimerRef.current = window.setTimeout(() => {
+      connectSocket();
+    }, delay);
+  }, []);
+
+  const connectSocket = useCallback(() => {
+    if (!WS_ENV_URL) {
+      setWsStatus("failed");
+      return;
+    }
+
+    manualDisconnectRef.current = false;
+    cleanupSocket();
+    setShowReconnect(false);
+    setWsStatus("connecting");
+
+    const ws = new WebSocket(WS_ENV_URL);
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      devLog("WS connected");
+      retryRef.current = 0;
+      setWsStatus("connected");
+      try {
+        const payload = JSON.stringify({ action: "START" });
+        ws.send(payload);
+        setScanStatus("RUNNING");
+      } catch {
+        // ignore send errors
+      }
+    };
+
+    ws.onmessage = async (event) => {
+      const raw = String(event.data ?? "");
+
+      if (raw.trim().startsWith("{")) {
+        try {
+          const message = JSON.parse(raw) as { type?: string; data?: unknown };
+          switch (message.type) {
+            case "STATUS_CHANGE": {
+              const statusValue = String(message.data ?? "").toLowerCase();
+              setScanStatus(statusValue === "started" ? "RUNNING" : "IDLE");
+              return;
+            }
+            case "SCAN_RESULT": {
+              const codes = message.data;
+              if (Array.isArray(codes)) {
+                for (const code of codes) {
+                  if (typeof code === "string") {
+                    await handleBarcode(code);
+                  }
+                }
+              }
+              return;
+            }
+            case "ERROR": {
+              return;
+            }
+            default: {
+              break;
+            }
+          }
+        } catch {
+          // ignore JSON parse errors
+        }
+      }
+
+      const barcode = parseBarcodePayload(raw);
+      if (barcode) {
+        await handleBarcode(barcode);
+      }
+    };
+
+    ws.onerror = (err) => {
+      devLog("WS error", err);
+      ws.close();
+    };
+
+    ws.onclose = () => {
+      devLog("WS closed");
+      if (manualDisconnectRef.current) {
+        setWsStatus("idle");
+        setScanStatus("IDLE");
+        return;
+      }
+      scheduleReconnect();
+    };
+  }, [cleanupSocket, devLog, handleBarcode, scheduleReconnect]);
+
+  useEffect(() => {
+    if (!sessionId) {
+      manualDisconnectRef.current = true;
+      cleanupSocket();
+      setWsStatus("idle");
+      setScanStatus("IDLE");
+      setShowReconnect(false);
+      setScanEvents([]);
+      return;
+    }
+
+    connectSocket();
+
+    return () => {
+      manualDisconnectRef.current = true;
+      cleanupSocket();
+    };
+  }, [sessionId, cleanupSocket, connectSocket]);
+
+  const handleStartSession = async () => {
+    setStartError(null);
+    setFinishError(null);
+    setFinishSuccess(false);
+    setCommitError(null);
+    setWarnings([]);
+    setLineErrors({});
+    setCommitResult(null);
+
+    if (!currentUser?.id) {
+      setStartError("User not found. Please tag a card.");
+      return;
+    }
+
+    await unlockSound();
+
+    try {
+      const response = await startMutation.mutateAsync({
+        user_id: currentUser.id,
+        mode: "INBOUND",
+      });
+      setSessionId(response.session_id);
+      setSessionStartedAt(response.started_at);
+    } catch (err) {
+      const error = err as { status?: number; data?: unknown; message?: string };
+      if (error.status === 409) {
+        const detail = (error.data as { detail?: { active_session?: { session_id?: string; started_at?: string } } })
+          ?.detail;
+        const active = detail?.active_session;
+        if (active?.session_id) {
+          setSessionId(active.session_id);
+          setSessionStartedAt(active.started_at ?? null);
+          setStartError("Active session exists. Continuing with existing session.");
+          return;
+        }
+      }
+      setStartError(error.message ?? "Please try again.");
+    }
+  };
+
+  const handleValidate = async () => {
+    setWarnings([]);
+    setLineErrors({});
+    setCommitError(null);
+
+    if (itemsForCommit.length === 0) {
+      setCommitError("No items to validate.");
+      return null;
+    }
+
+    try {
+      const result = await validateMutation.mutateAsync({ items: itemsForCommit });
+      if (result.warnings?.length) {
+        setWarnings(result.warnings.map((w) => `${w.code}: ${w.message}`));
+      }
+      if (result.errors?.length) {
+        result.errors.forEach((error) => {
+          applyLineError(error.index, error.message);
+        });
+        return null;
+      }
+      return result;
+    } catch (err) {
+      const error = err as { status?: number; data?: unknown; message?: string };
+      if (error.status === 422) {
+        setCommitError("Validation failed. Please check inputs.");
+        return null;
+      }
+      setCommitError(error.message ?? "Please try again.");
+      return null;
+    }
+  };
+
+  const handleCommit = async () => {
+    setCommitError(null);
+    setFinishError(null);
+    setFinishSuccess(false);
+
+    if (!sessionId || !currentUser?.id) {
+      setCommitError("Session not ready.");
+      return;
+    }
+
+    const validated = await handleValidate();
+    if (!validated) return;
+
+    try {
+      const result = await commitMutation.mutateAsync({
+        session_id: sessionId,
+        user_id: currentUser.id,
+        items: itemsForCommit,
+      });
+      setCommitResult(result);
+
+      try {
+        await finishMutation.mutateAsync({ sessionId, userId: currentUser.id });
+        setFinishSuccess(true);
+        resetSession();
+        navigate("/", { replace: true });
+      } catch (err) {
+        const finishErr = err as { message?: string };
+        setFinishError(finishErr.message ?? "Please try again.");
+      }
+
+      if (import.meta.env.DEV) {
+        console.debug("commit result", result);
+      }
+    } catch (err) {
+      const error = err as { message?: string };
+      setCommitError(error.message ?? "Please try again.");
+    }
+  };
+
+  const handleRetryFinish = async () => {
+    if (!sessionId || !currentUser?.id) return;
+    try {
+      await finishMutation.mutateAsync({ sessionId, userId: currentUser.id });
+      setFinishSuccess(true);
+      setFinishError(null);
+      resetSession();
+      navigate("/", { replace: true });
+    } catch (err) {
+      const error = err as { message?: string };
+      setFinishError(error.message ?? "Finish failed. Try again.");
+    }
+  };
+
+  const handleLineChange = (index: number, field: "expiryDate" | "quantity" | "note", value: string) => {
+    setScannedItems((prev) => {
+      const next = [...prev];
+      const target = next[index];
+      if (!target) return prev;
+      if (field === "quantity") {
+        const quantity = Math.max(1, Number(value) || 1);
+        next[index] = { ...target, quantity };
+      } else if (field === "expiryDate") {
+        next[index] = { ...target, expiryDate: value };
+      } else {
+        next[index] = { ...target, note: value };
+      }
+      return next;
+    });
+  };
+
+  const sendForget = useCallback((rawBarcode: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    try {
+      const payload = JSON.stringify({
+        action: "FORGET",
+        barcodes: [rawBarcode],
+      });
+      wsRef.current.send(payload);
+    } catch {
+      // ignore send errors
+    }
+  }, []);
+
+  const handleRemoveLine = (index: number) => {
+    setScannedItems((prev) => {
+      const target = prev[index];
+      if (target) {
+        sendForget(target.rawBarcode ?? target.barcode);
+      }
+      const next = prev.filter((_, idx) => idx !== index);
+      return next;
+    });
+  };
+
+  const handleReconnect = () => {
+    retryRef.current = 0;
+    setShowReconnect(false);
+    connectSocket();
+  };
+
+  const statusBanner = () => {
+    if (!sessionId) return null;
+    if (wsStatus === "connected") return null;
+    const text = wsStatus === "failed" ? "Scanner disconnected" : "Connecting to scanner...";
+    return (
+      <div className="bg-yellow-50 border-2 border-yellow-300 text-yellow-800 px-4 py-2 rounded-lg flex items-center justify-between mb-4">
+        <span>{text}</span>
+        {showReconnect && (
+          <Button onClick={handleReconnect} className="h-8 px-4 text-sm">
+            Reconnect
+          </Button>
+        )}
+      </div>
+    );
+  };
+
+  if (!sessionId) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] gap-6">
+        <h2 className="text-2xl font-bold">Start inbound</h2>
+        <p className="text-gray-600">Start after card tagging.</p>
+        {startError && (
+          <div className="bg-yellow-50 border-2 border-yellow-300 text-yellow-800 px-4 py-3 rounded-lg">
+            {startError}
+          </div>
+        )}
+        <Button
+          onClick={handleStartSession}
+          className="h-12 px-8 text-lg font-bold bg-blue-600 hover:bg-blue-700"
+          disabled={startMutation.isLoading}
+        >
+          Start
+        </Button>
+        {soundError && (
+          <div className="bg-red-50 border-2 border-red-300 text-red-700 px-4 py-3 rounded-lg flex items-center gap-3">
+            <Volume2 className="w-5 h-5" />
+            <span>Sound permission required</span>
+            <Button onClick={unlockSound} className="h-8 px-3 text-sm">Sound test</Button>
+          </div>
+        )}
+      </div>
+    );
   }
 
-  if (sessionError) {
-    return <div className="flex flex-col items-center justify-center h-full text-center text-red-600"><AlertTriangle className="w-16 h-16 mb-4" /><h2 className="text-2xl font-bold mb-2">세션 오류</h2><p className="text-lg">{sessionError}</p><Button onClick={() => navigate('/')} className="mt-6">홈으로 돌아가기</Button></div>;
-  }
+  const isConnected = wsStatus === "connected";
+  const connectionLabel = isConnected ? "Connected" : wsStatus === "connecting" ? "Connecting" : "Disconnected";
+  const connectionClass = isConnected
+    ? "bg-green-600"
+    : wsStatus === "connecting"
+      ? "bg-yellow-400 text-gray-900"
+      : "bg-gray-300 text-gray-700";
+  const scanLabel = scanStatus === "RUNNING" ? "SCANNING..." : "IDLE";
+  const scanClass = scanStatus === "RUNNING" ? "bg-yellow-400 text-gray-900" : "bg-gray-300 text-gray-700";
 
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
-      {showSummary ? (
-        <ReceivingSummaryScreen onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />
-      ) : editingItem ? (
-        <ItemEditScreen item={editingItem} onSave={(updatedItem: ScannedItem) => setScannedItems(scannedItems.map((item: ScannedItem) => item.id === updatedItem.id ? updatedItem : item))} onCancel={() => setEditingItem(null)} />
-      ) : (
-        <>
-          <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
-            <div className="flex items-center gap-4">
-              <button onClick={handleBack} className="p-3 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"><ArrowLeft className="w-6 h-6 text-gray-700" /></button>
-              <div className="flex items-center justify-between flex-1">
-                <div>
-                  <div className="text-sm text-gray-600 mb-1">진행 중 세션</div>
-                  <div className="font-bold text-lg">입고 업무 - {format(sessionStartTime, 'yyyy-MM-dd HH:mm')}</div>
+      {statusBanner()}
+
+      <div className="bg-white border-2 border-gray-200 rounded-lg p-4 mb-4">
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm text-gray-600 mb-1">Inbound session</div>
+              <div className="font-bold text-lg">{sessionId}</div>
+              <div className="text-xs text-gray-500">Started at: {sessionStartedAt ?? "-"}</div>
+            </div>
+            <div className="text-right">
+              <div className="text-sm text-gray-600">Items</div>
+              <div className="text-2xl font-bold text-blue-600">{scannedItems.length} items</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+              <div className="flex items-center justify-between">
+                <div className="text-sm">
+                  Server: <span className={`px-2 py-1 rounded text-xs font-bold ${connectionClass}`}>{connectionLabel}</span>
                 </div>
-                <div className="flex items-center gap-6">
-                  <div className="text-center"><div className="text-2xl font-bold text-blue-600">{successCount}건</div><div className="text-xs text-gray-600">정상</div></div>
-                  {errorCount > 0 && (<><div className="h-10 w-px bg-gray-300" /><div className="text-center"><div className="text-2xl font-bold text-red-600">{errorCount}건</div><div className="text-xs text-gray-600">오류</div></div></>)}
+                <div className="text-sm">
+                  Scan: <span className={`px-2 py-1 rounded text-xs font-bold ${scanClass}`}>{scanLabel}</span>
                 </div>
               </div>
             </div>
           </div>
-          <div className="flex gap-2 mb-4">
-            <button onClick={() => setActiveTab('receiving')} className={`px-6 py-3 rounded-lg font-bold text-lg transition-colors ${activeTab === 'receiving' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>입고 리스트 ({receivingItems.length})</button>
-            <button onClick={() => setActiveTab('disposed')} className={`px-6 py-3 rounded-lg font-bold text-lg transition-colors ${activeTab === 'disposed' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>폐기 리스트 ({disposedItems.length})</button>
+        </div>
+      </div>
+
+      <div className="bg-white border-2 border-gray-200 rounded-lg p-4 mb-4">
+        <div className="text-base font-semibold mb-3">Scanned barcodes (latest first)</div>
+        {scanEvents.length === 0 ? (
+          <div className="text-sm text-gray-400">No scans yet.</div>
+        ) : (
+          <div className="space-y-2">
+            {scanEvents.map((scan, index) => (
+              <div key={`${scan.code}-${scan.time}-${index}`} className="flex justify-between text-sm border-b border-gray-100 pb-2">
+                <span className="font-medium">{scan.code}</span>
+                <span className="text-gray-500 text-xs">{scan.time}</span>
+              </div>
+            ))}
           </div>
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
-            <h3 className="font-bold text-lg mb-3">수동 입고 품목 추가</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-              <Input placeholder="바코드" value={barcodeInput} onChange={(e) => setBarcodeInput(e.target.value)} className="h-12 text-base" />
-              <Input type="number" placeholder="수량" value={quantityInput} onChange={(e) => setQuantityInput(parseInt(e.target.value) || '')} className="h-12 text-base" />
-              <Input type="date" placeholder="유효기한 (YYYY-MM-DD)" value={expiryDateInput} onChange={(e) => setExpiryDateInput(e.target.value)} className="h-12 text-base" />
-            </div>
-            {newInputError && <p className="text-red-500 text-sm mb-3">{newInputError}</p>}
-            <Button onClick={handleAddManualItem} className="w-full h-12 text-lg font-bold bg-green-600 hover:bg-green-700"><Plus className="w-5 h-5 mr-2" />수동 품목 추가</Button>
-          </div>
-          <div className="flex-1 overflow-y-auto mb-4">
-            {activeTab === 'receiving' ? (
-              receivingItems.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 py-12"><QrCode className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">QR 코드 또는 바코드를 스캔하거나 수동으로 추가하세요</p><p className="text-sm">입고할 약품 목록이 여기에 표시됩니다</p></div>
-              ) : (
-                <><h3 className="text-lg font-bold mb-3">입고 리스트 ({receivingItems.length}건)</h3><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{receivingItems.map((item: ScannedItem) => renderItemCard(item))}</div></>
-              )
-            ) : (
-              disposedItems.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 py-12"><Trash2 className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">폐기 처리된 항목이 없습니다</p></div>
-              ) : (
-                <><h3 className="text-lg font-bold mb-3">폐기 리스트 ({disposedItems.length}건)</h3><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{disposedItems.map((item: ScannedItem) => renderItemCard(item))}</div></>
-              )
-            )}
-          </div>
-          <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
-            <button onClick={handleValidateScannedItems} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-gray-100 hover:bg-gray-200 rounded-lg font-bold text-lg"><RefreshCw className="w-6 h-6" />전체 유효성 검사</button>
-            <button onClick={handleConfirm} disabled={receivingItems.length === 0 || errorCount > 0 || validateMutation.isPending} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"><Check className="w-6 h-6" />입고 확정 ({successCount}건)</button>
-          </div>
-          {<DispensingDisposalModal isOpen={!!disposingItem} item={disposingItem} onClose={() => setDisposingItem(null)} onConfirm={handleDisposalModalConfirm}/>}
-        </>
+        )}
+      </div>
+
+      {warnings.length > 0 && (
+        <div className="bg-yellow-50 border-2 border-yellow-300 text-yellow-800 px-4 py-3 rounded-lg mb-4">
+          <div className="font-semibold mb-1">Validation warnings</div>
+          <ul className="list-disc list-inside text-sm">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
       )}
-      <AlertDialog open={isBackConfirmModalOpen} onOpenChange={setIsBackConfirmModalOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <div className="flex items-start gap-4"><div className="flex-shrink-0 p-3 bg-red-100 rounded-full"><AlertTriangle className="w-6 h-6 text-red-600" /></div><div className="flex-1"><AlertDialogTitle className="text-xl font-bold">업무를 중단하시겠습니까?</AlertDialogTitle><AlertDialogDescription className="mt-2 text-base text-gray-600">현재 스캔한 입고 목록이 모두 삭제됩니다. 정말로 뒤로 가시겠습니까?</AlertDialogDescription></div></div>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="mt-6 sm:justify-end gap-3">
-            <AlertDialogCancel className="w-full sm:w-auto px-8 py-3 text-lg">취소</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { resetSession(); navigate('/'); }} className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800">확인</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+
+      {commitError && (
+        <div className="bg-red-50 border-2 border-red-300 text-red-700 px-4 py-3 rounded-lg mb-4">
+          {commitError}
+        </div>
+      )}
+
+      <div className="flex-1 overflow-y-auto mb-4 space-y-4">
+        {scannedItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center text-center text-gray-400 py-12">
+            <QrCode className="w-16 h-16 mb-4" />
+            <p className="text-lg font-semibold">Waiting for barcode scans</p>
+            <p className="text-sm">Check scanner connection</p>
+          </div>
+        ) : (
+          scannedItems.map((item, index) => (
+            <div key={item.id} className="bg-white border-2 border-gray-200 rounded-lg p-4">
+              <div className="flex items-start justify-between">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="font-bold text-lg">{item.name}</div>
+                    {item.masterStatus === "loading" && (
+                      <span className="flex items-center gap-1 text-xs text-blue-600">
+                        <Loader2 className="w-3 h-3 animate-spin" /> Loading
+                      </span>
+                    )}
+                    {item.masterStatus === "missing" && (
+                      <span className="text-xs text-red-600">(unregistered)</span>
+                    )}
+                    {item.unit && (
+                      <span className="text-xs font-semibold bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
+                        {item.unit}
+                      </span>
+                    )}
+                    {item.isControlled && (
+                      <span className="text-xs font-semibold bg-red-100 text-red-700 px-2 py-0.5 rounded">
+                        Controlled
+                      </span>
+                    )}
+                    {item.methods?.map((method) => (
+                      <span
+                        key={`${item.id}-${method}`}
+                        className="text-xs font-semibold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded"
+                      >
+                        {method}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="text-sm text-gray-600">Barcode: {item.barcode}</div>
+                  {lineErrors[index] && (
+                    <div className="text-xs text-red-600 mt-1">{lineErrors[index]}</div>
+                  )}
+                </div>
+                <button
+                  onClick={() => handleRemoveLine(index)}
+                  className="text-sm text-red-600 hover:text-red-700"
+                >
+                  Remove
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
+                <div>
+                  <label className="text-xs text-gray-600">Expiry date</label>
+                  <Input
+                    type="date"
+                    value={item.expiryDate}
+                    onChange={(e) => handleLineChange(index, "expiryDate", e.target.value)}
+                    className="h-10"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-600">
+                    Quantity
+                    {item.unit === "ML" && " (mL)"}
+                    {item.unit === "TABLET" && " (tablet)"}
+                    {item.unit === "EACH" && " (each)"}
+                  </label>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={item.quantity}
+                    onChange={(e) => handleLineChange(index, "quantity", e.target.value)}
+                    className="h-10"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-gray-600">Note</label>
+                  <Input
+                    value={item.note ?? ""}
+                    onChange={(e) => handleLineChange(index, "note", e.target.value)}
+                    className="h-10"
+                  />
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="bg-white border-t-2 border-gray-200 pt-4 flex flex-col gap-3">
+        {soundError && (
+          <div className="bg-red-50 border-2 border-red-300 text-red-700 px-4 py-2 rounded-lg flex items-center justify-between">
+            <span>Sound permission required</span>
+            <Button onClick={unlockSound} className="h-8 px-3 text-sm">Sound test</Button>
+          </div>
+        )}
+        <div className="flex gap-4">
+          <Button
+            onClick={handleValidate}
+            className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold"
+          >
+            <RefreshCw className="w-5 h-5" />
+            Validate
+          </Button>
+          <Button
+            onClick={handleCommit}
+            disabled={scannedItems.length === 0 || commitMutation.isLoading || !!commitResult}
+            className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold"
+          >
+            <CheckCircle className="w-5 h-5" />
+            Commit
+          </Button>
+        </div>
+      </div>
+
+      {(commitResult || finishError || finishSuccess) && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md">
+            <h3 className="text-xl font-bold mb-2">Inbound complete</h3>
+            <p className="text-gray-600 mb-4">
+              Inbound completed. Created count: {commitResult?.created_count ?? 0}
+            </p>
+            {finishError && (
+              <div className="bg-red-50 border-2 border-red-300 text-red-700 px-4 py-2 rounded-lg mb-4">
+                {finishError}
+              </div>
+            )}
+            {finishSuccess && (
+              <div className="bg-green-50 border-2 border-green-300 text-green-700 px-4 py-2 rounded-lg mb-4">
+                Session finished
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              {finishError && (
+                <Button onClick={handleRetryFinish} className="h-10 px-4">
+                  Retry finish
+                </Button>
+              )}
+              <Button
+                onClick={() => {
+                  setCommitResult(null);
+                  setFinishError(null);
+                  setFinishSuccess(false);
+                }}
+                className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

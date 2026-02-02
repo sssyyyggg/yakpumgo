@@ -16,18 +16,23 @@ export const buildQuery = (params: Record<string, QueryValue>): string => {
   return query ? `?${query}` : "";
 };
 
-const resolveErrorMessage = async (response: Response): Promise<string | null> => {
+const parseErrorBody = async (response: Response): Promise<unknown> => {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
     const text = await response.text().catch(() => "");
     return text || null;
   }
 
-  const body = await response.json().catch(() => null);
-  if (!body || typeof body !== "object") return null;
+  return await response.json().catch(() => null);
+};
 
-  const anyBody = body as { detail?: string; message?: string; error?: string };
-  return anyBody.detail ?? anyBody.message ?? anyBody.error ?? null;
+const resolveErrorMessage = (body: unknown): string | null => {
+  if (!body || typeof body !== "object") return null;
+  const anyBody = body as { detail?: unknown; message?: unknown; error?: unknown };
+  if (typeof anyBody.detail === "string") return anyBody.detail;
+  if (typeof anyBody.message === "string") return anyBody.message;
+  if (typeof anyBody.error === "string") return anyBody.error;
+  return null;
 };
 
 export const request = async <T>(path: string, options: RequestOptions = {}): Promise<T> => {
@@ -44,8 +49,12 @@ export const request = async <T>(path: string, options: RequestOptions = {}): Pr
   });
 
   if (!response.ok) {
-    const message = await resolveErrorMessage(response);
-    throw new Error(message || `HTTP error! status: ${response.status}`);
+    const errorBody = await parseErrorBody(response);
+    const message = resolveErrorMessage(errorBody);
+    const error = new Error(message || `HTTP error! status: ${response.status}`);
+    (error as { status?: number; data?: unknown }).status = response.status;
+    (error as { status?: number; data?: unknown }).data = errorBody;
+    throw error;
   }
 
   if (response.status === 204) {

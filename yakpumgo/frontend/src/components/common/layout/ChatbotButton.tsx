@@ -49,8 +49,7 @@ export function ChatbotButton() {
     {
       id: "welcome",
       role: "assistant",
-      text:
-        "안녕하세요. 마이크를 눌러 녹음하거나 음성 파일을 업로드해 주세요.",
+      text: "Hello! Tap the mic to send a voice question.",
     },
   ]);
 
@@ -119,18 +118,18 @@ export function ChatbotButton() {
           }
         }
 
-        return { text: text || "??? ??? ??????.", audioUrl, revoke: audioUrl?.startsWith("blob:") };
+        return { text: text || "Empty text response.", audioUrl, revoke: audioUrl?.startsWith("blob:") };
       }
 
       if (contentType.startsWith("audio/")) {
         const audioBlob = await response.blob();
         const audioUrl = URL.createObjectURL(audioBlob);
-        return { text: "?? ??? ?????.", audioUrl, revoke: true };
+        return { text: "Audio response received.", audioUrl, revoke: true };
       }
 
       if (contentType.startsWith("text/")) {
         const text = await response.text();
-        return { text: text || "??? ??? ?????.", audioUrl: undefined, revoke: false };
+        return { text: text || "Text response received.", audioUrl: undefined, revoke: false };
       }
 
       throw new Error("Unexpected response format.");
@@ -262,10 +261,10 @@ export function ChatbotButton() {
                 <div className="flex items-center gap-3">
                   <Volume2 className="w-6 h-6" />
                   <div>
-                  <h3 className="font-bold text-lg">Voice Assistant</h3>
-                  <p className="text-xs text-blue-100">
-                      음성 질문을 보내고 음성 답변을 받아보세요.
-                  </p>
+                    <h3 className="font-bold text-lg">Voice Assistant</h3>
+                    <p className="text-xs text-blue-100">
+                      Send a voice question and listen to the response.
+                    </p>
                   </div>
                 </div>
                 <button
@@ -352,13 +351,13 @@ export function ChatbotButton() {
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-gray-700">
                     {isRecording
-                      ? "녹음 중입니다... 다시 누르면 종료합니다."
-                      : "눌러서 질문을 녹음하세요."}
+                      ? "Recording... tap again to stop."
+                      : "Tap to record a voice question."}
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
                     {isBusy
-                      ? "서버 응답을 기다리는 중입니다..."
-                      : "미리 녹음된 파일을 업로드할 수 있습니다."}
+                      ? "Waiting for server response..."
+                      : "You can upload a recorded audio file."}
                   </p>
                   {error && (
                     <p className="text-xs text-red-600 mt-1">{error}</p>

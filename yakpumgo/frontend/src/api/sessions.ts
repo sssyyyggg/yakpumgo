@@ -1,8 +1,4 @@
-// frontend/src/api/sessions.ts
-
-// ====================================================================================
-// 1. 타입 정의 (Type Definitions)
-// ====================================================================================
+import { post, patch, get } from "./client";
 
 export type SessionMode = "INBOUND" | "OUTBOUND" | "MANAGE";
 
@@ -14,8 +10,15 @@ export interface SessionStartIn {
 export interface SessionStartOut {
   session_id: string;
   user_id: number;
-  started_at: string; // ISO DateTime
+  started_at: string;
   mode: SessionMode;
+}
+
+export interface ActiveSessionOut {
+  session_id: string;
+  user_id: number;
+  mode: SessionMode;
+  started_at: string;
 }
 
 export interface SessionFinishIn {
@@ -26,74 +29,18 @@ export interface SessionFinishOut {
   session_id: string;
   user_id: number;
   mode: SessionMode;
-  started_at: string; // ISO DateTime
-  ended_at: string; // ISO DateTime
+  started_at: string;
+  ended_at: string;
 }
 
-// ====================================================================================
-// 2. API 호출 함수 (API Fetcher Functions)
-// ====================================================================================
-
-const BASE_URL = `${import.meta.env.VITE_BACKEND_BASE}/sessions`;
-
-/**
- * API 호출을 위한 기본 래퍼 함수.
- */
-async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${BASE_URL}${endpoint}`;
-  try {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...options.headers,
-      },
-    });
-
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({
-        detail: { code: "UNKNOWN_ERROR", message: "Unknown error occurred" },
-      }));
-
-      // Create a more structured error
-      const error: any = new Error(
-        errorBody.detail?.code ||
-          errorBody.detail?.message ||
-          errorBody.detail ||
-          `HTTP error! status: ${response.status}`
-      );
-      error.detail = errorBody.detail; // Attach the full detail object
-      throw error;
-    }
-
-    return (await response.json()) as T;
-  } catch (error) {
-    console.error(`API call to ${url} failed:`, error);
-    throw error;
-  }
-}
-
-/**
- * 새로운 세션을 시작합니다.
- * POST /sessions/start
- */
 export const startSession = (payload: SessionStartIn): Promise<SessionStartOut> => {
-  return fetchAPI<SessionStartOut>("/start", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
+  return post<SessionStartOut>("/sessions/start", payload);
 };
 
-/**
- * 지정된 세션을 종료합니다.
- * PATCH /sessions/{session_id}/finish
- */
-export const finishSession = (
-  sessionId: string,
-  payload: SessionFinishIn
-): Promise<SessionFinishOut> => {
-  return fetchAPI<SessionFinishOut>(`/${sessionId}/finish`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+export const finishSession = (sessionId: string, payload: SessionFinishIn): Promise<SessionFinishOut> => {
+  return patch<SessionFinishOut>(`/sessions/${sessionId}/finish`, payload);
+};
+
+export const getSessionHistory = (query: string): Promise<unknown> => {
+  return get<unknown>(`/sessions/history${query}`);
 };

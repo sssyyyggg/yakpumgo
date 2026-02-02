@@ -1,45 +1,39 @@
-import { create } from 'zustand';
+import { createStore } from "./createStore";
 
 export interface ScannedItem {
   id: string;
   barcode: string;
-  medicineName: string;
-  quantity: number;
+  rawBarcode?: string;
+  name: string;
+  unit?: string;
+  capacity?: number;
+  methods?: string[];
+  isControlled?: boolean;
   expiryDate: string;
-  isTemporary: boolean;
-  
-  // Optional fields, will be added as needed
-  remainingPercent?: number;
-  isNarcotic?: boolean;
-  isExpiryWarning?: boolean;
-  isExpired?: boolean;
+  quantity: number;
+  note?: string | null;
+  masterStatus?: "found" | "missing" | "loading";
   hasError?: boolean;
   errorMessage?: string;
-  isModified?: boolean;
-  lotNumber?: string;
-  memo?: string;
-  category?: string;
-  storageTemp?: string;
-  isDisposed?: boolean;
-  disposalReason?: string;
-  disposalMemo?: string;
-  disposalBy?: string;
-  note?: string | null;
+  warningMessage?: string;
 }
 
-export interface ReceivingState {
+interface ReceivingState {
   scannedItems: ScannedItem[];
   sessionId: string | null;
-  sessionStartTime: Date;
-  setScannedItems: (items: ScannedItem[] | ((items: ScannedItem[]) => ScannedItem[])) => void;
-  setSessionId: (sessionId: string) => void;
+  sessionStartedAt: string | null;
+  setScannedItems: (
+    items: ScannedItem[] | ((items: ScannedItem[]) => ScannedItem[])
+  ) => void;
+  setSessionId: (sessionId: string | null) => void;
+  setSessionStartedAt: (startedAt: string | null) => void;
   resetSession: () => void;
 }
 
-export const useReceivingStore = create<ReceivingState>((set) => ({
+export const useReceivingStore = createStore<ReceivingState>((set) => ({
   scannedItems: [],
   sessionId: null,
-  sessionStartTime: new Date(),
+  sessionStartedAt: null,
   setScannedItems: (items) =>
     set(
       (state) => ({
@@ -48,15 +42,18 @@ export const useReceivingStore = create<ReceivingState>((set) => ({
       false,
       "setScannedItems"
     ),
-  setSessionId: (sessionId) => set({ sessionId }, false, "setSessionId"),
+  setSessionId: (sessionId) =>
+    set({ sessionId }, false, "setSessionId"),
+  setSessionStartedAt: (startedAt) =>
+    set({ sessionStartedAt: startedAt }, false, "setSessionStartedAt"),
   resetSession: () =>
     set(
       {
         scannedItems: [],
         sessionId: null,
-        sessionStartTime: new Date(),
+        sessionStartedAt: null,
       },
       false,
       "resetSession"
     ),
-}));
+}), "ReceivingStore");

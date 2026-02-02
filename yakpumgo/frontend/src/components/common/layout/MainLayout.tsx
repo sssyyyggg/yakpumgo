@@ -7,6 +7,7 @@ import { StatusBar } from "@/components/common/layout/StatusBar";
 import { ChatbotButton } from "@/components/common/layout/ChatbotButton";
 import { TemperatureAlertModal } from "@/components/features/temperature/TemperatureAlertModal";
 import { fetchLatestTemperature } from "@/api/temperature";
+import { getCurrentResponsible } from "@/api/user";
 
 export function MainLayout() {
   const { isTagged, currentUser, logout } = useAuth();
@@ -22,10 +23,20 @@ export function MainLayout() {
   });
   const latestTemp = latestQuery.data ?? null;
 
+  const { data: responsibleData, isLoading: isResponsibleLoading } = useQuery({
+    queryKey: ['responsible'],
+    queryFn: getCurrentResponsible,
+    staleTime: 1000 * 60 * 5, // 5분
+  });
+
+  const managerName = isResponsibleLoading
+    ? '로딩 중...'
+    : responsibleData?.responsible?.user?.user_name ?? '담당자 없음';
+
   const systemStatus = {
     refrigeratorName: "3병동 약품냉장고",
     zone: "A구역",
-    manager: "김주임",
+    manager: managerName,
     currentWorker: currentUser,
     temperature: latestTemp?.temperature ?? null,
     temperatureStatus: (latestTemp?.is_abnormal ? "danger" : "normal") as

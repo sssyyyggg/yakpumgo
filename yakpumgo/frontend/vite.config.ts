@@ -80,6 +80,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
+        "/sessions": {
+          target: backendBase,
+          changeOrigin: true,
+          secure: false,
+        },
       },
     },
   };

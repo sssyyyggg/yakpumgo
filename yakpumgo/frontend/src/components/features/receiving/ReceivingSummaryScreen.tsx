@@ -26,7 +26,7 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
             <ArrowLeft className="w-6 h-6 text-blue-600" />
           </button>
           <div>
-            <div className="text-sm text-gray-600 mb-1">Session</div>
+            <div className="text-sm text-gray-600 mb-1">세션</div>
             <h2 className="font-bold text-xl">ID: {sessionId ?? "-"}</h2>
           </div>
         </div>
@@ -36,35 +36,35 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
         <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
           <h3 className="font-bold text-xl mb-4 flex items-center gap-2">
             <Package className="w-6 h-6 text-blue-600" />
-            Inbound summary
+            입고 처리 완료
           </h3>
           <div className="grid grid-cols-1 gap-6 mb-6">
             <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
-              <div className="text-sm text-gray-600 mb-1">Total lines</div>
+              <div className="text-sm text-gray-600 mb-1">총 품목 수</div>
               <div className="text-3xl font-bold text-blue-600">{totalItems}</div>
             </div>
             <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4">
-              <div className="text-sm text-gray-600 mb-1">Total quantity</div>
+              <div className="text-sm text-gray-600 mb-1">총 수량</div>
               <div className="text-3xl font-bold text-green-600">{totalQuantity}</div>
             </div>
           </div>
 
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {safeItems.length === 0 ? (
-              <div className="text-gray-500">No items in the list.</div>
+              <div className="text-gray-500">처리된 항목이 없습니다.</div>
             ) : (
               safeItems.map((item) => (
                 <div key={item.id} className="flex items-center justify-between p-3 bg-gray-50 border border-gray-200 rounded">
                   <div className="flex-1">
                     <div className="font-semibold">{item.name}</div>
                     <div className="text-sm text-gray-600">
-                      Barcode: {item.barcode} | Qty: {item.quantity} | Exp: {item.expiryDate}
+                      바코드: {item.barcode} | 수량: {item.quantity} | 유효기한: {item.expiryDate}
                     </div>
-                    {item.note && <div className="text-xs text-gray-500">Note: {item.note}</div>}
+                    {item.note && <div className="text-xs text-gray-500">메모: {item.note}</div>}
                   </div>
                   {item.isControlled && (
                     <span className="px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
-                      Controlled
+                      관리대상
                     </span>
                   )}
                 </div>
@@ -79,14 +79,14 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
           onClick={handleBack}
           className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
         >
-          Back
+          뒤로
         </button>
         <button
           onClick={handleDone}
           className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
         >
           <CheckCircle className="w-6 h-6" />
-          Done
+          완료
         </button>
       </div>
     </div>

@@ -6,7 +6,7 @@ export interface MediItemOut {
   unit: string;
   capacity: number;
   is_controlled: boolean;
-  method: string;
+  method: string[];
   gtin: string;
   paos_hours?: number | null;
 }

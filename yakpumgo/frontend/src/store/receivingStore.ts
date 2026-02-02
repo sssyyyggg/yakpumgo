@@ -3,8 +3,11 @@ import { createStore } from "./createStore";
 export interface ScannedItem {
   id: string;
   barcode: string;
+  rawBarcode?: string;
   name: string;
   unit?: string;
+  capacity?: number;
+  methods?: string[];
   isControlled?: boolean;
   expiryDate: string;
   quantity: number;

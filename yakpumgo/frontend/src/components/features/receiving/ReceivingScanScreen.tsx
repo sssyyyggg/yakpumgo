@@ -29,6 +29,47 @@ type ScanEvent = {
   time: string;
 };
 
+type ParsedBarcode = {
+  gtin: string;
+  expiryDate: string | null;
+  lot: string | null;
+  serial: string | null;
+  raw: string;
+};
+
+const parseGs1Barcode = (raw: string): ParsedBarcode => {
+  const trimmed = raw.trim();
+  const matches = [...trimmed.matchAll(/\((\d{2})\)([^()]+)/g)];
+  const data: Record<string, string> = {};
+
+  for (const match of matches) {
+    const key = match[1];
+    const value = match[2];
+    if (key && value) {
+      data[key] = value;
+    }
+  }
+
+  const gtin = data["01"] ?? trimmed;
+  const expiryRaw = data["17"] ?? null;
+  let expiryDate: string | null = null;
+  if (expiryRaw && /^\d{6}$/.test(expiryRaw)) {
+    const year = Number(expiryRaw.slice(0, 2));
+    const month = expiryRaw.slice(2, 4);
+    const day = expiryRaw.slice(4, 6);
+    const fullYear = 2000 + year;
+    expiryDate = `${fullYear}-${month}-${day}`;
+  }
+
+  return {
+    gtin,
+    expiryDate,
+    lot: data["10"] ?? null,
+    serial: data["21"] ?? null,
+    raw: trimmed,
+  };
+};
+
 export function ReceivingScanScreen() {
   const { currentUser } = useAuth();
   const queryClient = useQueryClient();
@@ -155,8 +196,17 @@ export function ReceivingScanScreen() {
                   ...item,
                   name: data.item_name,
                   unit: data.unit,
+                  capacity: typeof data.capacity === "number" ? data.capacity : Number(data.capacity),
+                  methods: Array.isArray(data.method) ? data.method.map((method) => String(method)) : [],
                   isControlled: data.is_controlled,
                   masterStatus: "found",
+                  quantity:
+                    item.masterStatus === "loading" &&
+                    item.quantity === 1 &&
+                    data.unit === "ML" &&
+                    Number(data.capacity) > 0
+                      ? Number(data.capacity)
+                      : item.quantity,
                 }
               : item
           )
@@ -185,17 +235,22 @@ export function ReceivingScanScreen() {
       const cleaned = barcode.trim();
       if (!cleaned) return;
 
-      addScanEvent(cleaned);
+      const parsed = parseGs1Barcode(cleaned);
+      const gtin = parsed.gtin;
+      const expiryDate = parsed.expiryDate ?? format(new Date(), "yyyy-MM-dd");
+
+      addScanEvent(gtin);
       await playBeep();
 
       let shouldFetchMaster = false;
       setScannedItems((prev) => {
-        const index = prev.findIndex((item) => item.barcode === cleaned);
+        const index = prev.findIndex((item) => item.barcode === gtin);
         if (index >= 0) {
           const next = [...prev];
           next[index] = {
             ...next[index],
             quantity: next[index].quantity + 1,
+            rawBarcode: parsed.raw,
           };
           return next;
         }
@@ -204,10 +259,11 @@ export function ReceivingScanScreen() {
         return [
           ...prev,
           {
-            id: cleaned,
-            barcode: cleaned,
+            id: gtin,
+            barcode: gtin,
+            rawBarcode: parsed.raw,
             name: "Loading...",
-            expiryDate: format(new Date(), "yyyy-MM-dd"),
+            expiryDate,
             quantity: 1,
             note: null,
             masterStatus: "loading",
@@ -216,7 +272,7 @@ export function ReceivingScanScreen() {
       });
 
       if (shouldFetchMaster) {
-        await fetchMasterInfo(cleaned);
+        await fetchMasterInfo(gtin);
       }
     },
     [addScanEvent, fetchMasterInfo, playBeep, setScannedItems]
@@ -511,8 +567,28 @@ export function ReceivingScanScreen() {
     });
   };
 
+  const sendForget = useCallback((rawBarcode: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+    try {
+      const payload = JSON.stringify({
+        action: "FORGET",
+        barcodes: [rawBarcode],
+      });
+      wsRef.current.send(payload);
+    } catch {
+      // ignore send errors
+    }
+  }, []);
+
   const handleRemoveLine = (index: number) => {
-    setScannedItems((prev) => prev.filter((_, idx) => idx !== index));
+    setScannedItems((prev) => {
+      const target = prev[index];
+      if (target) {
+        sendForget(target.rawBarcode ?? target.barcode);
+      }
+      const next = prev.filter((_, idx) => idx !== index);
+      return next;
+    });
   };
 
   const handleReconnect = () => {
@@ -653,7 +729,7 @@ export function ReceivingScanScreen() {
             <div key={item.id} className="bg-white border-2 border-gray-200 rounded-lg p-4">
               <div className="flex items-start justify-between">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <div className="font-bold text-lg">{item.name}</div>
                     {item.masterStatus === "loading" && (
                       <span className="flex items-center gap-1 text-xs text-blue-600">
@@ -663,6 +739,24 @@ export function ReceivingScanScreen() {
                     {item.masterStatus === "missing" && (
                       <span className="text-xs text-red-600">(unregistered)</span>
                     )}
+                    {item.unit && (
+                      <span className="text-xs font-semibold bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
+                        {item.unit}
+                      </span>
+                    )}
+                    {item.isControlled && (
+                      <span className="text-xs font-semibold bg-red-100 text-red-700 px-2 py-0.5 rounded">
+                        Controlled
+                      </span>
+                    )}
+                    {item.methods?.map((method) => (
+                      <span
+                        key={`${item.id}-${method}`}
+                        className="text-xs font-semibold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded"
+                      >
+                        {method}
+                      </span>
+                    ))}
                   </div>
                   <div className="text-sm text-gray-600">Barcode: {item.barcode}</div>
                   {lineErrors[index] && (
@@ -688,7 +782,12 @@ export function ReceivingScanScreen() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-gray-600">Quantity</label>
+                  <label className="text-xs text-gray-600">
+                    Quantity
+                    {item.unit === "ML" && " (mL)"}
+                    {item.unit === "TABLET" && " (tablet)"}
+                    {item.unit === "EACH" && " (each)"}
+                  </label>
                   <Input
                     type="number"
                     min={1}

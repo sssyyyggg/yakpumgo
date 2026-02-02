@@ -1,43 +1,77 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { Thermometer, AlertTriangle, TrendingUp, TrendingDown, Clock, DoorOpen, X, CheckCircle, AlertCircle, ArrowLeft } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import {
+  Thermometer,
+  AlertTriangle,
+  TrendingUp,
+  TrendingDown,
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle,
+} from "lucide-react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  ReferenceLine,
+} from "recharts";
 import {
   fetchLatestTemperature,
   fetchTemperatureTrend,
   fetchTemperatureEvents,
   RangeType,
-} from '@/api/temperature';
-import { Skeleton } from '@/components/common/ui/skeleton';
+} from "@/api/temperature";
+import { Skeleton } from "@/components/common/ui/skeleton";
 
 // Helper function to format date/time
 const formatTime = (dateString: string, range: RangeType) => {
   const date = new Date(dateString);
-  if (range === '24h') {
-    return date.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+  if (range === "24h") {
+    return date.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
   }
-  return date.toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString("ko-KR", { month: "short", day: "numeric" });
+};
+
+const getAlertLevel = (event: {
+  event_type: string;
+  max_temperature?: number | null;
+  min_temperature?: number | null;
+}) => {
+  if (event.event_type === "TEMP_HIGH") {
+    const t = event.max_temperature ?? null;
+    return t !== null && t >= 9.0 ? "danger" : "warning";
+  }
+  if (event.event_type === "TEMP_LOW") {
+    const t = event.min_temperature ?? null;
+    return t !== null && t <= 1.0 ? "danger" : "warning";
+  }
+  // fallback
+  const t = event.max_temperature ?? event.min_temperature ?? null;
+  return t !== null && t >= 9.0 ? "danger" : "warning";
 };
 
 export function TemperatureDashboardScreen() {
   const navigate = useNavigate();
-  const [timeRange, setTimeRange] = useState<RangeType>('24h');
-  
+  const [timeRange, setTimeRange] = useState<RangeType>("24h");
+
   const latestQuery = useQuery({
-    queryKey: ['temperature', 'latest'],
+    queryKey: ["temperature", "latest"],
     queryFn: fetchLatestTemperature,
-    onError: (err) => console.error(err),
   });
+
   const trendQuery = useQuery({
-    queryKey: ['temperature', 'trend', timeRange],
+    queryKey: ["temperature", "trend", timeRange],
     queryFn: () => fetchTemperatureTrend(timeRange),
-    onError: (err) => console.error(err),
   });
+
   const eventsQuery = useQuery({
-    queryKey: ['temperature', 'events', timeRange],
+    queryKey: ["temperature", "events", timeRange],
     queryFn: () => fetchTemperatureEvents(timeRange),
-    onError: (err) => console.error(err),
   });
 
   const latestTemp = latestQuery.data ?? null;
@@ -52,38 +86,37 @@ export function TemperatureDashboardScreen() {
 
   const error =
     latestQuery.isError || trendQuery.isError || eventsQuery.isError
-      ? '데이터를 불러오는 데 실패했습니다.'
+      ? "데이터를 불러오는 데 실패했습니다."
       : null;
 
   // Derived data for rendering
-  const tempStatus = latestTemp?.is_abnormal ? 'danger' : 'normal';
+  const tempStatus = latestTemp?.is_abnormal ? "danger" : "normal";
 
-  const chartData = trendData?.points.map(p => ({
-    time: formatTime(p.bucket_start, timeRange),
-    temperature: parseFloat(p.avg_temperature.toFixed(1)),
-    min_temperature: p.min_temperature,
-    max_temperature: p.max_temperature,
-  })) || [];
+  const chartData =
+    trendData?.points.map((p) => ({
+      time: formatTime(p.bucket_start, timeRange),
+      temperature: parseFloat(p.avg_temperature.toFixed(1)),
+      min_temperature: p.min_temperature,
+      max_temperature: p.max_temperature,
+    })) || [];
 
-  const temperatures = chartData.map(d => d.temperature);
+  const temperatures = chartData.map((d) => d.temperature);
   const maxTemp = temperatures.length > 0 ? Math.max(...temperatures) : null;
   const minTemp = temperatures.length > 0 ? Math.min(...temperatures) : null;
 
   const totalEvents = eventsData?.total ?? 0;
   const pendingAlerts = eventsData?.unresolved_count ?? 0;
-  
-  // NOTE: The original dashboard had "누적 이탈 시간", which is not directly available
-  // from the new API. We will display the total number of events instead.
-  // This could be revisited if the API is updated.
 
-  const getStatusColor = (status: 'normal' | 'danger') => {
-    return status === 'normal' ? 'text-green-600' : 'text-red-600';
+  const getStatusColor = (status: "normal" | "danger") => {
+    return status === "normal" ? "text-green-600" : "text-red-600";
   };
 
-  const getStatusBg = (status: 'normal' | 'danger') => {
-    return status === 'normal' ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300';
+  const getStatusBg = (status: "normal" | "danger") => {
+    return status === "normal"
+      ? "bg-green-50 border-green-300"
+      : "bg-red-50 border-red-300";
   };
-  
+
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-red-500">
@@ -129,9 +162,13 @@ export function TemperatureDashboardScreen() {
                     {latestTemp?.temperature.toFixed(1)}°C
                   </div>
                   <div className="mt-2 inline-flex items-center gap-2 px-2 py-1 bg-white border border-gray-300 rounded-full">
-                    <div className={`w-2 h-2 rounded-full ${tempStatus === 'normal' ? 'bg-green-500' : 'bg-red-500'}`} />
+                    <div
+                      className={`w-2 h-2 rounded-full ${
+                        tempStatus === "normal" ? "bg-green-500" : "bg-red-500"
+                      }`}
+                    />
                     <span className="text-xs font-semibold">
-                      {tempStatus === 'normal' ? '정상' : '위험'}
+                      {tempStatus === "normal" ? "정상" : "위험"}
                     </span>
                   </div>
                 </div>
@@ -139,33 +176,48 @@ export function TemperatureDashboardScreen() {
                   <div className="text-sm text-gray-600 mb-1">권장 범위</div>
                   <div className="text-xl font-bold text-gray-700">2~8°C</div>
                   <div className="text-xs text-gray-500 mt-2">
-                    마지막 업데이트: {latestTemp ? new Date(latestTemp.recorded_at).toLocaleTimeString('ko-KR') : '-'}
+                    마지막 업데이트:{" "}
+                    {latestTemp
+                      ? new Date(latestTemp.recorded_at).toLocaleTimeString("ko-KR")
+                      : "-"}
                   </div>
                 </div>
               </div>
             )}
           </div>
-          
+
           <div className="grid grid-cols-2 gap-3 flex-1">
-            {loading.trend ? <Skeleton className="h-full" /> : (
+            {loading.trend ? (
+              <Skeleton className="h-full" />
+            ) : (
               <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
                 <div className="flex items-center gap-2 mb-1">
                   <TrendingUp className="w-4 h-4 text-red-500" />
                   <span className="text-xs text-gray-600">최고 온도</span>
                 </div>
-                <div className="text-xl font-bold text-gray-800">{maxTemp?.toFixed(1) ?? '-'}°C</div>
+                <div className="text-xl font-bold text-gray-800">
+                  {maxTemp?.toFixed(1) ?? "-"}°C
+                </div>
               </div>
             )}
-            {loading.trend ? <Skeleton className="h-full" /> : (
+
+            {loading.trend ? (
+              <Skeleton className="h-full" />
+            ) : (
               <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
                 <div className="flex items-center gap-2 mb-1">
                   <TrendingDown className="w-4 h-4 text-blue-500" />
                   <span className="text-xs text-gray-600">최저 온도</span>
                 </div>
-                <div className="text-xl font-bold text-gray-800">{minTemp?.toFixed(1) ?? '-'}°C</div>
+                <div className="text-xl font-bold text-gray-800">
+                  {minTemp?.toFixed(1) ?? "-"}°C
+                </div>
               </div>
             )}
-            {loading.events ? <Skeleton className="h-full" /> : (
+
+            {loading.events ? (
+              <Skeleton className="h-full" />
+            ) : (
               <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
                 <div className="flex items-center gap-2 mb-1">
                   <AlertTriangle className="w-4 h-4 text-orange-500" />
@@ -174,11 +226,14 @@ export function TemperatureDashboardScreen() {
                 <div className="text-xl font-bold text-gray-800">{totalEvents}회</div>
               </div>
             )}
-            {loading.events ? <Skeleton className="h-full" /> : (
-               <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
+
+            {loading.events ? (
+              <Skeleton className="h-full" />
+            ) : (
+              <div className="bg-white border-2 border-gray-200 rounded-lg p-3">
                 <div className="flex items-center gap-2 mb-1">
                   <AlertCircle className="w-4 h-4 text-red-600" />
-                  <span className="text-xs text-gray-600">미조치 이벤트</span>
+                  <span className="text-xs text-gray-600">미해결 이벤트</span>
                 </div>
                 <div className="text-xl font-bold text-red-600">{pendingAlerts}건</div>
               </div>
@@ -192,30 +247,59 @@ export function TemperatureDashboardScreen() {
             <h3 className="text-lg font-bold">온도 추이</h3>
             <div className="flex bg-gray-100 rounded-lg overflow-hidden">
               <button
-                onClick={() => setTimeRange('24h')}
-                className={`px-4 py-2 font-semibold text-sm ${timeRange === '24h' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-200'}`}
+                onClick={() => setTimeRange("24h")}
+                className={`px-4 py-2 font-semibold text-sm ${
+                  timeRange === "24h"
+                    ? "bg-blue-600 text-white"
+                    : "text-gray-600 hover:bg-gray-200"
+                }`}
               >
                 24시간
               </button>
               <button
-                onClick={() => setTimeRange('7d')}
-                className={`px-4 py-2 font-semibold text-sm ${timeRange === '7d' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-200'}`}
+                onClick={() => setTimeRange("7d")}
+                className={`px-4 py-2 font-semibold text-sm ${
+                  timeRange === "7d"
+                    ? "bg-blue-600 text-white"
+                    : "text-gray-600 hover:bg-gray-200"
+                }`}
               >
                 7일
               </button>
             </div>
           </div>
+
           <div className="h-80 min-h-[320px]">
-            {loading.trend ? <Skeleton className="h-full" /> : (
+            {loading.trend ? (
+              <Skeleton className="h-full" />
+            ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                   <XAxis dataKey="time" tick={{ fontSize: 12 }} stroke="#6b7280" />
-                  <YAxis domain={[0, 10]} tick={{ fontSize: 12 }} stroke="#6b7280" label={{ value: '온도 (°C)', angle: -90, position: 'insideLeft' }} />
-                  <Tooltip contentStyle={{ backgroundColor: 'white', border: '2px solid #e5e7eb', borderRadius: '8px' }} />
+                  <YAxis
+                    domain={[0, 10]}
+                    tick={{ fontSize: 12 }}
+                    stroke="#6b7280"
+                    label={{ value: "온도 (°C)", angle: -90, position: "insideLeft" }}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "white",
+                      border: "2px solid #e5e7eb",
+                      borderRadius: "8px",
+                    }}
+                  />
                   <ReferenceLine y={2} stroke="#10b981" strokeDasharray="3 3" />
                   <ReferenceLine y={8} stroke="#ef4444" strokeDasharray="3 3" />
-                  <Line type="monotone" dataKey="temperature" stroke="#3b82f6" strokeWidth={2} dot={{ r: 0 }} activeDot={{ r: 5 }} />
+                  <Line
+                    type="monotone"
+                    dataKey="temperature"
+                    stroke="#3b82f6"
+                    strokeWidth={2}
+                    dot={{ r: 0 }}
+                    activeDot={{ r: 5 }}
+                  />
                 </LineChart>
               </ResponsiveContainer>
             )}
@@ -229,76 +313,126 @@ export function TemperatureDashboardScreen() {
             {!loading.events && pendingAlerts > 0 && (
               <div className="flex items-center gap-2 px-3 py-1 bg-red-50 border border-red-300 rounded-lg">
                 <AlertCircle className="w-4 h-4 text-red-600" />
-                <span className="text-sm font-semibold text-red-600">미조치 {pendingAlerts}건</span>
+                <span className="text-sm font-semibold text-red-600">
+                  미해결 {pendingAlerts}건
+                </span>
               </div>
             )}
           </div>
-          {loading.events ? <Skeleton className="h-48" /> : (
-            eventsData && eventsData.events.length === 0 ? (
-              <div className="text-center py-8 text-gray-500">최근 온도 이상 이벤트가 없습니다</div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-                {eventsData?.events.map(event => {
-                  const isDanger = event.max_temperature && event.max_temperature > 9.0; // Example logic
-                  return (
-                    <div
-                      key={event.event_id}
-                      className={`border-2 rounded-lg p-4 flex flex-col justify-between ${isDanger ? 'border-red-300 bg-red-50' : 'border-yellow-300 bg-yellow-50'}`}
-                    >
-                      <div>
-                        <div className="flex items-center gap-2 mb-3 flex-wrap">
-                          <AlertTriangle className={isDanger ? 'text-red-600' : 'text-yellow-600'} />
-                          <span className="font-bold">온도 이상 감지</span>
-                          <span className={`px-2 py-1 text-xs font-bold rounded ${isDanger ? 'bg-red-600 text-white' : 'bg-yellow-600 text-white'}`}>
-                            {isDanger ? '위험' : '주의'}
-                          </span>
-                          <span className={`px-2 py-1 text-xs font-bold rounded ${event.status === 'RESOLVED' ? 'bg-green-600 text-white' : 'bg-gray-600 text-white'}`}>
-                            {event.status === 'RESOLVED' ? '조치 완료' : '미조치'}
-                          </span>
+
+          {loading.events ? (
+            <Skeleton className="h-48" />
+          ) : eventsData && eventsData.events.length === 0 ? (
+            <div className="text-center py-8 text-gray-500">
+              최근 온도 이상 이벤트가 없습니다
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+              {eventsData?.events.map((event) => {
+                const isHandled = event.last_action?.status === "CONFIRMED";
+
+                const level = getAlertLevel(event);
+                const isDanger = level === "danger";
+
+                const isEventEnded = event.status === "RESOLVED";
+
+                return (
+                  <div
+                    key={event.event_id}
+                    className={`border-2 rounded-lg p-4 flex flex-col justify-between ${
+                      isDanger ? "border-red-300 bg-red-50" : "border-yellow-300 bg-yellow-50"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center gap-2 mb-3 flex-wrap">
+                        <AlertTriangle className={isDanger ? "text-red-600" : "text-yellow-600"} />
+                        <span className="font-bold">온도 이상 감지</span>
+
+                        <span
+                          className={`px-2 py-1 text-xs font-bold rounded ${
+                            isDanger ? "bg-red-600 text-white" : "bg-yellow-600 text-white"
+                          }`}
+                        >
+                          {isDanger ? "위험" : "주의"}
+                        </span>
+
+                        <span
+                          className={`px-2 py-1 text-xs font-bold rounded ${
+                            isEventEnded ? "bg-green-700 text-white" : "bg-slate-700 text-white"
+                          }`}
+                        >
+                          {isEventEnded ? "이상 종료(복귀)" : "이상 진행중"}
+                        </span>
+
+                        <span
+                          className={`px-2 py-1 text-xs font-bold rounded ${
+                            isHandled ? "bg-green-600 text-white" : "bg-gray-600 text-white"
+                          }`}
+                        >
+                          {isHandled ? "조치 완료" : "미조치"}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-3">
+                        <div>
+                          <div className="text-gray-600">발생 시각</div>
+                          <div className="font-semibold mt-1">
+                            {new Date(event.started_at).toLocaleString("ko-KR")}
+                          </div>
                         </div>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-3">
-                          <div>
-                            <div className="text-gray-600">발생 시각</div>
-                            <div className="font-semibold mt-1">{new Date(event.started_at).toLocaleString('ko-KR')}</div>
-                          </div>
-                          <div>
-                            <div className="text-gray-600">최고 온도</div>
-                            <div className="font-semibold text-red-600 mt-1">{event.max_temperature?.toFixed(1) ?? '-'}°C</div>
-                          </div>
-                          <div>
-                            <div className="text-gray-600">최저 온도</div>
-                            <div className="font-semibold text-blue-600 mt-1">{event.min_temperature?.toFixed(1) ?? '-'}°C</div>
-                          </div>
-                          <div>
-                            <div className="text-gray-600">지속 시간</div>
-                            <div className="font-semibold mt-1">{Math.round(event.duration_seconds / 60)}분</div>
+                        <div>
+                          <div className="text-gray-600">최고 온도</div>
+                          <div className="font-semibold text-red-600 mt-1">
+                            {event.max_temperature?.toFixed(1) ?? "-"}°C
                           </div>
                         </div>
-                        {event.status === 'RESOLVED' && event.last_action?.user_name && (
-                          <div className="mt-3 p-3 bg-white border border-gray-300 rounded">
-                            <div className="flex items-start gap-2">
-                              <CheckCircle className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" />
-                              <div className="text-sm">
-                                <p className="font-semibold text-green-800">조치 완료 - {event.last_action.user_name}</p>
-                                <p className="text-gray-700 mt-1">{event.last_action.action_note}</p>
-                              </div>
+                        <div>
+                          <div className="text-gray-600">최저 온도</div>
+                          <div className="font-semibold text-blue-600 mt-1">
+                            {event.min_temperature?.toFixed(1) ?? "-"}°C
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-gray-600">지속 시간</div>
+                          <div className="font-semibold mt-1">
+                            {Math.round(event.duration_seconds / 60)}분
+                          </div>
+                        </div>
+                      </div>
+
+                      {isHandled && event.last_action?.user_name && (
+                        <div className="mt-3 p-3 bg-white border border-gray-300 rounded">
+                          <div className="flex items-start gap-2">
+                            <CheckCircle className="w-4 h-4 text-green-600 flex-shrink-0 mt-0.5" />
+                            <div className="text-sm">
+                              <p className="font-semibold text-green-800">
+                                조치 완료 - {event.last_action.user_name}
+                              </p>
+                              {event.last_action.action_note && (
+                                <p className="text-gray-700 mt-1 whitespace-pre-wrap">
+                                  {event.last_action.action_note}
+                                </p>
+                              )}
                             </div>
                           </div>
-                        )}
-                      </div>
-                      {event.status === 'UNRESOLVED' && (
-                        <button
-                          onClick={() => navigate(`/temperature-alert-detail/${event.event_id}`)}
-                          className={`w-full mt-4 px-4 py-2 rounded-lg font-semibold text-white hover:opacity-90 whitespace-nowrap ${isDanger ? 'bg-red-600 hover:bg-red-700' : 'bg-yellow-600 hover:bg-yellow-700'}`}
-                        >
-                          조치하기
-                        </button>
+                        </div>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            )
+
+                    {!isHandled && (
+                      <button
+                        onClick={() => navigate(`/temperature/events/${event.event_id}`)}
+                        className={`w-full mt-4 px-4 py-2 rounded-lg font-semibold text-white hover:opacity-90 whitespace-nowrap ${
+                          isDanger ? "bg-red-600 hover:bg-red-700" : "bg-yellow-600 hover:bg-yellow-700"
+                        }`}
+                      >
+                        조치하기
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

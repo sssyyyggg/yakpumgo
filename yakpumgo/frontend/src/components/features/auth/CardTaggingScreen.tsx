@@ -4,51 +4,68 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/providers/AuthProvider";
 import { useEffect } from "react";
-import {
-  fetchLatestTemperature,
-  fetchTemperatureEvents,
-} from "@/api/temperature";
+import { fetchLatestTemperature, fetchTemperatureEvents } from "@/api/temperature";
+import { fetchUnresolvedCount } from "@/api/alert";
 import { Skeleton } from "@/components/common/ui/skeleton";
 
 export function CardTaggingScreen() {
   const navigate = useNavigate();
   const { isTagged } = useAuth();
 
+  // 현재 온도
   const latestQuery = useQuery({
     queryKey: ["temperature", "latest"],
     queryFn: fetchLatestTemperature,
-    onError: (error) => console.error("Failed to fetch status data", error),
   });
-  const eventsQuery = useQuery({
+
+  // 금일(24h) 온도 이상 발생 건수는 그대로 유지
+  const events24hQuery = useQuery({
     queryKey: ["temperature", "events", "24h"],
     queryFn: () => fetchTemperatureEvents("24h"),
-    onError: (error) => console.error("Failed to fetch status data", error),
   });
 
+  // ✅ 미해결(전체) 건수는 alert 도메인에서 가져오기
+  const unresolvedCountQuery = useQuery({
+    queryKey: ["alerts", "unresolved-count"],
+    queryFn: fetchUnresolvedCount,
+  });
+
+  // 에러 로그(선택)
+  useEffect(() => {
+    if (latestQuery.isError) console.error("Failed to fetch latest temperature", latestQuery.error);
+  }, [latestQuery.isError, latestQuery.error]);
+
+  useEffect(() => {
+    if (events24hQuery.isError) console.error("Failed to fetch temperature events(24h)", events24hQuery.error);
+  }, [events24hQuery.isError, events24hQuery.error]);
+
+  useEffect(() => {
+    if (unresolvedCountQuery.isError) console.error("Failed to fetch unresolved-count", unresolvedCountQuery.error);
+  }, [unresolvedCountQuery.isError, unresolvedCountQuery.error]);
+
   const latestTemp = latestQuery.data ?? null;
-  const events = eventsQuery.data ?? null;
-  const isLoading = latestQuery.isLoading || eventsQuery.isLoading;
+  const events24h = events24hQuery.data ?? null;
+  const unresolved = unresolvedCountQuery.data ?? null;
 
-  // Derived values
+  const isLoading =
+    latestQuery.isLoading || events24hQuery.isLoading || unresolvedCountQuery.isLoading;
+
   const tempStatus = latestTemp?.is_abnormal ? "danger" : "normal";
-  const todayTempIssues = events?.total ?? 0;
-  const unhandledTempIssues = events?.unresolved_count ?? 0;
-
+  const todayTempIssues = events24h?.total ?? 0;
+  const unhandledTempIssues = unresolved?.unresolved_count ?? 0;
   const tempColors = {
     normal: "border-blue-300 bg-blue-50",
     warning: "border-yellow-300 bg-yellow-50",
     danger: "border-red-300 bg-red-50",
-  };
+  } as const;
 
   const tempTextColors = {
     normal: "text-blue-600",
     warning: "text-yellow-600",
     danger: "text-red-600",
-  };
+  } as const;
 
   // 로그인되면 홈으로 이동
-  // - USER_TAGGED SSE 이벤트는 SseProvider에서 처리
-  // - AuthProvider의 isTagged 값만 여기서 감지해서 라우팅한다
   useEffect(() => {
     if (isTagged) navigate("/", { replace: true });
   }, [isTagged, navigate]);
@@ -88,7 +105,6 @@ export function CardTaggingScreen() {
         </p>
       </div>
 
-      {/* Right side: Current status summary */}
       <div style={{ minWidth: 400 }}>
         <div className="flex flex-col gap-6">
           {isLoading ? (
@@ -99,7 +115,6 @@ export function CardTaggingScreen() {
             </>
           ) : (
             <>
-              {/* Current Temperature */}
               <div className={`border-2 ${tempColors[tempStatus]} rounded-lg p-8`}>
                 <div className="flex items-center gap-6">
                   <Thermometer className={`w-16 h-16 ${tempTextColors[tempStatus]}`} />
@@ -117,15 +132,18 @@ export function CardTaggingScreen() {
                 </div>
               </div>
 
-              {/* Today's Temp Issues */}
               <div
                 className={`border-2 rounded-lg p-8 ${
-                  todayTempIssues > 0 ? "border-yellow-300 bg-yellow-50" : "border-gray-200 bg-white"
+                  todayTempIssues > 0
+                    ? "border-yellow-300 bg-yellow-50"
+                    : "border-gray-200 bg-white"
                 }`}
               >
                 <div className="flex items-center gap-6">
                   <AlertTriangle
-                    className={`w-16 h-16 ${todayTempIssues > 0 ? "text-yellow-600" : "text-gray-400"}`}
+                    className={`w-16 h-16 ${
+                      todayTempIssues > 0 ? "text-yellow-600" : "text-gray-400"
+                    }`}
                   />
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">금일 온도 이상</div>
@@ -141,18 +159,21 @@ export function CardTaggingScreen() {
                 </div>
               </div>
 
-              {/* Unhandled Temp Issues */}
               <div
                 className={`border-2 rounded-lg p-8 ${
-                  unhandledTempIssues > 0 ? "border-red-300 bg-red-50" : "border-gray-200 bg-white"
+                  unhandledTempIssues > 0
+                    ? "border-red-300 bg-red-50"
+                    : "border-gray-200 bg-white"
                 }`}
               >
                 <div className="flex items-center gap-6">
                   <AlertTriangle
-                    className={`w-16 h-16 ${unhandledTempIssues > 0 ? "text-red-600" : "text-gray-400"}`}
+                    className={`w-16 h-16 ${
+                      unhandledTempIssues > 0 ? "text-red-600" : "text-gray-400"
+                    }`}
                   />
                   <div className="flex-1">
-                    <div className="text-sm text-gray-600 mb-2">미조치 온도 이상</div>
+                    <div className="text-sm text-gray-600 mb-2">미해결 온도 이상</div>
                     <div
                       className={`text-5xl font-bold ${
                         unhandledTempIssues > 0 ? "text-red-700" : "text-gray-400"

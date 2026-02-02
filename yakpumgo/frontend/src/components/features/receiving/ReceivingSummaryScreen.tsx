@@ -78,7 +78,6 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
         <button
           onClick={handleBack}
           className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
-          className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
         >
           Back
         </button>

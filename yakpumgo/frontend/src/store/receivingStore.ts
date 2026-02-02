@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { createStore } from "./createStore";
 
 export interface ScannedItem {
   id: string;
@@ -56,4 +56,4 @@ export const useReceivingStore = createStore<ReceivingState>((set) => ({
       false,
       "resetSession"
     ),
-}));
+}), "ReceivingStore");

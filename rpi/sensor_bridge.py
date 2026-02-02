@@ -9,6 +9,14 @@ class SensorBridge:
         self.timeout = timeout
         self.ser = serial.Serial(port, baud, timeout=timeout)
 
+    def write_line(self, line: str) -> None:
+        data = (line.rstrip("\n") + "\n").encode("utf-8")
+        self.ser.write(data)
+        self.ser.flush()
+
+    def send_unlock(self) -> None:
+        self.write_line("UNLOCK")
+
     def read_line(self) -> str | None:
         line = self.ser.readline()
         if not line:

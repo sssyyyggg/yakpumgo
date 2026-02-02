@@ -1,13 +1,16 @@
 #include <SPI.h>
 #include <MFRC522.h>
 #include <DHT.h>
+#include <Wire.h>
+#include <Adafruit_PWMServoDriver.h>
 #include <SoftwareSerial.h>
+#include <string.h>
 
 #define DHTTYPE DHT11
 const uint8_t DHT_PINS[4] = {2, 3, 4, 5};
 const uint8_t REED_PIN = 8;
 
-const uint8_t SS_PIN  = 10;
+const uint8_t SS_PIN = 10;
 const uint8_t RST_PIN = 9;
 
 const uint8_t PI_RX_PIN = 6;
@@ -20,9 +23,17 @@ DHT dht3(DHT_PINS[2], DHTTYPE);
 DHT dht4(DHT_PINS[3], DHTTYPE);
 
 MFRC522 mfrc522(SS_PIN, RST_PIN);
+Adafruit_PWMServoDriver pwm(0x60);
 
-// ★ RC522용 저속 SPI 설정 (긴 배선 대응)
 static const SPISettings RC522_SPI(62500, MSBFIRST, SPI_MODE0);
+
+const uint8_t SERVO_CH_1 = 0;
+const uint8_t SERVO_CH_2 = 1;
+const uint8_t SERVO_HOME_ANGLE = 0;
+const uint8_t SERVO_OPEN_ANGLE = 90;
+const uint16_t SERVO_MIN_TICK = 110;
+const uint16_t SERVO_MAX_TICK = 510;
+const unsigned long RELOCK_DELAY_MS = 3000;
 
 unsigned long lastSendMs = 0;
 const unsigned long SEND_INTERVAL_MS = 3000;
@@ -39,13 +50,75 @@ unsigned long lastUidEventMs = 0;
 const unsigned long UID_EVENT_COOLDOWN_MS = 800;
 
 bool uartSending = false;
+bool servosOpen = false;
+unsigned long servoOpenedAtMs = 0;
+bool relockArmed = false;
+
+static char piCmdBuf[32];
+static uint8_t piCmdLen = 0;
 
 static void printFloatOrNull(Stream &out, float v) {
   if (isnan(v)) out.print("null");
   else out.print(v, 1);
 }
 
-// ★ RFID 읽기 전체를 "항상" 저속 SPI 트랜잭션으로 감싸기
+static uint16_t angleToPulse(uint8_t deg) {
+  deg = constrain(deg, 0, 180);
+  return SERVO_MIN_TICK + ((uint32_t)(SERVO_MAX_TICK - SERVO_MIN_TICK) * deg) / 180;
+}
+
+static void moveBothServos(uint8_t angle) {
+  uint16_t pulse = angleToPulse(angle);
+  pwm.setPWM(SERVO_CH_1, 0, pulse);
+  pwm.setPWM(SERVO_CH_2, 0, pulse);
+}
+
+static bool isDoorClosed() {
+  return digitalRead(REED_PIN) == LOW;
+}
+
+static void openServos(unsigned long now) {
+  moveBothServos(SERVO_OPEN_ANGLE);
+  servosOpen = true;
+  servoOpenedAtMs = now;
+  relockArmed = false;
+  Serial.println("SERVO OPEN (90deg)");
+}
+
+static void handlePiCommand(const char *cmd, unsigned long now, bool doorClosed) {
+  if (strcmp(cmd, "UNLOCK") == 0) {
+    if (servosOpen) {
+      Serial.println("UNLOCK SKIPPED (already open)");
+      return;
+    }
+    if (!doorClosed) {
+      Serial.println("UNLOCK SKIPPED (door already open)");
+      return;
+    }
+    openServos(now);
+    return;
+  }
+  Serial.print("PI CMD UNKNOWN: ");
+  Serial.println(cmd);
+}
+
+static void pollPiCommands(unsigned long now, bool doorClosed) {
+  while (piSerial.available() > 0) {
+    char c = (char)piSerial.read();
+    if (c == '\n' || c == '\r') {
+      if (piCmdLen > 0) {
+        piCmdBuf[piCmdLen] = '\0';
+        handlePiCommand(piCmdBuf, now, doorClosed);
+        piCmdLen = 0;
+      }
+      continue;
+    }
+    if (piCmdLen < (sizeof(piCmdBuf) - 1)) {
+      piCmdBuf[piCmdLen++] = c;
+    }
+  }
+}
+
 String readRfidUidIfPresentStable() {
   String uid = "";
 
@@ -71,7 +144,6 @@ String readRfidUidIfPresentStable() {
 
   mfrc522.PICC_HaltA();
   mfrc522.PCD_StopCrypto1();
-
   SPI.endTransaction();
   return uid;
 }
@@ -79,6 +151,12 @@ String readRfidUidIfPresentStable() {
 void setup() {
   Serial.begin(9600);
   piSerial.begin(9600);
+
+  Wire.begin();
+  pwm.begin();
+  pwm.setPWMFreq(50);
+  delay(10);
+  moveBothServos(SERVO_HOME_ANGLE);
 
   pinMode(REED_PIN, INPUT_PULLUP);
 
@@ -99,7 +177,6 @@ void setup() {
   delay(50);
   mfrc522.PCD_SetAntennaGain(mfrc522.RxGain_max);
 
-  // VersionReg 확인도 트랜잭션으로
   SPI.beginTransaction(RC522_SPI);
   byte v = mfrc522.PCD_ReadRegister(mfrc522.VersionReg);
   SPI.endTransaction();
@@ -112,14 +189,29 @@ void setup() {
   Serial.println("BOOT OK");
   Serial.print("RC522 VersionReg=");
   Serial.println(v);
-
-  Serial.println("RFID: tap a card now (remove and tap again if not detected)");
+  Serial.println("RFID: tap a card to unlock; relock waits for door-closed after 3s");
 }
 
 void loop() {
   unsigned long now = millis();
+  bool doorClosed = isDoorClosed();
 
-  // ---------------- RFID ----------------
+  pollPiCommands(now, doorClosed);
+
+  if (servosOpen) {
+    if (!relockArmed && (now - servoOpenedAtMs >= RELOCK_DELAY_MS)) {
+      relockArmed = true;
+      Serial.println("RELOCK ARMED (waiting door closed)");
+    }
+
+    if (relockArmed && doorClosed) {
+      moveBothServos(SERVO_HOME_ANGLE);
+      servosOpen = false;
+      relockArmed = false;
+      Serial.println("SERVO HOME (door closed)");
+    }
+  }
+
   if (!uartSending && (now - lastRfidPollMs >= RFID_POLL_MS)) {
     lastRfidPollMs = now;
 
@@ -128,9 +220,6 @@ void loop() {
       lastUid = uid;
       lastUidSeenMs = now;
 
-      // ★ 이벤트 조건 단순/정확화:
-      // - UID가 바뀌었거나
-      // - 같은 UID라도 cooldown 지났으면 다시 이벤트
       if (uid != lastEventUid || (now - lastUidEventMs) >= UID_EVENT_COOLDOWN_MS) {
         lastEventUid = uid;
         lastUidEventMs = now;
@@ -145,12 +234,10 @@ void loop() {
     }
   }
 
-  // UID hold 만료
   if (lastUid.length() > 0 && (now - lastUidSeenMs) > UID_HOLD_MS) {
     lastUid = "";
   }
 
-  // ---------------- Telemetry ----------------
   if (now - lastSendMs >= SEND_INTERVAL_MS) {
     lastSendMs = now;
     uartSending = true;
@@ -164,8 +251,7 @@ void loop() {
     float h4 = dht4.readHumidity();
     float t4 = dht4.readTemperature();
 
-    int reedRaw = digitalRead(REED_PIN);
-    bool doorClosed = (reedRaw == LOW);
+    int reedRaw = doorClosed ? LOW : HIGH;
 
     piSerial.print("{\"type\":\"telemetry\",\"ms\":");
     piSerial.print(now);
@@ -184,8 +270,13 @@ void loop() {
     piSerial.print("}");
 
     piSerial.print(",\"rfid\":{\"uid\":");
-    if (lastUid.length() == 0) piSerial.print("null");
-    else { piSerial.print("\""); piSerial.print(lastUid); piSerial.print("\""); }
+    if (lastUid.length() == 0) {
+      piSerial.print("null");
+    } else {
+      piSerial.print("\"");
+      piSerial.print(lastUid);
+      piSerial.print("\"");
+    }
     piSerial.println("}}");
 
     uartSending = false;

@@ -1,7 +1,28 @@
 import { useState } from 'react';
-import { ArrowLeft, Package, AlertTriangle, Shield, Clock, Trash2, CreditCard, CheckCircle } from 'lucide-react';
-import { InboundCommitIn, commitInbound } from '@/api/inbound'; // 추가
-import { useAuth } from '@/providers/AuthProvider'; // 추가
+import { ArrowLeft, Package, AlertTriangle, Shield, Clock, Trash2, CreditCard, CheckCircle, Check } from 'lucide-react';
+import { InboundCommitIn, commitInbound } from '@/api/inbound';
+import { useAuth } from '@/providers/AuthProvider';
+
+// Translation map for backend messages
+const translatedMessages: { [key: string]: string } = {
+  "VALIDATION_FAILED": "유효성 검사에 실패했습니다.",
+  "BARCODE_NOT_FOUND": "바코드가 등록되어 있지 않습니다.",
+  "expiry_date is in the past": "유효기한이 이미 지났습니다.",
+  "No details available.": "상세 정보 없음",
+  "Unknown error occurred": "알 수 없는 오류가 발생했습니다.",
+  "Field required": "필수 필드입니다.",
+  "value is not a valid enumeration member; permitted: 'INBOUND', 'OUTBOUND', 'MANAGE'": "유효하지 않은 선택 값입니다. 허용된 값: INBOUND, OUTBOUND, MANAGE",
+  // Add other messages as needed
+};
+
+const translateMessage = (message: string | undefined): string => {
+  if (!message) return "";
+  // Check if message looks like a Pydantic error message
+  if (message.startsWith("value is not a valid enumeration member; permitted:")) {
+    return "유효하지 않은 선택 값입니다. 허용된 값: INBOUND, OUTBOUND, MANAGE";
+  }
+  return translatedMessages[message] || message;
+};
 
 interface ScannedItem {
   id: string;
@@ -29,11 +50,9 @@ interface ReceivingSummaryScreenProps {
 }
 
 export function ReceivingSummaryScreen({ items, onBack, onConfirm, sessionId }: ReceivingSummaryScreenProps) {
-  const { user } = useAuth(); // Moved hook to top level
-  console.log("[ReceivingSummaryScreen] Component rendered. User from useAuth():", user); // 디버깅용 로그 추가
-
+  const { currentUser } = useAuth();
   const [isConfirmed, setIsConfirmed] = useState(false);
-  const [isTagging, setIsTagging] = useState(false);
+  // const [isTagging, setIsTagging] = useState(false); // Removed isTagging state
 
   // Add safety check for items
   const safeItems = items || [];
@@ -53,7 +72,7 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm, sessionId }: 
       alert('요약 로그 확인 체크박스를 선택해주세요.');
       return;
     }
-    setIsTagging(true); // Show card tagging overlay
+    // setIsTagging(true); // Removed setIsTagging(true)
 
     try {
       const inboundItems: InboundCommitIn['items'] = receivingItems.map(item => ({
@@ -63,11 +82,10 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm, sessionId }: 
         note: item.disposalMemo || item.lotNumber, // Use disposalMemo or lotNumber as note
       }));
 
-      const authUser = user;
-      if (!authUser || !authUser.id) {
+      if (!currentUser || !currentUser.id) {
         throw new Error('사용자 ID를 찾을 수 없습니다.');
       }
-      const currentUserId = authUser.id;
+      const currentUserId = currentUser.id;
 
       const payload: InboundCommitIn = {
         session_id: sessionId,
@@ -79,27 +97,20 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm, sessionId }: 
       console.log('Commit Inbound Result:', result);
       alert(`입고가 성공적으로 확정되었습니다. 총 ${result.created_count}건 처리.`);
       onConfirm(); // Navigate to main screen
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to commit inbound items:', error);
-      alert('입고 확정 중 오류가 발생했습니다: ' + (error as Error).message);
+      console.error('Error Detail:', error.detail); // Log the detail object
+
+      const detailString = error.detail ? JSON.stringify(error.detail, null, 2) : translateMessage("No details available.");
+      
+      alert(`입고 확정 중 오류가 발생했습니다: ${translateMessage(error.message || "Unknown error occurred")}\n\n상세 정보:\n${detailString}`);
     } finally {
-      setIsTagging(false);
+      // setIsTagging(false); // Removed setIsTagging(false)
     }
   };
 
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
-      {/* 카드 태깅 중 오버레이 */}
-      {isTagging && (
-        <div className="fixed inset-0 bg-white bg-opacity-95 flex items-center justify-center z-50">
-          <div className="text-center">
-            <CreditCard className="w-20 h-20 mx-auto mb-4 text-blue-600 animate-pulse" />
-            <p className="text-2xl font-bold mb-2">카드를 태깅해주세요</p>
-            <p className="text-gray-600 text-lg">입고 확정을 위해 RFID 카드를 태깅하세요</p>
-          </div>
-        </div>
-      )}
-
       {/* 상단 헤더 */}
       <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
         <div className="flex items-center gap-3">
@@ -290,18 +301,18 @@ export function ReceivingSummaryScreen({ items, onBack, onConfirm, sessionId }: 
       <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
         <button
           onClick={onBack}
-          disabled={isTagging}
+          disabled={false} // isTagging removed
           className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100 disabled:bg-gray-200"
         >
           이전
         </button>
         <button
           onClick={handleConfirm}
-          disabled={!isConfirmed || isTagging}
-          className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+          disabled={!isConfirmed} // isTagging removed
+          className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"
         >
-          <CreditCard className="w-6 h-6" />
-          카드 태깅하고 확정
+          <Check className="w-6 h-6" /> {/* Icon changed */}
+          확정 {/* Text changed */}
         </button>
       </div>
     </div>

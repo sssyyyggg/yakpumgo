@@ -98,17 +98,28 @@ async function fetchAPI<T>(endpoint: string, options: RequestInit = {}): Promise
     const response = await fetch(url, {
       ...options,
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
         ...options.headers,
       },
     });
 
     if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({ detail: 'Unknown error occurred' }));
-      throw new Error(errorBody.detail || `HTTP error! status: ${response.status}`);
+      const errorBody = await response.json().catch(() => ({
+        detail: { code: "UNKNOWN_ERROR", message: "Unknown error occurred" },
+      }));
+
+      // Create a more structured error
+      const error: any = new Error(
+        errorBody.detail?.code ||
+          errorBody.detail?.message ||
+          errorBody.detail ||
+          `HTTP error! status: ${response.status}`
+      );
+      error.detail = errorBody.detail; // Attach the full detail object
+      throw error;
     }
 
-    return await response.json() as T;
+    return (await response.json()) as T;
   } catch (error) {
     console.error(`API call to ${url} failed:`, error);
     throw error;

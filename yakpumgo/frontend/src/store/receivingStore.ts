@@ -1,3 +1,5 @@
+// src/store/receivingStore.ts
+// src/store/receivingStore.ts
 import { createStore } from "./createStore";
 
 export interface ScannedItem {

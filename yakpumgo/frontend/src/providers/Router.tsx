@@ -1,3 +1,4 @@
+// src/providers/Router.tsx (또는 Router 파일)
 import { createBrowserRouter, RouterProvider, Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "./AuthProvider";
 
@@ -22,13 +23,9 @@ import { ReceivingSummaryScreen } from "@/components/features/receiving/Receivin
 import { TemperatureDashboardScreen } from "@/components/features/temperature/TemperatureDashboardScreen";
 import { TemperatureAlertDetailScreen } from "@/components/features/temperature/TemperatureAlertDetailScreen";
 
-// A component to protect routes that require authentication.
-// It checks if the user is "tagged" (logged in) and redirects to the login page if not.
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isTagged } = useAuth();
-  if (!isTagged) {
-    return <Navigate to="/login" replace />;
-  }
+  if (!isTagged) return <Navigate to="/login" replace />;
   return <>{children}</>;
 };
 
@@ -36,10 +33,8 @@ const router = createBrowserRouter([
   {
     element: <MainLayout />,
     children: [
-      {
-        path: "/login",
-        element: <CardTaggingScreen />,
-      },
+      { path: "/login", element: <CardTaggingScreen /> },
+
       {
         path: "/",
         element: (
@@ -47,87 +42,30 @@ const router = createBrowserRouter([
             <Outlet />
           </ProtectedRoute>
         ),
-        // These nested routes will be rendered inside the protected Outlet
         children: [
-          {
-            path: "",
-            element: <HomeScreen />,
-          },
-          {
-            path: "dispensing",
-            element: <DispensingScreen />,
-          },
-          {
-            path: "inventory",
-            element: <InventoryScreen />,
-          },
-          {
-            path: "admin",
-            element: <AdminScreen />,
-          },
-          {
-              path: "daily-inventory",
-              element: <DailyInventoryScreen />,
-          },
-          {
-              path: "dispensing-summary",
-              element: <DispensingSummaryScreen />,
-          },
-          {
-              path: "disposal-list",
-              element: <DisposalListScreen />,
-          },
-          {
-              path: "expiry-management",
-              element: <ExpiryManagementScreen />,
-          },
-          {
-              path: "handover",
-              element: <HandoverScreen />,
-          },
-          {
-              path: "handover-change",
-              element: <HandoverChangeScreen />,
-          },
-          {
-              path: "item-edit",
-              element: <ItemEditScreen />,
-          },
-          {
-              path: "logs",
-              element: <LogViewerScreen />,
-          },
-          {
-              path: "management",
-              element: <ManagementScreen />,
-          },
-          {
-              path: "narcotic-locker",
-              element: <NarcoticLockerScreen />,
-          },
-          {
-              path: "receiving-scan",
-              element: <ReceivingScanScreen />,
-          },
-          {
-              path: "receiving-summary",
-              element: <ReceivingSummaryScreen />,
-          },
-          {
-              path: "temperature-dashboard",
-              element: <TemperatureDashboardScreen />,
-          },
-          {
-              path: "temperature-alert",
-              element: <TemperatureAlertDetailScreen />,
-          },
+          { path: "", element: <HomeScreen /> },
+          { path: "dispensing", element: <DispensingScreen /> },
+          { path: "inventory", element: <InventoryScreen /> },
+          { path: "admin", element: <AdminScreen /> },
+          { path: "daily-inventory", element: <DailyInventoryScreen /> },
+          { path: "dispensing-summary", element: <DispensingSummaryScreen /> },
+          { path: "disposal-list", element: <DisposalListScreen /> },
+          { path: "expiry-management", element: <ExpiryManagementScreen /> },
+          { path: "handover", element: <HandoverScreen /> },
+          { path: "handover-change", element: <HandoverChangeScreen /> },
+          { path: "item-edit", element: <ItemEditScreen /> },
+          { path: "logs", element: <LogViewerScreen /> },
+          { path: "management", element: <ManagementScreen /> },
+          { path: "narcotic-locker", element: <NarcoticLockerScreen /> },
+          { path: "receiving-scan", element: <ReceivingScanScreen /> },
+          { path: "receiving-summary", element: <ReceivingSummaryScreen /> },
+          { path: "temperature-dashboard", element: <TemperatureDashboardScreen /> },
+          { path: "temperature/events/:eventId", element: <TemperatureAlertDetailScreen /> },
         ],
       },
-      {
-        path: "*",
-        element: <Navigate to="/login" replace />,
-      },
-    ]
+
+      { path: "*", element: <Navigate to="/login" replace /> },
+    ],
   },
 ]);
 

@@ -1,3 +1,4 @@
+// src/components/features/temperature/TemperatureAlertModal.tsx
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Thermometer, Clock, X, ChevronRight } from "lucide-react";
 import { motion } from "motion/react";
@@ -14,8 +15,10 @@ export function TemperatureAlertModal() {
 
   const [autoCloseTimer, setAutoCloseTimer] = useState(30);
 
-  // 알림 없으면 모달 자체를 안 띄움
-  const hasAlerts = useMemo(() => Array.isArray(alerts) && alerts.length > 0, [alerts]);
+  const hasAlerts = useMemo(
+    () => Array.isArray(alerts) && alerts.length > 0,
+    [alerts]
+  );
 
   useEffect(() => {
     if (!isOpen || !hasAlerts) return;
@@ -35,7 +38,7 @@ export function TemperatureAlertModal() {
     return () => clearInterval(interval);
   }, [isOpen, hasAlerts, close]);
 
-  if (!isOpen || !hasAlerts) return null;
+  if (!isOpen) return null;
 
   const getEventMeta = (eventType: EventType) => {
     if (eventType === "TEMP_HIGH") {
@@ -66,17 +69,21 @@ export function TemperatureAlertModal() {
     return `${mins}분`;
   };
 
-  const headMeta = getEventMeta(alerts[0].event_type as EventType);
+  const headMeta = hasAlerts
+    ? getEventMeta(alerts[0].event_type as EventType)
+    : {
+        title: "알림",
+        bg: "bg-gray-50",
+        border: "border-gray-300",
+        text: "text-gray-800",
+        badge: "bg-gray-700",
+        button: "bg-gray-700 hover:bg-gray-800",
+      };
 
   return (
     <div className="fixed inset-0 z-50">
-      {/* Overlay */}
-      <div
-        className="absolute inset-0 bg-black/60"
-        onClick={close}
-      />
+      <div className="absolute inset-0 bg-black/60" onClick={close} />
 
-      {/* Modal */}
       <div className="absolute inset-0 flex items-center justify-center p-4">
         <motion.div
           initial={{ scale: 0.96, opacity: 0 }}
@@ -85,7 +92,6 @@ export function TemperatureAlertModal() {
           className={`w-full max-w-3xl ${headMeta.bg} border-2 ${headMeta.border} rounded-2xl shadow-2xl overflow-hidden`}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Header */}
           <div className={`flex items-center justify-between p-5 border-b ${headMeta.border}`}>
             <div className="flex items-center gap-3">
               <div className={`p-2 ${headMeta.badge} rounded-xl`}>
@@ -96,7 +102,9 @@ export function TemperatureAlertModal() {
                   온도 이상 알림 <span className="text-gray-700">({alerts.length}건)</span>
                 </h2>
                 <p className="text-sm text-gray-600">
-                  {isTagged ? "확인 후 조치를 입력해주세요." : "열람만 가능합니다. 태깅 후 조치 입력이 가능합니다."}
+                  {isTagged
+                    ? "확인 후 조치를 입력해주세요."
+                    : "열람만 가능합니다. 태깅 후 조치 입력이 가능합니다."}
                 </p>
               </div>
             </div>
@@ -106,85 +114,100 @@ export function TemperatureAlertModal() {
             </button>
           </div>
 
-          {/* Body */}
           <div className="p-5 max-h-[70vh] overflow-y-auto space-y-3">
-            {alerts.map((alert) => {
-              const meta = getEventMeta(alert.event_type as EventType);
+            {!hasAlerts ? (
+              <div className="bg-white border border-gray-300 rounded-xl p-6 text-center">
+                <p className="font-bold text-gray-800 text-lg">현재 온도 알림이 없습니다</p>
+                <p className="text-sm text-gray-600 mt-2">
+                  이상 이벤트가 발생하면 여기에서 확인할 수 있어요.
+                </p>
+              </div>
+            ) : (
+              <>
+                {alerts.map((alert) => {
+                  const meta = getEventMeta(alert.event_type as EventType);
 
-              return (
-                <div
-                  key={alert.event_id}
-                  className={`bg-white border ${meta.border} rounded-xl p-4`}
-                >
-                  {/* Top row */}
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className={`inline-flex items-center px-2 py-1 text-xs font-bold text-white rounded ${meta.badge}`}>
-                          {meta.title}
-                        </span>
-                        <div className={`font-bold ${meta.text} truncate`}>
-                          {alert.label ?? meta.title} · {alert.start_temperature.toFixed(1)}°C
+                  return (
+                    <div
+                      key={alert.event_id}
+                      className={`bg-white border ${meta.border} rounded-xl p-4`}
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`inline-flex items-center px-2 py-1 text-xs font-bold text-white rounded ${meta.badge}`}
+                            >
+                              {meta.title}
+                            </span>
+                            <div className={`font-bold ${meta.text} truncate`}>
+                              {alert.label ?? meta.title} ·{" "}
+                              {alert.start_temperature.toFixed(1)}°C
+                            </div>
+                          </div>
+                          <div className="text-xs text-gray-500 mt-1">
+                            상태:{" "}
+                            <span className="font-semibold text-gray-700">
+                              {alert.status}
+                            </span>
+                          </div>
+                        </div>
+
+                        {isTagged && (
+                          <button
+                            onClick={() => {
+                              close();
+                              navigate(`/temperature/events/${alert.event_id}`);
+                            }}
+                            className={`shrink-0 inline-flex items-center gap-1 px-3 py-2 ${meta.button} text-white rounded-lg font-semibold text-sm`}
+                          >
+                            조치 입력
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-sm">
+                        <div className="flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-gray-500" />
+                          <div>
+                            <div className="text-xs text-gray-500">발생 시각</div>
+                            <div className="font-semibold">
+                              {new Date(alert.start_recorded_at).toLocaleString("ko-KR")}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <AlertTriangle className="w-4 h-4 text-gray-500" />
+                          <div>
+                            <div className="text-xs text-gray-500">이탈 지속</div>
+                            <div className="font-semibold">
+                              {formatDuration(alert.duration_seconds)}
+                            </div>
+                          </div>
                         </div>
                       </div>
-                      <div className="text-xs text-gray-500 mt-1">
-                        상태: <span className="font-semibold text-gray-700">{alert.status}</span>
-                      </div>
-                    </div>
 
-                    {isTagged && (
-                      <button
-                        onClick={() => {
-                          close();
-                          navigate(`/temperature/alerts/${alert.event_id}`);
-                        }}
-                        className={`shrink-0 inline-flex items-center gap-1 px-3 py-2 ${meta.button} text-white rounded-lg font-semibold text-sm`}
-                      >
-                        조치 입력
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Info row */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-sm">
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-gray-500" />
-                      <div>
-                        <div className="text-xs text-gray-500">발생 시각</div>
-                        <div className="font-semibold">
-                          {new Date(alert.start_recorded_at).toLocaleString("ko-KR")}
+                      {!isTagged && (
+                        <div className="mt-3 text-xs text-gray-500">
+                          ※ 태깅 후에만 조치 입력이 가능합니다.
                         </div>
-                      </div>
+                      )}
                     </div>
+                  );
+                })}
 
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-gray-500" />
-                      <div>
-                        <div className="text-xs text-gray-500">이탈 지속</div>
-                        <div className="font-semibold">{formatDuration(alert.duration_seconds)}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 미태깅 안내 (카드 내부에서도 한 번 더) */}
-                  {!isTagged && (
-                    <div className="mt-3 text-xs text-gray-500">
-                      ※ 태깅 후에만 조치 입력이 가능합니다.
-                    </div>
-                  )}
+                <div className="text-center text-sm text-gray-600 pt-2">
+                  <p>
+                    <span className="font-bold text-gray-800">{autoCloseTimer}초</span>{" "}
+                    후 자동으로 닫힙니다
+                  </p>
                 </div>
-              );
-            })}
-
-            <div className="text-center text-sm text-gray-600 pt-2">
-              <p>
-                <span className="font-bold text-gray-800">{autoCloseTimer}초</span> 후 자동으로 닫힙니다
-              </p>
-            </div>
+              </>
+            )}
           </div>
 
-          {/* Footer */}
           <div className="p-5 border-t border-gray-200 bg-white/60">
             <button
               onClick={close}

@@ -386,3 +386,49 @@ def get_inventory_instances_by_item(db: Session, item_id: int, limit: int = 200)
         """
     )
     return db.execute(q, {"item_id": item_id, "limit": limit}).mappings().all()
+
+
+def get_inventory_meta_by_barcodes(db: Session, barcode_ids: list[str]) -> list[dict]:
+    """
+    barcode_id -> instance_id, item_id, capacity
+    """
+    if not barcode_ids:
+        return []
+
+    q = text(
+        """
+        SELECT
+            i.barcode_id::text AS barcode_id,
+            i.instance_id::bigint AS instance_id,
+            i.item_id::bigint AS item_id,
+            im.capacity::float AS capacity
+        FROM ypg_db_dev.inventory i
+        JOIN ypg_db_dev.item_master im ON im.item_id = i.item_id
+        WHERE i.barcode_id = ANY(:barcode_ids)
+        """
+    )
+    rows = db.execute(q, {"barcode_ids": barcode_ids}).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def bulk_update_inventory_remaining_values(db: Session, updates: list[dict]):
+    """
+    updates = [{"instance_id": 1, "remaining_value": 10.0}, ...]
+    """
+    if not updates:
+        return
+
+    case_sql = "CASE instance_id\n" + "\n".join(
+        [f"  WHEN {int(u['instance_id'])} THEN {float(u['remaining_value'])}" for u in updates]
+    ) + "\nEND"
+
+    ids = [int(u["instance_id"]) for u in updates]
+
+    q = text(
+        f"""
+        UPDATE ypg_db_dev.inventory
+        SET remaining_value = {case_sql}
+        WHERE instance_id = ANY(:ids)
+        """
+    )
+    db.execute(q, {"ids": ids})

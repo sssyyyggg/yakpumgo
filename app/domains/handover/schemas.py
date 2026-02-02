@@ -48,6 +48,10 @@ class DiffItemOut(BaseModel):
     system_remaining_value: int
     counted_remaining_value: int
 
+class HandoverRemainingUpdateIn(BaseModel):
+    barcode_id: str
+    remaining_percent: float = Field(ge=0, le=100)
+
 
 class HandoverConfirmIn(BaseModel):
     session_id: str
@@ -56,6 +60,9 @@ class HandoverConfirmIn(BaseModel):
     to_user_id: int
     tag_id: str
     scanned_barcode_ids: list[str] = Field(default_factory=list)
+
+    remaining_updates: list[HandoverRemainingUpdateIn] = Field(default_factory=list)
+
     memo: Optional[str] = None
     summary: Optional[str] = None
 

@@ -41,6 +41,7 @@ def handover_confirm(payload: HandoverConfirmIn, db: Session = Depends(get_db)):
         to_user_id=payload.to_user_id,
         tag_id=payload.tag_id,
         scanned_barcode_ids=payload.scanned_barcode_ids,
+        remaining_updates=payload.remaining_updates,
         memo=payload.memo,
         summary=payload.summary,
     )

@@ -10,7 +10,7 @@ class LogSummaryOut(BaseModel):
     date: date
     totalSessions: int
     inboundSessions: int
-    dispenseSessions: int
+    outboundSessions: int
     temperatureEvents: int
     errors: int = 0
 

@@ -17,6 +17,7 @@ from app.domains.handover.schemas import (
     HandoverDetailOut,
     HandoverInventoryItemOut,
     HandoverInventoryInstanceOut,
+    HandoverRemainingUpdateIn,
 )
 from app.domains.sessions import repository as sessions_repository
 
@@ -46,11 +47,8 @@ def _apply_scan_enrichment(
     out.expiry_warn_days = warn_days
 
     if not detail:
-        # inventory에서 못 찾으면 사실상 NOT_FOUND에 가깝지만,
-        # 기존 로직을 안 깨기 위해 그대로 두고 보강 필드만 비움
         return out
 
-    # expires_at timezone naive 대비
     exp = detail.get("expires_at")
     if exp is not None and exp.tzinfo is None:
         exp = exp.replace(tzinfo=UTC)
@@ -62,10 +60,8 @@ def _apply_scan_enrichment(
     is_expiring = bool(exp and (now <= exp < cutoff))
 
     has_disposal_done = bool(detail.get("has_disposal_done"))
-    # ✅ 옵션2: 만료 + 미폐기완료
     is_disposal_pending = bool(is_expired and (not has_disposal_done))
 
-    # Out에 채우기
     out.instance_id = int(detail["instance_id"]) if detail.get("instance_id") is not None else None
     out.unit = str(detail["unit"]) if detail.get("unit") is not None else None
     out.expires_at = exp
@@ -82,7 +78,6 @@ def _apply_scan_enrichment(
     out.is_expiring = is_expiring
     out.is_disposal_pending = is_disposal_pending
 
-    # item_id/item_name은 기존 로직에서 이미 채우지만, 혹시라도 없는 경우 대비 보강
     if out.item_id is None and detail.get("item_id") is not None:
         out.item_id = int(detail["item_id"])
     if out.item_name is None and detail.get("item_name") is not None:
@@ -95,7 +90,6 @@ def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) 
     total_count = repository.get_inventory_total_count(db)
     scanned_uniq = _dedupe_keep_order(scanned_barcode_ids)
 
-    # DUPLICATE
     if barcode_id in scanned_uniq:
         inv = repository.get_inventory_by_barcode(db, barcode_id)
         out = HandoverScanValidateOut(
@@ -118,7 +112,6 @@ def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) 
         )
         return _apply_scan_enrichment(db, out=out)
 
-    # OK
     out = HandoverScanValidateOut(
         status="OK",
         barcode_id=barcode_id,
@@ -138,6 +131,7 @@ def confirm_handover(
     to_user_id: int,
     tag_id: str,
     scanned_barcode_ids: list[str],
+    remaining_updates: list[HandoverRemainingUpdateIn],
     memo: Optional[str],
     summary: Optional[str],
 ) -> HandoverConfirmOut:
@@ -171,11 +165,48 @@ def confirm_handover(
                 detail={"code": "INVENTORY_MISSING", "msg": "전수조사 누락 바코드가 존재함", "data": {"barcodes": missing}},
             )
 
+        if remaining_updates:
+            update_map = {u.barcode_id: float(u.remaining_percent) for u in remaining_updates}
+
+            # 잔량 업데이트는 스캔된 바코드에 대해서만 허용
+            invalid = [b for b in update_map.keys() if b not in scanned_set]
+            if invalid:
+                raise HTTPException(
+                    status_code=400,
+                    detail={"code": "REMAINING_UPDATE_INVALID", "msg": "잔량 업데이트에 스캔되지 않은 바코드가 포함됨", "data": {"barcodes": invalid}},
+                )
+
+            metas = repository.get_inventory_meta_by_barcodes(db, list(update_map.keys()))
+            meta_by_barcode = {m["barcode_id"]: m for m in metas}
+
+            meta_missing = [b for b in update_map.keys() if b not in meta_by_barcode]
+            if meta_missing:
+                raise HTTPException(
+                    status_code=400,
+                    detail={"code": "REMAINING_META_MISSING", "msg": "잔량 업데이트 메타 조회 실패 바코드가 존재함", "data": {"barcodes": meta_missing}},
+                )
+
+            updates = []
+            for barcode_id, percent in update_map.items():
+                m = meta_by_barcode[barcode_id]
+                capacity = float(m["capacity"] or 0.0)
+                remaining_value = capacity * (percent / 100.0)
+                updates.append(
+                    {
+                        "instance_id": int(m["instance_id"]),
+                        "remaining_value": float(remaining_value),
+                    }
+                )
+
+            repository.bulk_update_inventory_remaining_values(db, updates)
+
+        # 1) inventory_check 생성
         check_row = repository.create_inventory_check(db, session_id=session_id, user_id=to_user_id)
         if not check_row:
             raise HTTPException(status_code=500, detail="Failed to create inventory_check")
         check_id = int(check_row["check_id"])
 
+        # 2) check_line 생성
         system_rows = repository.get_system_count_by_item(db)
         counted_rows = repository.get_counted_count_by_item_from_scanned(db, scanned_uniq)
         counted_map = {int(rw["item_id"]): int(rw["cnt"]) for rw in counted_rows}
@@ -211,6 +242,7 @@ def confirm_handover(
 
         repository.create_inventory_check_lines(db, check_id=check_id, lines=lines)
 
+        # 3) 책임 인계 처리
         cur = repository.get_current_responsibility(db)
         if cur is not None:
             repository.end_current_responsibility(db, responsibility_id=int(cur["responsibility_id"]))
@@ -224,6 +256,7 @@ def confirm_handover(
             summary=final_summary,
         )
 
+        # 4) 세션 종료
         finished = sessions_repository.finish_session(db, session_id=session_id, user_id=user_id)
         if finished is None:
             raise HTTPException(status_code=400, detail="Session not found or already ended")

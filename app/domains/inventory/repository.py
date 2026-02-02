@@ -4,22 +4,6 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 
-LATEST_POLICY_SQL = """
-SELECT expiry_warn_days::int AS expiry_warn_days
-FROM policy_log
-WHERE is_active = true
-ORDER BY created_at DESC
-LIMIT 1
-"""
-
-
-def fetch_latest_expiry_warn_days(db: Session) -> int:
-    row = db.execute(text(LATEST_POLICY_SQL)).mappings().first()
-    if not row or row.get("expiry_warn_days") is None:
-        return 30  # fallback
-    return int(row["expiry_warn_days"])
-
-
 EXISTS_SQL = "SELECT 1 FROM inventory WHERE instance_id = :instance_id"
 
 
@@ -173,7 +157,6 @@ def list_inventory_items(
             m.is_controlled,
             m.method,
 
-            -- UI 뱃지/필터용: 경과/폐기대기만
             (i.expires_at IS NOT NULL AND i.expires_at < now()) AS is_expired,
             {queue_cond} AS is_disposal_pending
 
@@ -187,7 +170,6 @@ def list_inventory_items(
     ).mappings().all()
 
     return total, [dict(r) for r in rows]
-
 
 
 def fetch_item_detail(db: Session, item_id: int):
@@ -276,35 +258,60 @@ def fetch_instance_detail(db: Session, instance_id: int) -> dict | None:
     return dict(row) if row else None
 
 
-def fetch_instances_by_barcodes(db: Session, barcode_ids: list[str]) -> list[dict]:
-    if not barcode_ids:
+def fetch_instances_for_stocktake(db: Session, instance_ids: list[int]) -> list[dict]:
+    if not instance_ids:
         return []
-
-    sql = """
-    SELECT
-      i.instance_id,
-      i.barcode_id,
-      i.item_id,
-      m.item_name,
-      m.unit,
-      i.remaining_value,
-      i.expires_at,
-      i.is_opened,
-      i.opened_at,
-      i.note,
-      m.is_controlled,
-      m.method,
-      EXISTS (
-        SELECT 1 FROM outbound_history oh
-        WHERE oh.instance_id = i.instance_id
-          AND oh.disposal_at IS NOT NULL
-      ) AS has_disposal_done
-    FROM inventory i
-    JOIN item_master m ON m.item_id = i.item_id
-    WHERE i.barcode_id = ANY(CAST(:barcode_ids AS text[]))
-    """
-    rows = db.execute(text(sql), {"barcode_ids": barcode_ids}).mappings().all()
+    rows = db.execute(
+        text("""
+        SELECT
+            i.instance_id,
+            i.item_id,
+            m.capacity
+        FROM inventory i
+        JOIN item_master m ON m.item_id = i.item_id
+        WHERE i.instance_id = ANY(CAST(:ids AS bigint[]))
+        """),
+        {"ids": instance_ids},
+    ).mappings().all()
     return [dict(r) for r in rows]
+
+
+def count_inventory_by_item_ids(db: Session, item_ids: list[int]) -> dict[int, int]:
+    if not item_ids:
+        return {}
+    rows = db.execute(
+        text("""
+        SELECT item_id::int AS item_id, COUNT(*)::int AS cnt
+        FROM inventory
+        WHERE item_id = ANY(CAST(:item_ids AS bigint[]))
+        GROUP BY item_id
+        """),
+        {"item_ids": item_ids},
+    ).mappings().all()
+    return {int(r["item_id"]): int(r["cnt"]) for r in rows}
+
+
+def bulk_update_remaining_values(db: Session, updates: list[dict]):
+    """
+    updates = [{"instance_id": 1, "remaining_value": 10.0}, ...]
+    """
+    if not updates:
+        return
+
+    case_sql = "CASE instance_id\n" + "\n".join(
+        [f"  WHEN {int(u['instance_id'])} THEN {float(u['remaining_value'])}" for u in updates]
+    ) + "\nEND"
+
+    ids = [int(u["instance_id"]) for u in updates]
+
+    db.execute(
+        text(f"""
+        UPDATE inventory
+        SET remaining_value = {case_sql}
+        WHERE instance_id = ANY(CAST(:ids AS bigint[]))
+        """),
+        {"ids": ids},
+    )
 
 
 def insert_inventory_check(db: Session, session_id: str, user_id: int) -> int:

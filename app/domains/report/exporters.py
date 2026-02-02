@@ -1,16 +1,74 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone, timedelta
+from typing import Any
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
 
 KST = timezone(timedelta(hours=9))
 
+# =========================
+#  표시/포맷 매핑 (KO)
+# =========================
+BOOL_KO = {True: "예", False: "아니오", None: ""}
 
-def to_excel_value(v):
+# 업무적으로 is_opened는 개봉/미개봉이 직관적
+OPENED_KO = {True: "개봉", False: "미개봉", None: ""}
+
+EVENT_TYPE_KO = {
+    "TEMP_HIGH": "고온 이탈",
+    "TEMP_LOW": "저온 이탈",
+}
+
+ACTION_TYPE_KO = {
+    "DOOR": "문 열림/점검",
+    "CALL": "연락/보고",
+    "NO_ACTION": "미조치",
+}
+
+ACTION_STATUS_KO = {
+    "ONGOING": "진행중",
+    "CONFIRMED": "확인됨",
+    "RESOLVED": "해결됨",
+}
+
+ROLE_KO = {
+    "HEAD_NURSE": "수간호사",
+    "NURSE": "간호사",
+    "UNAUTHORIZED": "미인증",
+}
+
+MODE_KO = {
+    "INBOUND": "입고",
+    "OUTBOUND": "출고",
+    "MANAGE": "관리",
+}
+
+UNIT_KO = {
+    "TABLET": "정",
+    "ML": "mL",
+    "EACH": "개",
+}
+
+METHOD_KO = {
+    "PSYCHOTROPIC": "향정",
+    "SHADING": "차광",
+    "FREEZING": "냉동",
+    "NONE": "해당없음",
+}
+
+ABNORMAL_KO = {True: "이탈", False: "정상", None: ""}
+
+
+# =========================
+#  공통 유틸
+# =========================
+def to_excel_value(v: Any):
     """
     Excel(openpyxl)은 tz-aware datetime 저장 불가.
     - tz-aware면 KST로 변환 후 tzinfo 제거(naive datetime)
@@ -20,6 +78,44 @@ def to_excel_value(v):
             return v.astimezone(KST).replace(tzinfo=None)
         return v
     return v
+
+
+def format_value(col_key: str, v: Any) -> Any:
+    """컬럼별 사람이 읽기 좋은 값으로 변환"""
+    if isinstance(v, datetime):
+        return to_excel_value(v)
+
+    if v is None:
+        return ""
+
+    # boolean
+    if col_key == "is_controlled":
+        return BOOL_KO.get(v, v)
+
+    if col_key == "is_opened":
+        return OPENED_KO.get(v, v)
+
+    if col_key == "is_abnormal":
+        return ABNORMAL_KO.get(v, v)
+
+    # enum/text
+    if col_key == "event_type":
+        return EVENT_TYPE_KO.get(str(v), v)
+    if col_key == "action_type":
+        return ACTION_TYPE_KO.get(str(v), v)
+    if col_key == "status":
+        return ACTION_STATUS_KO.get(str(v), v)
+    if col_key == "role":
+        return ROLE_KO.get(str(v), v)
+    if col_key == "mode":
+        return MODE_KO.get(str(v), v)
+    if col_key == "unit":
+        return UNIT_KO.get(str(v), v)
+    if col_key == "method":
+        return METHOD_KO.get(str(v), v)
+
+    return v
+
 
 
 def _style_header(ws, row=1):
@@ -45,10 +141,19 @@ def _set_col_widths(ws, widths: list[int]):
         ws.column_dimensions[get_column_letter(idx)].width = w
 
 
-def _write_rows(ws, headers: list[str], rows: list[dict], widths: list[int] | None = None):
-    ws.append(headers)
+def _write_rows_ko(
+    ws,
+    columns: list[tuple[str, str]],  # (db_key, ko_header)
+    rows: list[dict],
+    widths: list[int] | None = None,
+):
+    keys = [k for k, _ in columns]
+    headers_ko = [h for _, h in columns]
+
+    ws.append(headers_ko)
     for r in rows:
-        ws.append([to_excel_value(r.get(h)) for h in headers])
+        ws.append([format_value(k, r.get(k)) for k in keys])
+
     _style_header(ws, 1)
     if widths:
         _set_col_widths(ws, widths)
@@ -60,13 +165,21 @@ def _fetch_all(db: Session, sql: str, params: dict) -> list[dict]:
 
 def _add_empty_notice(ws, start_ts: datetime, end_ts: datetime):
     ws.append([])
-    ws.append(["조회 기간(서버 KST 기준):", start_ts.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S"),
-               "~", end_ts.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S")])
+    ws.append(
+        [
+            "조회 기간(서버 KST 기준):",
+            start_ts.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S"),
+            "~",
+            end_ts.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S"),
+        ]
+    )
     ws.append(["해당 기간에 데이터가 없습니다."])
     ws["A1"].font = Font(bold=True)
 
 
-# ---------------- 1) INVENTORY ----------------
+# =========================
+#  1) INVENTORY
+# =========================
 def export_inventory(db: Session, start_ts: datetime, end_ts: datetime, db_schema: str) -> Workbook:
     wb = Workbook()
     ws = wb.active
@@ -92,19 +205,32 @@ def export_inventory(db: Session, start_ts: datetime, end_ts: datetime, db_schem
     ORDER BY im.item_name, i.expires_at, i.instance_id;
     """
     rows = _fetch_all(db, sql, {})
-    headers = [
-        "instance_id","barcode_id","item_id","item_name","unit","capacity",
-        "is_controlled","method","expires_at","is_opened","opened_at","remaining_value","note"
+
+    columns = [
+        ("instance_id", "재고 인스턴스 ID"),
+        ("barcode_id", "바코드"),
+        ("item_id", "약품 ID"),
+        ("item_name", "약품명"),
+        ("unit", "단위"),
+        ("capacity", "1개당 용량"),
+        ("is_controlled", "특별관리 여부"),
+        ("method", "보관 방법"),
+        ("expires_at", "유효기간"),
+        ("is_opened", "개봉 상태"),
+        ("opened_at", "개봉 시각"),
+        ("remaining_value", "잔량"),
+        ("note", "메모"),
     ]
-    _write_rows(ws, headers, rows, widths=[12,18,10,24,10,10,14,14,26,10,26,16,30])
+    _write_rows_ko(ws, columns, rows, widths=[14, 22, 10, 26, 10, 12, 14, 14, 22, 10, 22, 12, 30])
 
     if len(rows) == 0:
         _add_empty_notice(ws, start_ts, end_ts)
-
     return wb
 
 
-# ---------------- 2) EXPIRY ----------------
+# =========================
+#  2) EXPIRY
+# =========================
 def export_expiry(db: Session, start_ts: datetime, end_ts: datetime, db_schema: str) -> Workbook:
     wb = Workbook()
     ws = wb.active
@@ -140,20 +266,41 @@ def export_expiry(db: Session, start_ts: datetime, end_ts: datetime, db_schema: 
     ORDER BY days_to_expiry ASC, im.item_name;
     """
     rows = _fetch_all(db, sql, {"asof": end_ts, "warn_days": warn_days})
-    headers = [
-        "barcode_id","item_id","item_name","expires_at","days_to_expiry",
-        "is_opened","opened_at","remaining_value","recommended_action"
+
+    columns = [
+        ("barcode_id", "바코드"),
+        ("item_id", "약품 ID"),
+        ("item_name", "약품명"),
+        ("expires_at", "유효기간"),
+        ("days_to_expiry", "만료까지(일)"),
+        ("is_opened", "개봉 상태"),
+        ("opened_at", "개봉 시각"),
+        ("remaining_value", "잔량"),
+        ("recommended_action", "권장 조치"),
     ]
-    _write_rows(ws, headers, rows, widths=[18,10,24,26,14,10,26,16,30])
+    _write_rows_ko(ws, columns, rows, widths=[22, 10, 26, 22, 12, 10, 22, 12, 30])
 
     ws2 = wb.create_sheet("Policy_Active")
-    ws2.append(["policy_id","expiry_warn_days","temp_min","temp_max","created_at"])
+    ws2_cols = [
+        ("policy_id", "정책 ID"),
+        ("expiry_warn_days", "유효기간 임박 기준(일)"),
+        ("temp_min", "최저 허용 온도(°C)"),
+        ("temp_max", "최고 허용 온도(°C)"),
+        ("created_at", "정책 생성 시각"),
+    ]
+    ws2.append([h for _, h in ws2_cols])
     if policy:
-        ws2.append([
-            policy["policy_id"], warn_days, policy["temp_min"], policy["temp_max"], to_excel_value(policy["created_at"])
-        ])
+        row = {
+            "policy_id": policy["policy_id"],
+            "expiry_warn_days": warn_days,
+            "temp_min": policy["temp_min"],
+            "temp_max": policy["temp_max"],
+            "created_at": policy["created_at"],
+        }
+        ws2.append([format_value(k, row.get(k)) for k, _ in ws2_cols])
+
     _style_header(ws2, 1)
-    _set_col_widths(ws2, [10,18,10,10,26])
+    _set_col_widths(ws2, [10, 20, 18, 18, 22])
 
     if len(rows) == 0:
         _add_empty_notice(ws, start_ts, end_ts)
@@ -161,12 +308,16 @@ def export_expiry(db: Session, start_ts: datetime, end_ts: datetime, db_schema: 
     return wb
 
 
-# ---------------- 3) TEMPERATURE ----------------
+# =========================
+#  3) TEMPERATURE
+# =========================
 def export_temperature(db: Session, start_ts: datetime, end_ts: datetime, db_schema: str) -> Workbook:
     wb = Workbook()
 
+    # 3-1) Abnormal Logs
     ws1 = wb.active
     ws1.title = "Temp_Logs_Abnormal"
+
     sql_logs = f"""
     SELECT temp_log_id, recorded_at, temperature, is_abnormal
     FROM {db_schema}.temperature_log
@@ -176,10 +327,30 @@ def export_temperature(db: Session, start_ts: datetime, end_ts: datetime, db_sch
     ORDER BY recorded_at;
     """
     rows_logs = _fetch_all(db, sql_logs, {"start_ts": start_ts, "end_ts": end_ts})
-    _write_rows(ws1, ["temp_log_id","recorded_at","temperature","is_abnormal"], rows_logs, widths=[12,26,14,12])
+
+    cols_logs = [
+        ("temp_log_id", "온도 로그 ID"),
+        ("recorded_at", "기록 시각"),
+        ("temperature", "온도(°C)"),
+        ("is_abnormal", "이상 여부"),
+    ]
+    _write_rows_ko(ws1, cols_logs, rows_logs, widths=[12, 22, 12, 12])
+
+    # is_abnormal은 boolean이지만 is_controlled/is_opened처럼 키가 아니므로 별도 처리
+    # -> format_value가 모르는 boolean은 그대로 True/False가 남는다.
+    # -> 여기만 예/아니오로 바꾸고 싶으면 키를 format_value에서 추가하거나,
+    #    SQL에서 is_abnormal::bool 그대로고, 아래처럼 키를 매핑에 추가해도 됨.
+    # 빠르게 처리: format_value에 is_abnormal도 BOOL_KO 적용
+    # (아래에 이미 반영: format_value에 is_abnormal 포함시키려면 수정 필요)
+    # 현재는 그대로 두면 True/False가 뜸.
+    #
+    # 원하면 아래 주석 해제하고 format_value에 is_abnormal 추가해줘:
+    # if col_key == "is_abnormal": return BOOL_KO.get(v, v)
+
     if len(rows_logs) == 0:
         _add_empty_notice(ws1, start_ts, end_ts)
 
+    # 3-2) Events
     ws2 = wb.create_sheet("Temp_Events")
     sql_events = f"""
     SELECT
@@ -198,14 +369,22 @@ def export_temperature(db: Session, start_ts: datetime, end_ts: datetime, db_sch
     ORDER BY sl.recorded_at;
     """
     rows_events = _fetch_all(db, sql_events, {"start_ts": start_ts, "end_ts": end_ts})
-    _write_rows(ws2,
-        ["event_id","event_type","start_log_id","start_time","end_log_id","end_time","duration_min"],
-        rows_events,
-        widths=[10,12,12,26,10,26,14]
-    )
+
+    cols_events = [
+        ("event_id", "이상 이벤트 ID"),
+        ("event_type", "이상 유형"),
+        ("start_log_id", "시작 로그 ID"),
+        ("start_time", "시작 시각"),
+        ("end_log_id", "종료 로그 ID"),
+        ("end_time", "종료 시각"),
+        ("duration_min", "지속시간(분)"),
+    ]
+    _write_rows_ko(ws2, cols_events, rows_events, widths=[12, 12, 12, 22, 12, 22, 14])
+
     if len(rows_events) == 0:
         _add_empty_notice(ws2, start_ts, end_ts)
 
+    # 3-3) Actions
     ws3 = wb.create_sheet("Temp_Actions")
     sql_actions = f"""
     SELECT
@@ -225,23 +404,36 @@ def export_temperature(db: Session, start_ts: datetime, end_ts: datetime, db_sch
     ORDER BY a.action_at;
     """
     rows_actions = _fetch_all(db, sql_actions, {"start_ts": start_ts, "end_ts": end_ts})
-    _write_rows(ws3,
-        ["action_id","event_id","session_id","user_id","user_name","action_type","status","action_at","action_note"],
-        rows_actions,
-        widths=[10,10,18,8,14,12,12,26,50]
-    )
+
+    cols_actions = [
+        ("action_id", "조치 ID"),
+        ("event_id", "이상 이벤트 ID"),
+        ("session_id", "세션 ID"),
+        ("user_id", "사용자 ID"),
+        ("user_name", "사용자명"),
+        ("action_type", "조치 유형"),
+        ("status", "조치 상태"),
+        ("action_at", "조치 시각"),
+        ("action_note", "조치 내용"),
+    ]
+    _write_rows_ko(ws3, cols_actions, rows_actions, widths=[10, 12, 18, 10, 14, 14, 12, 22, 50])
+
     if len(rows_actions) == 0:
         _add_empty_notice(ws3, start_ts, end_ts)
 
     return wb
 
 
-# ---------------- 4) CONTROLLED ----------------
+# =========================
+#  4) CONTROLLED
+# =========================
 def export_controlled(db: Session, start_ts: datetime, end_ts: datetime, db_schema: str) -> Workbook:
     wb = Workbook()
 
+    # 4-1) Inbound
     ws1 = wb.active
     ws1.title = "Controlled_Inbound"
+
     sql_in = f"""
     SELECT
       ih.instance_id,
@@ -258,7 +450,7 @@ def export_controlled(db: Session, start_ts: datetime, end_ts: datetime, db_sche
       ih.remaining_value,
       ih.note
     FROM {db_schema}.inbound_history ih
-    JOIN {db_schema}.session s ON s.session_id = ih.session_id
+    JOIN {db_schema}.sessions s ON s.session_id = ih.session_id
     JOIN {db_schema}."users" u ON u.user_id = s.user_id
     JOIN {db_schema}.item_master im ON im.item_id = ih.item_id
     WHERE ih.created_at >= :start_ts
@@ -267,15 +459,28 @@ def export_controlled(db: Session, start_ts: datetime, end_ts: datetime, db_sche
     ORDER BY ih.created_at;
     """
     rows_in = _fetch_all(db, sql_in, {"start_ts": start_ts, "end_ts": end_ts})
-    _write_rows(ws1,
-        ["instance_id","session_id","user_id","user_name","item_id","item_name","barcode_id",
-         "created_at","expires_at","is_opened","opened_at","remaining_value","note"],
-        rows_in,
-        widths=[12,18,8,14,10,22,18,26,26,10,26,16,30]
-    )
+
+    cols_in = [
+        ("instance_id", "이력 인스턴스 ID"),
+        ("session_id", "세션 ID"),
+        ("user_id", "사용자 ID"),
+        ("user_name", "사용자명"),
+        ("item_id", "약품 ID"),
+        ("item_name", "약품명"),
+        ("barcode_id", "바코드"),
+        ("created_at", "입고 시각"),
+        ("expires_at", "유효기간"),
+        ("is_opened", "개봉 상태"),
+        ("opened_at", "개봉 시각"),
+        ("remaining_value", "수량/잔량"),
+        ("note", "메모"),
+    ]
+    _write_rows_ko(ws1, cols_in, rows_in, widths=[14, 18, 10, 14, 10, 22, 18, 22, 22, 10, 22, 14, 30])
+
     if len(rows_in) == 0:
         _add_empty_notice(ws1, start_ts, end_ts)
 
+    # 4-2) Outbound
     ws2 = wb.create_sheet("Controlled_Outbound")
     sql_out = f"""
     SELECT
@@ -295,7 +500,7 @@ def export_controlled(db: Session, start_ts: datetime, end_ts: datetime, db_sche
       oh.disposal_reason,
       oh.disposal_at
     FROM {db_schema}.outbound_history oh
-    JOIN {db_schema}.session s ON s.session_id = oh.session_id
+    JOIN {db_schema}.sessions s ON s.session_id = oh.session_id
     JOIN {db_schema}."users" u ON u.user_id = s.user_id
     JOIN {db_schema}.item_master im ON im.item_id = oh.item_id
     WHERE oh.created_at >= :start_ts
@@ -304,16 +509,30 @@ def export_controlled(db: Session, start_ts: datetime, end_ts: datetime, db_sche
     ORDER BY oh.created_at;
     """
     rows_out = _fetch_all(db, sql_out, {"start_ts": start_ts, "end_ts": end_ts})
-    _write_rows(ws2,
-        ["instance_id","session_id","user_id","user_name","item_id","item_name","barcode_id",
-         "created_at","expires_at","is_opened","opened_at","remaining_value",
-         "note","disposal_reason","disposal_at"],
-        rows_out,
-        widths=[12,18,8,14,10,22,18,26,26,10,26,16,20,26,26]
-    )
+
+    cols_out = [
+        ("instance_id", "이력 인스턴스 ID"),
+        ("session_id", "세션 ID"),
+        ("user_id", "사용자 ID"),
+        ("user_name", "사용자명"),
+        ("item_id", "약품 ID"),
+        ("item_name", "약품명"),
+        ("barcode_id", "바코드"),
+        ("created_at", "출고 시각"),
+        ("expires_at", "유효기간(스냅샷)"),
+        ("is_opened", "개봉 상태"),
+        ("opened_at", "개봉 시각"),
+        ("remaining_value", "수량/잔량"),
+        ("note", "메모"),
+        ("disposal_reason", "폐기 사유"),
+        ("disposal_at", "폐기 시각"),
+    ]
+    _write_rows_ko(ws2, cols_out, rows_out, widths=[14, 18, 10, 14, 10, 22, 18, 22, 22, 10, 22, 14, 20, 26, 22])
+
     if len(rows_out) == 0:
         _add_empty_notice(ws2, start_ts, end_ts)
 
+    # 4-3) Current Controlled Inventory
     ws3 = wb.create_sheet("Controlled_Current")
     sql_cur = f"""
     SELECT
@@ -332,16 +551,26 @@ def export_controlled(db: Session, start_ts: datetime, end_ts: datetime, db_sche
     ORDER BY im.item_name, i.expires_at;
     """
     rows_cur = _fetch_all(db, sql_cur, {})
-    _write_rows(ws3,
-        ["instance_id","barcode_id","item_id","item_name","expires_at","is_opened","opened_at","remaining_value","note"],
-        rows_cur,
-        widths=[12,18,10,22,26,10,26,16,30]
-    )
+
+    cols_cur = [
+        ("instance_id", "재고 인스턴스 ID"),
+        ("barcode_id", "바코드"),
+        ("item_id", "약품 ID"),
+        ("item_name", "약품명"),
+        ("expires_at", "유효기간"),
+        ("is_opened", "개봉 상태"),
+        ("opened_at", "개봉 시각"),
+        ("remaining_value", "잔량"),
+        ("note", "메모"),
+    ]
+    _write_rows_ko(ws3, cols_cur, rows_cur, widths=[14, 22, 10, 22, 22, 10, 22, 12, 30])
 
     return wb
 
 
-# ---------------- 5) HANDOVER ----------------
+# =========================
+#  5) HANDOVER (FRIDGE_RESPONSIBILITY)
+# =========================
 def export_handover(db: Session, start_ts: datetime, end_ts: datetime, db_schema: str) -> Workbook:
     wb = Workbook()
     ws = wb.active
@@ -364,18 +593,28 @@ def export_handover(db: Session, start_ts: datetime, end_ts: datetime, db_schema
     ORDER BY r.created_at;
     """
     rows = _fetch_all(db, sql, {"start_ts": start_ts, "end_ts": end_ts})
-    _write_rows(ws,
-        ["responsibility_id","user_id","user_name","started_at","ended_at","summary","memo","created_at"],
-        rows,
-        widths=[16,10,14,26,26,50,40,26]
-    )
+
+    cols = [
+        ("responsibility_id", "인수인계 ID"),
+        ("user_id", "담당자 ID"),
+        ("user_name", "담당자명"),
+        ("started_at", "책임 시작 시각"),
+        ("ended_at", "책임 종료 시각"),
+        ("summary", "공식 인계 요약"),
+        ("memo", "비공식 메모"),
+        ("created_at", "인계 작성 시각"),
+    ]
+    _write_rows_ko(ws, cols, rows, widths=[14, 10, 14, 22, 22, 50, 40, 22])
+
     if len(rows) == 0:
         _add_empty_notice(ws, start_ts, end_ts)
 
     return wb
 
 
-# ---------------- 6) ACTIVITY ----------------
+# =========================
+#  6) ACTIVITY (SESSIONS)
+# =========================
 def export_activity(db: Session, start_ts: datetime, end_ts: datetime, db_schema: str) -> Workbook:
     wb = Workbook()
     ws = wb.active
@@ -395,7 +634,7 @@ def export_activity(db: Session, start_ts: datetime, end_ts: datetime, db_schema
       COALESCE(outb.cnt, 0)::int AS outbound_count,
       COALESCE(act.cnt, 0)::int AS temp_action_count,
       COALESCE(chk.cnt, 0)::int AS inventory_check_count
-    FROM {db_schema}.session s
+    FROM {db_schema}.sessions s
     JOIN {db_schema}."users" u ON u.user_id = s.user_id
     LEFT JOIN (
       SELECT session_id, COUNT(*) AS cnt
@@ -426,12 +665,23 @@ def export_activity(db: Session, start_ts: datetime, end_ts: datetime, db_schema
     ORDER BY s.started_at;
     """
     rows = _fetch_all(db, sql, {"start_ts": start_ts, "end_ts": end_ts})
-    _write_rows(ws,
-        ["session_id","user_id","user_name","role","mode","started_at","ended_at","duration_min",
-         "inbound_count","outbound_count","temp_action_count","inventory_check_count"],
-        rows,
-        widths=[18,8,14,14,12,26,26,14,14,14,18,20]
-    )
+
+    cols = [
+        ("session_id", "세션 ID"),
+        ("user_id", "사용자 ID"),
+        ("user_name", "사용자명"),
+        ("role", "권한"),
+        ("mode", "업무 유형"),
+        ("started_at", "시작 시각"),
+        ("ended_at", "종료 시각"),
+        ("duration_min", "소요시간(분)"),
+        ("inbound_count", "입고 건수"),
+        ("outbound_count", "출고 건수"),
+        ("temp_action_count", "온도 조치 건수"),
+        ("inventory_check_count", "전수조사 건수"),
+    ]
+    _write_rows_ko(ws, cols, rows, widths=[18, 10, 14, 12, 12, 22, 22, 14, 12, 12, 14, 14])
+
     if len(rows) == 0:
         _add_empty_notice(ws, start_ts, end_ts)
 

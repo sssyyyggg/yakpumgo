@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 def fetch_session_counts(db: Session, start: datetime, end: datetime) -> Tuple[int, int, int]:
     """
-    return: (total_sessions, inbound_sessions, dispense_sessions)
+    return: (total_sessions, inbound_sessions, outbound_sessions)
     """
     row = db.execute(
         text(
@@ -17,7 +17,7 @@ def fetch_session_counts(db: Session, start: datetime, end: datetime) -> Tuple[i
             SELECT
                 COUNT(*) AS total_sessions,
                 COUNT(*) FILTER (WHERE mode::text = 'INBOUND')  AS inbound_sessions,
-                COUNT(*) FILTER (WHERE mode::text = 'DISPENSE') AS dispense_sessions
+                COUNT(*) FILTER (WHERE mode::text = 'OUTBOUND') AS outbound_sessions
             FROM sessions
             """
         ),
@@ -142,7 +142,7 @@ def fetch_admin_logs_page(
         s.started_at AS occurred_at,
         CASE
             WHEN s.mode::text = 'INBOUND'  THEN '입고 세션 시작'
-            WHEN s.mode::text = 'DISPENSE' THEN '출고 세션 시작'
+            WHEN s.mode::text = 'OUTBOUND' THEN '출고 세션 시작'
             WHEN s.mode::text = 'MANAGE'   THEN '관리 세션 시작'
             ELSE '세션 시작'
         END AS title,

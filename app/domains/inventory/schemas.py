@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class InventoryItemOut(BaseModel):
@@ -98,40 +98,14 @@ class InventoryTimelineOut(BaseModel):
     outbound: list[InventoryOutboundOut]
 
 
+class StocktakeCommitLineIn(BaseModel):
+    instance_id: int
+    remaining_percent: float = Field(ge=0, le=100) # UI 입력값(%)
+
 class StocktakeCommitIn(BaseModel):
     session_id: str
     user_id: int
-    scanned_instance_ids: list[int]
-
+    lines: list[StocktakeCommitLineIn]
 
 class StocktakeCommitOut(BaseModel):
     check_id: int
-
-
-class InventoryScanValidateIn(BaseModel):
-    barcode_id: str
-    scanned_barcode_ids: list[str]
-
-
-class InventoryScanItemOut(BaseModel):
-    barcode_id: str
-    instance_id: int
-    item_id: int
-    item_name: str
-    unit: str
-    remaining_value: float
-    expires_at: Optional[datetime] = None
-    is_opened: bool
-    opened_at: Optional[datetime] = None
-    is_controlled: bool
-    method: Optional[str] = None
-    is_expired: bool
-    is_expiring: bool
-    is_disposal_pending: bool
-
-
-class InventoryScanValidateOut(BaseModel):
-    expiry_warn_days: int
-    items: list[InventoryScanItemOut]
-    unknown_barcodes: list[str] = []
-    duplicated_barcodes: list[str] = []

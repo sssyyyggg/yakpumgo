@@ -67,7 +67,25 @@ export function ReceivingScanScreen() {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
 
-  const itemsForCommit = useMemo(() => scannedItems.map(item => ({ barcode: item.barcode, expiry_date: item.expiryDate, quantity: item.quantity, note: item.note ?? null })), [scannedItems]);
+  const toKstEndOfDay = (dateStr: string) => {
+    const [year, month, day] = dateStr.split("-").map(Number);
+    if (!year || !month || !day) return dateStr;
+    const yyyy = String(year).padStart(4, "0");
+    const mm = String(month).padStart(2, "0");
+    const dd = String(day).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}T23:59:59+09:00`;
+  };
+
+  const itemsForCommit = useMemo(
+    () =>
+      scannedItems.map((item) => ({
+        barcode: item.barcode,
+        expiry_date: toKstEndOfDay(item.expiryDate),
+        quantity: item.quantity,
+        note: item.note ?? null,
+      })),
+    [scannedItems]
+  );
   const errorCount = useMemo(() => Object.keys(lineErrors).length, [lineErrors]);
   const successCount = useMemo(() => scannedItems.length - errorCount, [scannedItems, errorCount]);
 

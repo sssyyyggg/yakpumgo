@@ -432,3 +432,16 @@ def bulk_update_inventory_remaining_values(db: Session, updates: list[dict]):
         """
     )
     db.execute(q, {"ids": ids})
+
+def end_current_responsibility_if_matches(db: Session, from_user_id: int) -> int:
+    q = text(
+        """
+        UPDATE ypg_db_dev.fridge_responsibility
+        SET ended_at = now()
+        WHERE ended_at IS NULL
+          AND user_id = :from_user_id
+        """
+    )
+    res = db.execute(q, {"from_user_id": from_user_id})
+    return res.rowcount
+

@@ -15,6 +15,7 @@ import {
   type AdminRecentWarning,
   type AdminLogSummary,
 } from '@/api/admin';
+import { exportReport, type ReportCode, type ReportType } from '@/api/reports';
 import { getUserById } from '@/api/user';
 import { useAuth } from '@/providers/AuthProvider';
 
@@ -67,6 +68,17 @@ const formatDateForApi = (value: Date) => {
   return `${year}-${month}-${day}`;
 };
 
+const downloadBlob = (blob: Blob, filename: string) => {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 export function AdminScreen() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -81,6 +93,9 @@ export function AdminScreen() {
   });
   const [saveStatus, setSaveStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [reportStatus, setReportStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [reportMessage, setReportMessage] = useState<string | null>(null);
+  const [generatingReportCode, setGeneratingReportCode] = useState<ReportCode | null>(null);
 
   const latestPolicyQuery = useQuery({
     queryKey: ['admin', 'policies', 'latest'],
@@ -117,6 +132,11 @@ export function AdminScreen() {
     queryKey: ['admin', 'log', 'list'],
     queryFn: fetchAdminLogs,
     onError: (error) => console.error('Admin log list fetch failed:', error),
+  });
+
+  const reportExportMutation = useMutation({
+    mutationFn: exportReport,
+    onError: (error) => console.error('Report export failed:', error),
   });
 
   useEffect(() => {
@@ -191,8 +211,23 @@ export function AdminScreen() {
     }
   };
 
-  const handleGenerateReport = (type: string) => {
-    alert(`${type} 보고서를 생성합니다.`);
+  const handleGenerateReport = async (label: string, code: ReportCode) => {
+    setReportStatus('idle');
+    setReportMessage(null);
+    setGeneratingReportCode(code);
+    try {
+      const reportType: ReportType = 'DAILY';
+      const { blob, filename } = await reportExportMutation.mutateAsync({ code, type: reportType });
+      downloadBlob(blob, filename);
+      setReportStatus('success');
+      setReportMessage(`${label} 보고서가 다운로드되었습니다.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '보고서 생성에 실패했습니다.';
+      setReportStatus('error');
+      setReportMessage(message);
+    } finally {
+      setGeneratingReportCode(null);
+    }
   };
   // 정책 관리 탭
   const renderPolicyTab = () => (
@@ -540,6 +575,11 @@ export function AdminScreen() {
           </div>
           <h3 className="text-xl font-bold">보고서 생성</h3>
         </div>
+        {reportMessage && (
+          <p className={`mb-4 text-sm ${reportStatus === 'error' ? 'text-red-600' : 'text-green-600'}`}>
+            {reportMessage}
+          </p>
+        )}
 
         <div className="grid grid-cols-2 gap-4">
           {/* 재고 현황 보고서 */}
@@ -549,11 +589,12 @@ export function AdminScreen() {
               현재 재고 상태, 품목별 수량 통계, 위치별 분포
             </p>
             <button
-              onClick={() => handleGenerateReport('재고 현황')}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
+              onClick={() => handleGenerateReport('재고 현황', 'INVENTORY')}
+              disabled={reportExportMutation.isPending}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-blue-300"
             >
               <Download className="w-4 h-4" />
-              생성
+              {reportExportMutation.isPending && generatingReportCode === 'INVENTORY' ? '생성 중...' : '생성'}
             </button>
           </div>
 
@@ -564,11 +605,12 @@ export function AdminScreen() {
               유효기간 임박/경과 약품, 폐기 예정 목록, 폐기 통계
             </p>
             <button
-              onClick={() => handleGenerateReport('유효기간 관리')}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg font-semibold hover:bg-orange-700"
+              onClick={() => handleGenerateReport('유효기간 관리', 'EXPIRY')}
+              disabled={reportExportMutation.isPending}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg font-semibold hover:bg-orange-700 disabled:bg-orange-300"
             >
               <Download className="w-4 h-4" />
-              생성
+              {reportExportMutation.isPending && generatingReportCode === 'EXPIRY' ? '생성 중...' : '생성'}
             </button>
           </div>
 
@@ -579,11 +621,12 @@ export function AdminScreen() {
               온도 추이, 이상 이벤트, 문 열림 로그, 조치 통계
             </p>
             <button
-              onClick={() => handleGenerateReport('온도 모니터링')}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700"
+              onClick={() => handleGenerateReport('온도 모니터링', 'TEMPERATURE')}
+              disabled={reportExportMutation.isPending}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 disabled:bg-green-300"
             >
               <Download className="w-4 h-4" />
-              생성
+              {reportExportMutation.isPending && generatingReportCode === 'TEMPERATURE' ? '생성 중...' : '생성'}
             </button>
           </div>
 
@@ -594,11 +637,12 @@ export function AdminScreen() {
               마약류 약품 재고, 사용 기록 로그, 입출고 내역, 법적 보고서
             </p>
             <button
-              onClick={() => handleGenerateReport('마약류 약품 관리')}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700"
+              onClick={() => handleGenerateReport('마약류 약품 관리', 'CONTROLLED')}
+              disabled={reportExportMutation.isPending}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 disabled:bg-red-300"
             >
               <Download className="w-4 h-4" />
-              생성
+              {reportExportMutation.isPending && generatingReportCode === 'CONTROLLED' ? '생성 중...' : '생성'}
             </button>
           </div>
 
@@ -609,11 +653,12 @@ export function AdminScreen() {
               담당자 교대 시간, 인수인계 내역, 특이사항 요약
             </p>
             <button
-              onClick={() => handleGenerateReport('인수인계')}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700"
+              onClick={() => handleGenerateReport('인수인계', 'HANDOVER')}
+              disabled={reportExportMutation.isPending}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 disabled:bg-purple-300"
             >
               <Download className="w-4 h-4" />
-              생성
+              {reportExportMutation.isPending && generatingReportCode === 'HANDOVER' ? '생성 중...' : '생성'}
             </button>
           </div>
 
@@ -624,11 +669,12 @@ export function AdminScreen() {
               전체 작업 로그, 사용자별 작업, 오류/경고 분석
             </p>
             <button
-              onClick={() => handleGenerateReport('작업 로그')}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg font-semibold hover:bg-gray-700"
+              onClick={() => handleGenerateReport('작업 로그', 'ACTIVITY')}
+              disabled={reportExportMutation.isPending}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg font-semibold hover:bg-gray-700 disabled:bg-gray-400"
             >
               <Download className="w-4 h-4" />
-              생성
+              {reportExportMutation.isPending && generatingReportCode === 'ACTIVITY' ? '생성 중...' : '생성'}
             </button>
           </div>
         </div>

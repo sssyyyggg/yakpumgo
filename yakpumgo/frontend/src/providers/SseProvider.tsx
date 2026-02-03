@@ -1,75 +1,152 @@
 // src/providers/SseProvider.tsx
 import { ReactNode, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+
 import { useAuth } from "@/providers/AuthProvider";
 import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
+import { useHandoverStore } from "@/store/handoverStore";
+import { confirmHandover } from "@/api/handover";
+import { useSessionStore } from "@/store/sessionStore";
 
 let es: EventSource | null = null;
 
 export const SseProvider = ({ children }: { children: ReactNode }) => {
-  const { login, resetAuth } = useAuth();
-  const { syncFromEvent, close } = useTemperatureAlert();
-  const lastOpenedEventIdRef = useRef<number | null>(null);
+  const queryClient = useQueryClient();
 
-  // ✅ 홈 요약에서 "금일 온도 이상 발생"을 temperature/events?24h로 계속 쓸 거면 true
-  //    (모두 alert 기반으로 갈 거면 false로 바꾸면 됨)
+  const { login, resetAuth, currentUser } = useAuth();
+  const { syncFromEvent, close } = useTemperatureAlert();
+
+  const lastOpenedEventIdRef = useRef<number | null>(null);
+  const confirmingRef = useRef(false);
+
+  const currentUserRef = useRef(currentUser);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
   const INVALIDATE_TEMP_24H_FOR_HOME = true;
 
   useEffect(() => {
     if (es) return;
 
     const url = import.meta.env.VITE_SSE_URL as string | undefined;
-
     if (!url) {
-      console.error(
-        "[SSE] VITE_SSE_URL is empty/undefined. Check .env and build env injection."
-      );
+      console.error("[SSE] VITE_SSE_URL is empty/undefined. Check .env.");
       return;
     }
 
     es = new EventSource(url, { withCredentials: false });
 
-    es.onopen = () => {
+    const onOpen = () => {
       console.info("[SSE] connected:", url);
     };
 
-    es.onerror = (ev) => {
+    const onError = (ev: any) => {
       console.warn("[SSE] error. readyState:", es?.readyState, ev);
     };
 
-    es.onmessage = (e) => {
+    const onMessage = (e: MessageEvent) => {
       console.debug("[SSE] message:", e.data);
     };
 
-    es.addEventListener("USER_TAGGED", async (e: MessageEvent) => {
+    const onUserTagged = async (e: MessageEvent) => {
       try {
         const payload = JSON.parse(e.data);
         console.debug("[SSE] USER_TAGGED:", payload);
 
-        if (payload?.user) {
-          login(payload.user);
-          await syncFromEvent(false, { invalidateTemp24h: INVALIDATE_TEMP_24H_FOR_HOME });
+        const taggedUser = payload?.user as any;
+        if (!taggedUser) return;
+
+        // ===== handover active 먼저 처리 =====
+        const hs = useHandoverStore.getState();
+        if (hs.active) {
+          const { consumed, error } = hs.consumeTag(taggedUser, currentUserRef.current);
+          if (error) console.warn("[handover] tag error:", error);
+
+          if (consumed) {
+            const s = useHandoverStore.getState();
+
+            // DONE → confirm (중복방지)
+            if (s.step === "DONE" && s.fromUser && s.toUser && !confirmingRef.current) {
+              confirmingRef.current = true;
+              try {
+                // 1) session 확보
+                const sess = useSessionStore.getState();
+                let sessionId = sess.sessionId;
+
+                if (!sessionId) {
+                  await sess.start(s.fromUser.id, "MANAGE");
+                  sessionId = useSessionStore.getState().sessionId;
+                }
+                if (!sessionId) throw new Error("session_id missing");
+
+                // 2) tag_id 추출
+                const tagIdRaw =
+                  payload?.tag_id ??
+                  payload?.tagId ??
+                  payload?.card_uid ??
+                  payload?.cardUid ??
+                  taggedUser?.card_uid ??
+                  taggedUser?.cardUid ??
+                  null;
+
+                const tagId = tagIdRaw ? String(tagIdRaw) : "";
+
+                // 3) store 기반 payload
+                await confirmHandover({
+                  session_id: sessionId,
+                  actor_user_id: currentUserRef.current!.id,
+                  from_user_id: s.fromUser!.id,
+                  to_user_id: s.toUser!.id,
+                  handover_id: s.handoverId,
+                  tag_id : tagId,
+                  scanned_barcode_ids: s.scannedBarcodeIds,
+                  remaining_updates: s.remainingUpdates,
+                  memo: s.memoText ?? null,
+                  summary: s.reason ? `[담당자 변경] ${s.reason}` : null,
+                });
+
+
+                // 세션 clear + responsible 최신화
+                useSessionStore.getState().clear();
+                await queryClient.invalidateQueries({ queryKey: ["responsible"] });
+                await queryClient.refetchQueries({ queryKey: ["responsible"], type: "active" });
+              } catch (err) {
+                console.error("[handover] confirm failed:", err);
+              } finally {
+                confirmingRef.current = false;
+              }
+            }
+
+            // handover가 소비했으면 login 막기
+            return;
+          }
         }
+
+        login(taggedUser);
+        await syncFromEvent(false, { invalidateTemp24h: INVALIDATE_TEMP_24H_FOR_HOME });
       } catch (err) {
         console.error("[SSE] USER_TAGGED parse failed", err, e.data);
       }
-    });
+    };
 
-    es.addEventListener("USER_UNTAGGED", async () => {
+    const onUserUntagged = async () => {
+      if (useHandoverStore.getState().active) {
+        console.debug("[SSE] USER_UNTAGGED ignored (handover active)");
+        return;
+      }
       console.debug("[SSE] USER_UNTAGGED");
       resetAuth();
       close();
       await syncFromEvent(false, { invalidateTemp24h: INVALIDATE_TEMP_24H_FOR_HOME });
-    });
+    };
 
-    // 온도 이상 시작: 모달 오픈 + 최신화
-    es.addEventListener("TEMP_ALERT_STARTED", (e: MessageEvent) => {
+    const onTempAlertStarted = (e: MessageEvent) => {
       try {
         const payload = JSON.parse(e.data);
         console.debug("[SSE] TEMP_ALERT_STARTED:", payload);
 
         const eventId = Number(payload?.event_id ?? NaN);
-
-        // 같은 이벤트로 모달 중복 오픈 방지
         if (!Number.isNaN(eventId) && lastOpenedEventIdRef.current === eventId) return;
         if (!Number.isNaN(eventId)) lastOpenedEventIdRef.current = eventId;
 
@@ -78,10 +155,9 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
         console.warn("[SSE] TEMP_ALERT_STARTED parse failed. raw:", e.data, err);
         void syncFromEvent(true, { invalidateTemp24h: INVALIDATE_TEMP_24H_FOR_HOME });
       }
-    });
+    };
 
-    // 조치 기록됨(=action 생성됨): 모달은 열지 않고 최신화만
-    es.addEventListener("TEMP_ALERT_HANDLED", (e: MessageEvent) => {
+    const onTempAlertHandled = (e: MessageEvent) => {
       try {
         const payload = JSON.parse(e.data);
         console.debug("[SSE] TEMP_ALERT_HANDLED:", payload);
@@ -89,10 +165,9 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
         console.debug("[SSE] TEMP_ALERT_HANDLED (no payload)");
       }
       void syncFromEvent(false, { invalidateTemp24h: INVALIDATE_TEMP_24H_FOR_HOME });
-    });
+    };
 
-    // 이벤트 종료(end_log_id 기록): 모달은 열지 않고 최신화만
-    es.addEventListener("TEMP_EVENT_ENDED", (e: MessageEvent) => {
+    const onTempEventEnded = (e: MessageEvent) => {
       try {
         const payload = JSON.parse(e.data);
         console.debug("[SSE] TEMP_EVENT_ENDED:", payload);
@@ -100,10 +175,9 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
         console.debug("[SSE] TEMP_EVENT_ENDED (no payload)");
       }
       void syncFromEvent(false, { invalidateTemp24h: INVALIDATE_TEMP_24H_FOR_HOME });
-    });
+    };
 
-    // 기존 resolved 이벤트도 최신화
-    es.addEventListener("TEMP_ALERT_RESOLVED", (e: MessageEvent) => {
+    const onTempAlertResolved = (e: MessageEvent) => {
       try {
         const payload = JSON.parse(e.data);
         console.debug("[SSE] TEMP_ALERT_RESOLVED:", payload);
@@ -111,18 +185,48 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
         console.debug("[SSE] TEMP_ALERT_RESOLVED (no payload)");
       }
       void syncFromEvent(false, { invalidateTemp24h: INVALIDATE_TEMP_24H_FOR_HOME });
-    });
+    };
 
-    es.addEventListener("error", (e) => {
+    const onGenericErrorEvent = (e: any) => {
       console.warn("[SSE] event:error", e);
-    });
+    };
+
+    // bind
+    es.onopen = onOpen;
+    es.onerror = onError;
+    es.onmessage = onMessage;
+
+    es.addEventListener("USER_TAGGED", onUserTagged as any);
+    es.addEventListener("USER_UNTAGGED", onUserUntagged as any);
+
+    es.addEventListener("TEMP_ALERT_STARTED", onTempAlertStarted as any);
+    es.addEventListener("TEMP_ALERT_HANDLED", onTempAlertHandled as any);
+    es.addEventListener("TEMP_EVENT_ENDED", onTempEventEnded as any);
+    es.addEventListener("TEMP_ALERT_RESOLVED", onTempAlertResolved as any);
+
+    es.addEventListener("error", onGenericErrorEvent as any);
 
     return () => {
+      // cleanup
+      try {
+        es?.removeEventListener("USER_TAGGED", onUserTagged as any);
+        es?.removeEventListener("USER_UNTAGGED", onUserUntagged as any);
+
+        es?.removeEventListener("TEMP_ALERT_STARTED", onTempAlertStarted as any);
+        es?.removeEventListener("TEMP_ALERT_HANDLED", onTempAlertHandled as any);
+        es?.removeEventListener("TEMP_EVENT_ENDED", onTempEventEnded as any);
+        es?.removeEventListener("TEMP_ALERT_RESOLVED", onTempAlertResolved as any);
+
+        es?.removeEventListener("error", onGenericErrorEvent as any);
+      } catch {
+        // ignore
+      }
+
       es?.close();
       es = null;
       console.info("[SSE] disconnected");
     };
-  }, [login, resetAuth, syncFromEvent, close]);
+  }, [login, resetAuth, syncFromEvent, close, queryClient]);
 
   return <>{children}</>;
 };

@@ -12,7 +12,7 @@ export interface ActiveAlertItem {
   label: string | null;
 
   start_temperature: number;
-  start_recorded_at: string; // ISO string
+  start_recorded_at: string;
   duration_seconds: number;
 
   start_is_abnormal?: boolean;

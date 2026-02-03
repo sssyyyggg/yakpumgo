@@ -23,8 +23,6 @@ type AdminTab = 'policy' | 'logs' | 'reports';
 interface PolicySettings {
   tempMin: number;
   tempMax: number;
-  tempWarningThreshold: number;
-  tempDangerThreshold: number;
   doorOpenWarningTime: number;
   expiryWarningDays: number;
   expiryDangerDays: number;
@@ -33,8 +31,6 @@ interface PolicySettings {
 const applyPolicyToState = (policy: AdminPolicy, fallback: PolicySettings): PolicySettings => ({
   tempMin: typeof policy.tempMin === 'number' && Number.isFinite(policy.tempMin) ? policy.tempMin : fallback.tempMin,
   tempMax: typeof policy.tempMax === 'number' && Number.isFinite(policy.tempMax) ? policy.tempMax : fallback.tempMax,
-  tempWarningThreshold: fallback.tempWarningThreshold,
-  tempDangerThreshold: fallback.tempDangerThreshold,
   doorOpenWarningTime: fallback.doorOpenWarningTime,
   expiryWarningDays:
     typeof policy.expiryWarnDays === 'number' && Number.isFinite(policy.expiryWarnDays)
@@ -79,8 +75,6 @@ export function AdminScreen() {
   const [policies, setPolicies] = useState<PolicySettings>({
     tempMin: 2,
     tempMax: 8,
-    tempWarningThreshold: 7,
-    tempDangerThreshold: 9,
     doorOpenWarningTime: 5,
     expiryWarningDays: 30,
     expiryDangerDays: 7,
@@ -226,7 +220,7 @@ export function AdminScreen() {
           <div className="grid grid-cols-2 gap-6">
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
-                권장 최저 온도 (°C)
+                최저 온도 (°C)
               </label>
               <input
                 type="number"
@@ -239,7 +233,7 @@ export function AdminScreen() {
 
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
-                권장 최고 온도 (°C)
+                최고 온도 (°C)
               </label>
               <input
                 type="number"
@@ -250,43 +244,11 @@ export function AdminScreen() {
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                주의 임계치 (°C)
-              </label>
-              <input
-                type="number"
-                value={policies.tempWarningThreshold}
-                onChange={(e) => setPolicies({ ...policies, tempWarningThreshold: parseFloat(e.target.value) })}
-                className="w-full px-4 py-3 border-2 border-yellow-300 rounded-lg text-lg font-semibold"
-                step="0.1"
-              />
-              <p className="text-xs text-gray-600 mt-1">
-                권장 온도를 초과하면 주의 알림이 발생합니다.
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                위험 임계치 (°C)
-              </label>
-              <input
-                type="number"
-                value={policies.tempDangerThreshold}
-                onChange={(e) => setPolicies({ ...policies, tempDangerThreshold: parseFloat(e.target.value) })}
-                className="w-full px-4 py-3 border-2 border-red-300 rounded-lg text-lg font-semibold"
-                step="0.1"
-              />
-              <p className="text-xs text-gray-600 mt-1">
-                위험 온도를 초과하면 위험 알림이 발생합니다.
-              </p>
-            </div>
           </div>
 
           <div className="mt-4 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
             <p className="text-sm text-blue-800">
-              <strong>현재 설정:</strong> 권장 범위 {policies.tempMin}~{policies.tempMax}°C | 주의{' '}
-              {policies.tempWarningThreshold}°C | 위험 {policies.tempDangerThreshold}°C
+              <strong>현재 설정:</strong> 범위 {policies.tempMin}~{policies.tempMax}°C
             </p>
           </div>
         </div>

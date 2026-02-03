@@ -62,29 +62,91 @@ def get_recent_warnings(db: Session, limit: int = 5) -> RecentWarningsOut:
     return RecentWarningsOut(items=items)
 
 
+def _normalize_admin_log_types(types: List[str]) -> List[str]:
+    allow = {"SESSION", "TEMP_EVENT", "POLICY_CHANGE"}
+    normalized = []
+    for t in types:
+        if t is None:
+            continue
+        tt = str(t).strip().upper()
+        if not tt:
+            continue
+        if tt in allow:
+            normalized.append(tt)
+
+    # 비어있으면 전체
+    if not normalized:
+        return ["SESSION", "TEMP_EVENT", "POLICY_CHANGE"]
+
+    # 중복 제거(순서 유지)
+    seen = set()
+    out: List[str] = []
+    for t in normalized:
+        if t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out
+
+
+def _normalize_date_range_kst(
+    from_date: Optional[date],
+    to_date: Optional[date],
+) -> Tuple[Optional[datetime], Optional[datetime]]:
+
+    from_dt: Optional[datetime] = None
+    to_dt: Optional[datetime] = None
+
+    if from_date is not None:
+        from_dt, _ = _day_range_kst(from_date)
+
+    if to_date is not None:
+        _, to_dt = _day_range_kst(to_date)
+
+    if from_dt is not None and to_dt is not None and to_dt < from_dt:
+        raise HTTPException(status_code=400, detail="to must be >= from")
+
+    return from_dt, to_dt
+
+
 def get_admin_logs(
     db: Session,
     *,
     types: List[str],
-    from_dt: Optional[datetime],
-    to_dt: Optional[datetime],
+    from_date: Optional[date],
+    to_date: Optional[date],
     page: int,
     size: int,
 ) -> AdminLogsOut:
     allow = {"SESSION", "TEMP_EVENT", "POLICY_CHANGE"}
-    types = [t for t in types if t in allow]
-    if not types:
-        types = ["SESSION", "TEMP_EVENT", "POLICY_CHANGE"]
+    norm_types: List[str] = []
+    for t in types:
+        tt = str(t).strip().upper()
+        if tt in allow:
+            norm_types.append(tt)
+    if not norm_types:
+        norm_types = ["SESSION", "TEMP_EVENT", "POLICY_CHANGE"]
+
+    from_dt: Optional[datetime] = None
+    to_dt: Optional[datetime] = None
+
+    if from_date is not None:
+        from_dt, _ = _day_range_kst(from_date)
+
+    if to_date is not None:
+        _, to_dt = _day_range_kst(to_date)
+
+    if from_dt is not None and to_dt is not None and to_dt < from_dt:
+        raise HTTPException(status_code=400, detail="to must be >= from")
 
     size = max(1, min(size, 100))
     page = max(1, page)
     limit = size
     offset = (page - 1) * size
 
-    total = repository.fetch_admin_logs_total(db, types=types, from_dt=from_dt, to_dt=to_dt)
+    total = repository.fetch_admin_logs_total(db, types=norm_types, from_dt=from_dt, to_dt=to_dt)
     rows = repository.fetch_admin_logs_page(
         db,
-        types=types,
+        types=norm_types,
         from_dt=from_dt,
         to_dt=to_dt,
         limit=limit,
@@ -102,7 +164,7 @@ def get_admin_logs(
             )
         )
 
-    return AdminLogsOut(total=total, items=items)
+    return AdminLogsOut(total=int(total), items=items)
 
 
 def _validate_policy(p: PolicyCreateIn) -> None:
@@ -182,4 +244,4 @@ def list_policies(db: Session, *, page: int, size: int) -> PolicyListOut:
             )
         )
 
-    return PolicyListOut(total=total, items=items)
+    return PolicyListOut(total=int(total), items=items)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -46,26 +46,29 @@ def read_recent_warnings(
 
 @logs_router.get("", response_model=AdminLogsOut)
 def read_admin_logs(
-    type: List[str] = Query(
-        default=["SESSION", "TEMP_EVENT", "POLICY_CHANGE"],
-        description="SESSION | TEMP_EVENT | POLICY_CHANGE (복수 가능)",
+    type: Optional[List[str]] = Query(
+        None,
+        alias="type",
+        description="로그 타입 (SESSION/TEMP_EVENT/POLICY_CHANGE). 여러 개면 반복 파라미터로 전달",
     ),
-    from_dt: Optional[datetime] = Query(default=None, alias="from"),
-    to_dt: Optional[datetime] = Query(default=None, alias="to"),
+    from_: Optional[date] = Query(None, alias="from", description="조회 시작일 (YYYY-MM-DD)"),
+    to: Optional[date] = Query(None, alias="to", description="조회 종료일 (YYYY-MM-DD)"),
     page: int = Query(1, ge=1, description="페이지 번호(1부터 시작)"),
     size: int = Query(30, ge=1, le=100, description="페이지 크기(기본 30, 최대 100)"),
     db: Session = Depends(get_db),
 ) -> AdminLogsOut:
     return get_admin_logs(
-        db=db,
-        types=type,
-        from_dt=from_dt,
-        to_dt=to_dt,
+        db,
+        types=type or [],
+        from_date=from_,
+        to_date=to,
         page=page,
         size=size,
     )
 
+
 policies_router = APIRouter(prefix="/admin/policies", tags=["admin-policies"])
+
 
 @policies_router.get("/latest", response_model=PolicyOut)
 def read_latest_policy(db: Session = Depends(get_db)) -> PolicyOut:

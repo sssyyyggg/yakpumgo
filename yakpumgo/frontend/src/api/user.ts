@@ -6,6 +6,13 @@ export interface UserMini {
   role: string;
 }
 
+export interface UserDetail {
+  user_id: number;
+  user_name: string;
+  role?: string;
+  name?: string;
+}
+
 export interface ResponsibleMini {
   responsibility_id: number;
   started_at: string; // Assuming datetime comes as ISO string
@@ -25,4 +32,11 @@ export interface UserResponsibleOut {
  */
 export const getCurrentResponsible = async (): Promise<UserResponsibleOut> => {
   return await get<UserResponsibleOut>("/user/responsible");
+};
+
+/**
+ * 사용자 정보를 조회합니다.
+ */
+export const getUserById = async (userId: number): Promise<UserDetail> => {
+  return await get<UserDetail>(`/user/${userId}`);
 };

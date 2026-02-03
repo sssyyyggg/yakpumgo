@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, useQueries } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Settings, FileText, BarChart3, Save, Thermometer, Bell, Calendar, AlertTriangle, Download, ArrowLeft } from 'lucide-react';
 import {
@@ -15,6 +15,7 @@ import {
   type AdminRecentWarning,
   type AdminLogSummary,
 } from '@/api/admin';
+import { getUserById } from '@/api/user';
 import { useAuth } from '@/providers/AuthProvider';
 
 type AdminTab = 'policy' | 'logs' | 'reports';
@@ -146,6 +147,30 @@ export function AdminScreen() {
     const bTime = b.createdAt ? Date.parse(b.createdAt) : b.timestamp ? Date.parse(b.timestamp) : 0;
     return bTime - aTime;
   }).slice(0, 5);
+
+  const allUserIds = Array.from(
+    new Set(
+      [
+        ...adminLogs.map((log) => log.userId),
+        ...policyLogs.map((log) => log.createdBy),
+      ].filter((value): value is number => typeof value === 'number')
+    )
+  );
+  const userQueries = useQueries({
+    queries: allUserIds.map((userId) => ({
+      queryKey: ['user', userId],
+      queryFn: () => getUserById(userId),
+      enabled: Number.isFinite(userId),
+    })),
+  });
+  const userNameById = new Map<number, string>();
+  userQueries.forEach((query, index) => {
+    const userId = allUserIds[index];
+    const name = query.data?.user_name || query.data?.name;
+    if (userId !== undefined && name) {
+      userNameById.set(userId, name);
+    }
+  });
 
   const handleSavePolicy = async () => {
     setSaveStatus('idle');
@@ -386,7 +411,11 @@ export function AdminScreen() {
                     <td className="py-2 pr-4">
                       {typeof log.tempMax === 'number' ? `${log.tempMax}°C` : '-'}
                     </td>
-                    <td className="py-2 pr-4">{log.createdBy ?? '-'}</td>
+                    <td className="py-2 pr-4">
+                      {typeof log.createdBy === 'number'
+                        ? userNameById.get(log.createdBy) || `사용자 ${log.createdBy}`
+                        : '-'}
+                    </td>
                     <td className="py-2">
                       {typeof log.isActive === 'boolean' ? (log.isActive ? '활성' : '비활성') : '-'}
                     </td>
@@ -502,7 +531,9 @@ export function AdminScreen() {
                         {log.action || log.event || log.title || log.message || '로그'}
                       </p>
                       <p className="text-xs text-gray-500">
-                        {log.userName || log.user || (log.userId ? `사용자 ${log.userId}` : '알 수 없음')}
+                        {log.userName ||
+                          log.user ||
+                          (log.userId ? userNameById.get(log.userId) || `사용자 ${log.userId}` : '알 수 없음')}
                       </p>
                     </div>
                     <div className="text-right">

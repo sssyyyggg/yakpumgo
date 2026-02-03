@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueries } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { FileText, Filter, User, Package, AlertTriangle, X, ChevronRight, CheckCircle, Clock, ArrowLeft } from 'lucide-react';
 import { fetchAdminLogs, type AdminLogEntry } from '@/api/admin';
+import { getUserById } from '@/api/user';
 
 type SeverityLevel = 'all' | 'info' | 'warning' | 'error';
 type SessionType = '입고' | '출고' | '일일실사' | '향정락커' | '담당자변경' | '기타';
@@ -45,7 +46,7 @@ const formatTimestamp = (value?: string) => {
   return date.toLocaleString('ko-KR');
 };
 
-const buildLogEntry = (entry: AdminLogEntry, index: number): LogEntry => {
+const buildLogEntry = (entry: AdminLogEntry, index: number, userNameOverride?: string): LogEntry => {
   const sessionSource =
     entry.sessionType || entry.workType || entry.logType || entry.category || entry.eventType || entry.action;
   const actionSource = entry.action || entry.event || entry.title || entry.eventType || '로그';
@@ -55,7 +56,11 @@ const buildLogEntry = (entry: AdminLogEntry, index: number): LogEntry => {
     id: String(entry.id ?? entry.sessionId ?? index),
     timestamp: entry.createdAt ?? entry.occurredAt ?? entry.timestamp ?? '',
     sessionType: normalizeSessionType(sessionSource),
-    user: entry.userName ?? entry.user ?? (entry.userId ? `사용자 ${entry.userId}` : '알 수 없음'),
+    user:
+      entry.userName ??
+      entry.user ??
+      userNameOverride ??
+      (entry.userId ? `사용자 ${entry.userId}` : '알 수 없음'),
     medicine: entry.medicineName ?? entry.medicine ?? entry.itemName,
     severity: normalizeSeverity(entry.severity),
     action: actionSource,
@@ -80,7 +85,29 @@ export function LogViewerScreen() {
     onError: (error) => console.error('Admin log fetch failed:', error),
   });
 
-  const logEntries: LogEntry[] = (logsQuery.data ?? []).map(buildLogEntry);
+  const logSource = logsQuery.data ?? [];
+  const logUserIds = Array.from(
+    new Set(logSource.map((log) => log.userId).filter((value): value is number => typeof value === 'number'))
+  );
+  const logUserQueries = useQueries({
+    queries: logUserIds.map((userId) => ({
+      queryKey: ['user', userId],
+      queryFn: () => getUserById(userId),
+      enabled: Number.isFinite(userId),
+    })),
+  });
+  const logUserNameById = new Map<number, string>();
+  logUserQueries.forEach((query, index) => {
+    const userId = logUserIds[index];
+    const name = query.data?.user_name || query.data?.name;
+    if (userId !== undefined && name) {
+      logUserNameById.set(userId, name);
+    }
+  });
+
+  const logEntries: LogEntry[] = logSource.map((entry, index) =>
+    buildLogEntry(entry, index, entry.userId ? logUserNameById.get(entry.userId) : undefined)
+  );
 
   const users = ['all', ...Array.from(new Set(logEntries.map((log) => log.user).filter(Boolean)))];
   const medicines = [

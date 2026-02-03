@@ -1,6 +1,6 @@
 ﻿from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -12,6 +12,12 @@ from app.domains.inbound import repository
 from app.domains.inbound.schemas import ValidationMessage
 
 KST = ZoneInfo("Asia/Seoul")
+
+
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def _ensure_tz(dt: datetime | None, name: str) -> None:
@@ -26,7 +32,7 @@ def _resolve_range(from_dt: datetime | None, to_dt: datetime | None) -> tuple[da
     _ensure_tz(from_dt, "from")
     _ensure_tz(to_dt, "to")
 
-    now = datetime.now(KST)
+    now = datetime.now(timezone.utc)
     if from_dt is None and to_dt is None:
         to_dt = now
         from_dt = now - timedelta(hours=24)
@@ -35,7 +41,7 @@ def _resolve_range(from_dt: datetime | None, to_dt: datetime | None) -> tuple[da
     elif from_dt is not None and to_dt is None:
         to_dt = now
 
-    return from_dt, to_dt
+    return _to_utc(from_dt), _to_utc(to_dt)
 
 
 def _validate_items(db: Session, items) -> tuple[list[ValidationMessage], list[ValidationMessage], dict[str, dict]]:
@@ -66,7 +72,15 @@ def _validate_items(db: Session, items) -> tuple[list[ValidationMessage], list[V
                     index=idx,
                 )
             )
-        elif item.expiry_date < today:
+        elif item.expiry_date.tzinfo is None:
+            errors.append(
+                ValidationMessage(
+                    code="EXPIRY_TZ_REQUIRED",
+                    message="expiry_date must include timezone offset",
+                    index=idx,
+                )
+            )
+        elif item.expiry_date.astimezone(KST).date() < today:
             errors.append(
                 ValidationMessage(
                     code="EXPIRY_IN_PAST",
@@ -163,7 +177,8 @@ def commit_inbound(db: Session, session_id: str, user_id: int, items):
             if not item_info:
                 raise HTTPException(status_code=400, detail="Validation failed")
 
-            expires_at = datetime.combine(item.expiry_date, time.min, tzinfo=KST)
+            # Store expiry_date normalized to UTC.
+            expires_at = _to_utc(item.expiry_date)
             instance_id = repository.insert_inbound_history(
                 db,
                 session_id=session_id,

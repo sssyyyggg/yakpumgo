@@ -1,7 +1,6 @@
 ﻿from __future__ import annotations
 
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
@@ -11,7 +10,11 @@ from app.domains.sessions import repository as sessions_repository
 from app.domains.outbound import repository
 from app.domains.outbound.schemas import ValidationMessage
 
-KST = ZoneInfo("Asia/Seoul")
+
+def _to_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def _ensure_tz(dt: datetime | None, name: str) -> None:
@@ -26,7 +29,7 @@ def _resolve_range(from_dt: datetime | None, to_dt: datetime | None) -> tuple[da
     _ensure_tz(from_dt, "from")
     _ensure_tz(to_dt, "to")
 
-    now = datetime.now(KST)
+    now = datetime.now(timezone.utc)
     if from_dt is None and to_dt is None:
         to_dt = now
         from_dt = now - timedelta(hours=24)
@@ -35,7 +38,7 @@ def _resolve_range(from_dt: datetime | None, to_dt: datetime | None) -> tuple[da
     elif from_dt is not None and to_dt is None:
         to_dt = now
 
-    return from_dt, to_dt
+    return _to_utc(from_dt), _to_utc(to_dt)
 
 
 def _require_active_session(db: Session, session_id: str, user_id: int) -> None:
@@ -62,7 +65,7 @@ def _validate_lines(db: Session, lines) -> tuple[list[ValidationMessage], list[V
     inventory_map = repository.fetch_inventory_by_ids(db, instance_ids)
     existing_outbound = repository.fetch_outbound_instance_ids(db, instance_ids)
 
-    now = datetime.now(KST)
+    now = datetime.now(timezone.utc)
     seen: set[int] = set()
     for idx, line in enumerate(lines):
         if line.instance_id in seen:

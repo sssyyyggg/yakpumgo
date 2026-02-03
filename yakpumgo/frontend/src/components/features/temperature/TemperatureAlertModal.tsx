@@ -7,6 +7,18 @@ import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
 import { useAuth } from "@/providers/AuthProvider";
 
 type EventType = "TEMP_HIGH" | "TEMP_LOW";
+type AlertStatus = "ONGOING" | "CONFIRMED" | "RESOLVED";
+
+const statusToKo: Record<string, string> = {
+  ONGOING: "진행중",
+  CONFIRMED: "확인됨",
+  RESOLVED: "해결됨",
+};
+
+const getStatusLabel = (status: unknown) => {
+  const key = String(status ?? "");
+  return statusToKo[key] ?? key;
+};
 
 export function TemperatureAlertModal() {
   const navigate = useNavigate();
@@ -148,7 +160,7 @@ export function TemperatureAlertModal() {
                           <div className="text-xs text-gray-500 mt-1">
                             상태:{" "}
                             <span className="font-semibold text-gray-700">
-                              {alert.status}
+                              {getStatusLabel(alert.status)}
                             </span>
                           </div>
                         </div>

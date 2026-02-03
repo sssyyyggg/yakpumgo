@@ -18,6 +18,11 @@ export interface ScannedItem {
   hasError?: boolean;
   errorMessage?: string;
   warningMessage?: string;
+  instanceId?: number;
+  remaining_value?: number;
+  is_opened?: boolean;
+  opened_at?: string;
+  expires_at?: string;
 }
 
 interface ReceivingState {

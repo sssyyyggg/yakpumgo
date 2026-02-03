@@ -7,14 +7,13 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useReceivingStore, type ScannedItem } from "@/store/receivingStore";
 import { ReceivingSummaryScreen } from '@/components/features/receiving/ReceivingSummaryScreen';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/common/ui/alert-dialog';
-import { Button } from '@/components/common/ui/button';
-import { validateInbound, commitInbound, type InboundCommitOut, type ValidationResult } from "@/api/inbound";
+import { validateInbound, commitInbound } from "@/api/inbound";
 import { startSession, finishSession } from "@/api/sessions";
 import { fetchMediItemByBarcode } from "@/api/medi";
+import { updateInventory, type InventoryUpdateIn } from "@/api/inventory";
 import beepSound from "@/assets/sound/short-beep.mp3";
 
 const WS_ENV_URL = (import.meta.env.VITE_JETSON_WS_URL as string | undefined) || (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) || "";
-const RECONNECT_DELAYS = [3000, 5000, 10000];
 
 type LineErrorMap = Record<number, string>;
 
@@ -48,14 +47,21 @@ export function ReceivingScanScreen() {
   
   const [showSummary, setShowSummary] = useState(false);
   const [isBackConfirmModalOpen, setIsBackConfirmModalOpen] = useState(false);
+  const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
+  const [editingInstanceId, setEditingInstanceId] = useState<number | null>(null);
+  const [editFormData, setEditFormData] = useState({
+    remaining_value: 0,
+    is_opened: false,
+    opened_at: "",
+    expires_at: "",
+    note: "",
+  });
   
   const [lineErrors, setLineErrors] = useState<LineErrorMap>({});
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const retryRef = useRef(0);
   const reconnectTimerRef = useRef<number | null>(null);
-  const manualDisconnectRef = useRef(false);
 
   const itemsForCommit = useMemo(() => scannedItems.map(item => ({ barcode: item.barcode, expiry_date: item.expiryDate, quantity: item.quantity, note: item.note ?? null })), [scannedItems]);
   const errorCount = useMemo(() => Object.keys(lineErrors).length, [lineErrors]);
@@ -86,6 +92,7 @@ export function ReceivingScanScreen() {
   const validateMutation = useMutation({ mutationFn: validateInbound });
   const commitMutation = useMutation({ mutationFn: commitInbound });
   const finishMutation = useMutation({ mutationFn: ({ sessionId, userId }: { sessionId: string; userId: number }) => finishSession(sessionId, { user_id: userId }) });
+  const updateInventoryMutation = useMutation({ mutationFn: ({ instanceId, payload }: { instanceId: number; payload: InventoryUpdateIn }) => updateInventory(instanceId, payload) });
   
   const playBeep = useCallback(async () => {
     try {
@@ -329,6 +336,55 @@ export function ReceivingScanScreen() {
     } catch (err: any) { alert(`검증 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`) }
   };
 
+  const handleSaveItemEdit = async () => {
+    if (editingItemIndex === null || editingInstanceId === null) return;
+    
+    try {
+      // 입고 전: scannedItems 수정 (임시)
+      if (editingInstanceId === -1) {
+        setScannedItems(prev => prev.map((item, idx) => {
+          if (idx === editingItemIndex) {
+            return {
+              ...item,
+              remaining_value: editFormData.remaining_value,
+              is_opened: editFormData.is_opened,
+              opened_at: editFormData.opened_at,
+              expires_at: editFormData.expires_at,
+              note: editFormData.note,
+            };
+          }
+          return item;
+        }));
+        alert("임시 수정되었습니다.");
+      } else {
+        // 입고 후: API로 저장
+        const payload: InventoryUpdateIn = {
+          remaining_value: editFormData.remaining_value,
+          is_opened: editFormData.is_opened,
+          opened_at: editFormData.opened_at || null,
+          expires_at: editFormData.expires_at,
+          note: editFormData.note,
+        };
+
+        console.log("[입고-EDIT] 수정할 instanceId:", editingInstanceId);
+        console.log("[입고-EDIT] API 전송할 payload:", payload);
+        console.log("[입고-EDIT] formData 원본:", editFormData);
+        
+        const result = await updateInventoryMutation.mutateAsync({
+          instanceId: editingInstanceId,
+          payload,
+        });
+        console.log("[입고-EDIT] API 응답:", result);
+        alert("정보가 성공적으로 업데이트되었습니다.");
+      }
+      
+      setEditingItemIndex(null);
+      setEditingInstanceId(null);
+    } catch (err: any) {
+      alert(`업데이트 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
+    }
+  };
+
   const handleResetAndForget = useCallback(() => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       const barcodesToForget = scannedItems.map(item => item.rawBarcode).filter(Boolean) as string[];
@@ -351,17 +407,89 @@ export function ReceivingScanScreen() {
       return;
     }
     try {
-      await commitMutation.mutateAsync({
+      const commitResult = await commitMutation.mutateAsync({
           session_id: sessionId,
           user_id: currentUser.id,
           items: itemsForCommit,
       });
+      
+      console.log("[입고-FINAL] commitResult:", commitResult);
+      console.log("[입고-FINAL] 현재 scannedItems:", scannedItems);
+      
+      // ✅ 수정된 값들을 PATCH로 저장 (현재 scannedItems 직접 사용)
+      const itemsToUpdate = scannedItems.map((item, idx) => {
+        const instanceId = (commitResult as any).instances?.[idx]?.instance_id;
+        return {
+          ...item,
+          instanceId,
+        };
+      });
+      
+      console.log("[입고-FINAL] 저장할 항목들:", itemsToUpdate);
+      
+      for (let i = 0; i < itemsToUpdate.length; i++) {
+        const item = itemsToUpdate[i];
+        const instanceId = item.instanceId;
+        
+        // 수정된 값이 있으면 저장
+        const hasModifications = 
+          (item.remaining_value !== undefined && item.remaining_value !== item.quantity) || 
+          (item.is_opened !== undefined && item.is_opened !== false) || 
+          (item.opened_at && item.opened_at !== "") || 
+          (item.expires_at && item.expires_at !== item.expiryDate) || 
+          (item.note && item.note !== "");
+        
+        console.log(`[입고-FINAL] 항목 ${i}:`, {
+          barcode: item.barcode,
+          instanceId,
+          hasModifications,
+          remaining_value: item.remaining_value,
+          is_opened: item.is_opened,
+          opened_at: item.opened_at,
+          expires_at: item.expires_at,
+          note: item.note,
+        });
+        
+        if (instanceId && hasModifications) {
+          console.log(`[입고-FINAL] ✅ 항목 ${i}(instanceId: ${instanceId}) PATCH 전송`, {
+            remaining_value: item.remaining_value,
+            is_opened: item.is_opened,
+            opened_at: item.opened_at || null,
+            expires_at: item.expires_at,
+            note: item.note,
+          });
+          
+          try {
+            const patchResult = await updateInventoryMutation.mutateAsync({
+              instanceId,
+              payload: {
+                remaining_value: item.remaining_value,
+                is_opened: item.is_opened,
+                opened_at: item.opened_at || null,
+                expires_at: item.expires_at,
+                note: item.note,
+              },
+            });
+            console.log(`[입고-FINAL] ✅ 항목 ${i} 저장 성공:`, patchResult);
+          } catch (err) {
+            console.error(`[입고-FINAL] ❌ 항목 ${i} 저장 실패:`, err);
+          }
+        }
+      }
+      
+      // 입고 후 state 업데이트
+      setScannedItems(itemsToUpdate);
+      
       await finishMutation.mutateAsync({ sessionId, userId: currentUser.id });
       
       alert("입고 처리가 성공적으로 완료되었습니다.");
       setShowSummary(false);
-      handleResetAndForget();
-      navigate('/');
+      
+      // 3초 후 홈으로 이동
+      setTimeout(() => {
+        handleResetAndForget();
+        navigate('/');
+      }, 3000);
     } catch (err: any) {
       alert(`최종 확정 처리 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
       setShowSummary(false);
@@ -381,7 +509,7 @@ export function ReceivingScanScreen() {
     const lineError = lineErrors[index];
     const hasError = !!lineError;
     return (
-      <div key={item.id} className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md hover:shadow-lg transition-all min-h-[12rem] ${hasError ? 'border-red-300 bg-red-50' : isExpired ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}>
+      <div key={item.id} onClick={() => { setEditingItemIndex(index); setEditingInstanceId(item.instanceId || -1); setEditFormData({ remaining_value: item.remaining_value || item.quantity || 0, is_opened: item.is_opened || false, opened_at: item.opened_at || "", expires_at: item.expires_at || item.expiryDate, note: item.note || "" }); }} className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md hover:shadow-lg transition-all min-h-[12rem] cursor-pointer ${hasError ? 'border-red-300 bg-red-50' : isExpired ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}>
         <div className="absolute top-2 right-2 z-10"><button onClick={() => handleDelete(item.id)} className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded" title="스캔 취소"><Trash2 className="w-4 h-4 text-gray-600" /></button></div>
         <div>
           <div className="relative mb-2 pr-8">
@@ -392,7 +520,7 @@ export function ReceivingScanScreen() {
           <div className="space-y-1 text-sm">
             <div className="flex items-center gap-2"><span className="text-gray-600">수량:</span><span className="font-semibold">{item.quantity}</span></div>
             <div className="flex items-center gap-1"><Calendar className="w-3 h-3 text-gray-500" /><span className="text-gray-600">유효기한:</span><span className={`font-semibold ${isExpired ? 'text-red-600' : ''}`}>{item.expiryDate}</span></div>
-            <div className="text-gray-600">바코드: <span className="font-semibold">{item.barcode}</span></div>
+            <div className="text-gray-600">바코드: <span className="font-semibold text-xs break-all">{item.rawBarcode || item.barcode}</span></div>
           </div>
           <div className="flex flex-wrap gap-1 mt-2">
             {item.isControlled && (<span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded"><Shield className="w-2.5 h-2.5" />향정</span>)}
@@ -404,7 +532,7 @@ export function ReceivingScanScreen() {
     );
   };
 
-  if (startMutation.isLoading) return <div className="flex items-center justify-center h-full"><Loader2 className="w-12 h-12 text-blue-600 animate-spin" /><p className="ml-4 text-lg font-semibold">세션을 시작하는 중입니다...</p></div>;
+  if (startMutation.isPending) return <div className="flex items-center justify-center h-full"><Loader2 className="w-12 h-12 text-blue-600 animate-spin" /><p className="ml-4 text-lg font-semibold">세션을 시작하는 중입니다...</p></div>;
   if (!sessionId) return <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] gap-6"><h2 className="text-2xl font-bold">입고 시작</h2><p className="text-gray-600">카드를 태그하여 사용자를 인증해주세요.</p>{startMutation.error && <div className="bg-yellow-50 border-2 border-yellow-300 text-yellow-800 px-4 py-3 rounded-lg">세션 시작 실패: {(startMutation.error as any).message}</div>}</div>;
   if (showSummary) return <ReceivingSummaryScreen onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />;
 
@@ -433,7 +561,7 @@ export function ReceivingScanScreen() {
 
       <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
         <button onClick={handleValidate} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-gray-100 hover:bg-gray-200 rounded-lg font-bold text-lg"><RefreshCw className="w-6 h-6" />전체 유효성 검사</button>
-        <button onClick={handleConfirm} disabled={scannedItems.length === 0 || commitMutation.isLoading} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"><Check className="w-6 h-6" />입고 확정 ({successCount}건)</button>
+        <button onClick={handleConfirm} disabled={scannedItems.length === 0 || commitMutation.isPending} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"><Check className="w-6 h-6" />입고 확정 ({successCount}건)</button>
       </div>
 
       <AlertDialog open={isBackConfirmModalOpen} onOpenChange={setIsBackConfirmModalOpen}>
@@ -442,6 +570,76 @@ export function ReceivingScanScreen() {
           <AlertDialogFooter className="mt-6 sm:justify-end gap-3">
             <AlertDialogCancel className="w-full sm:w-auto px-8 py-3 text-lg">취소</AlertDialogCancel>
             <AlertDialogAction onClick={() => { handleResetAndForget(); navigate('/'); }} className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800">확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={editingItemIndex !== null} onOpenChange={(open) => { if (!open) setEditingItemIndex(null); }}>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>약품 정보 수정</AlertDialogTitle>
+            <AlertDialogDescription>입고된 약품의 정보를 수정할 수 있습니다.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-4 my-4">
+            <div>
+              <label className="block text-sm font-semibold mb-1">수량</label>
+              <input
+                type="number"
+                value={editFormData.remaining_value}
+                onChange={(e) => setEditFormData({ ...editFormData, remaining_value: Number(e.target.value) })}
+                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                step="0.01"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold mb-1">개봉 여부</label>
+              <input
+                type="checkbox"
+                checked={editFormData.is_opened}
+                onChange={(e) => setEditFormData({ ...editFormData, is_opened: e.target.checked })}
+                className="w-4 h-4"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold mb-1">개봉 시간</label>
+              <input
+                type="datetime-local"
+                value={editFormData.opened_at}
+                onChange={(e) => setEditFormData({ ...editFormData, opened_at: e.target.value })}
+                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                disabled={!editFormData.is_opened}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold mb-1">유효기한</label>
+              <input
+                type="date"
+                value={editFormData.expires_at}
+                onChange={(e) => setEditFormData({ ...editFormData, expires_at: e.target.value })}
+                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold mb-1">메모</label>
+              <textarea
+                value={editFormData.note}
+                onChange={(e) => setEditFormData({ ...editFormData, note: e.target.value })}
+                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                rows={2}
+              />
+            </div>
+          </div>
+          <AlertDialogFooter className="mt-6 gap-3">
+            <AlertDialogCancel className="px-6 py-2">취소</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async (e) => {
+                e.preventDefault();
+                await handleSaveItemEdit();
+              }}
+              className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              저장
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

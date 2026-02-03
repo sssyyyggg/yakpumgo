@@ -13,7 +13,7 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
 
   const safeItems = useMemo(() => items.filter((item) => !item.hasError), [items]);
   const totalItems = safeItems.length;
-  const totalQuantity = safeItems.reduce((sum, item) => sum + item.quantity, 0);
+  const totalQuantity = safeItems.reduce((sum, item) => sum + (item.remaining_value ?? item.quantity), 0);
 
   const handleBack = onBack ?? (() => {});
   const handleDone = onConfirm ?? (() => {});
@@ -58,8 +58,11 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
                   <div className="flex-1">
                     <div className="font-semibold">{item.name}</div>
                     <div className="text-sm text-gray-600">
-                      바코드: {item.barcode} | 수량: {item.quantity} | 유효기한: {item.expiryDate}
+                      바코드: {item.barcode} | 수량: {item.remaining_value ?? item.quantity} | 유효기한: {item.expires_at ?? item.expiryDate}
                     </div>
+                    {item.is_opened && (
+                      <div className="text-xs text-amber-600">개봉됨 {item.opened_at ? `(${item.opened_at})` : ""}</div>
+                    )}
                     {item.note && <div className="text-xs text-gray-500">메모: {item.note}</div>}
                   </div>
                   {item.isControlled && (

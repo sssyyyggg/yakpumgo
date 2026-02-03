@@ -55,16 +55,16 @@ class HandoverRemainingUpdateIn(BaseModel):
 
 class HandoverConfirmIn(BaseModel):
     session_id: str
-    user_id: int
-    handover_id: int
+    actor_user_id: int
+    from_user_id: int
     to_user_id: int
+    handover_id: int
     tag_id: str
-    scanned_barcode_ids: list[str] = Field(default_factory=list)
-
-    remaining_updates: list[HandoverRemainingUpdateIn] = Field(default_factory=list)
-
+    scanned_barcode_ids: list[str]
+    remaining_updates: list[HandoverRemainingUpdateIn] = []
     memo: Optional[str] = None
     summary: Optional[str] = None
+
 
 
 class HandoverConfirmOut(BaseModel):

@@ -16,6 +16,7 @@ export interface ValidationResult {
 
 export interface InboundItemIn {
   barcode: string;
+  rawBarcode?: string;
   expiry_date: string; // YYYY-MM-DD
   quantity: number;
   note?: string | null;

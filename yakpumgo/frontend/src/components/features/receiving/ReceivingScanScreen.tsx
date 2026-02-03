@@ -56,8 +56,12 @@ export function ReceivingScanScreen() {
     expires_at: "",
     note: "",
   });
+  // validation tracking: track when scannedItems last changed and when validation last passed
+  const [lastScanUpdate, setLastScanUpdate] = useState<number>(0);
+  const [lastValidatedAt, setLastValidatedAt] = useState<number>(0);
   
-  const [lineErrors, setLineErrors] = useState<LineErrorMap>({});
+    const [lineErrors, setLineErrors] = useState<LineErrorMap>({});
+  const [itemToEdit, setItemToEdit] = useState<string | null>(null);
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -68,6 +72,11 @@ export function ReceivingScanScreen() {
   const successCount = useMemo(() => scannedItems.length - errorCount, [scannedItems, errorCount]);
 
   const devLog = useCallback((...args: unknown[]) => { if (import.meta.env.DEV) console.debug("[입고]", ...args) }, []);
+
+  // update scan-timestamp whenever scannedItems change (used to validate whether validation is up-to-date)
+  useEffect(() => {
+    setLastScanUpdate(Date.now());
+  }, [scannedItems]);
 
   const startMutation = useMutation({
     mutationFn: startSession,
@@ -122,8 +131,9 @@ export function ReceivingScanScreen() {
     if (!cleaned) return;
     const parsed = parseGs1Barcode(cleaned);
     const gtin = parsed.gtin;
+    const isExpiryDateValid = parsed.expiryDate !== null;
     const expiryDate = parsed.expiryDate ?? format(new Date(), "yyyy-MM-dd");
-    console.log('[입고-SCAN] 파싱 결과:', { gtin, expiryDate });
+    console.log('[입고-SCAN] 파싱 결과:', { gtin, expiryDate, isExpiryDateValid });
     await playBeep();
     let shouldFetchMaster = false;
     setScannedItems(prev => {
@@ -136,10 +146,15 @@ export function ReceivingScanScreen() {
       }
       console.log('[입고-SCAN] ✅ 새로운 항목 추가:', gtin);
       shouldFetchMaster = true;
-      return [...prev, { id: parsed.raw, barcode: gtin, rawBarcode: parsed.raw, name: "로딩 중...", expiryDate, quantity: 1, note: null, masterStatus: "loading" }];
+      const note = isExpiryDateValid ? null : "잘못된 유효기간 바코드입니다. 확인 후 수정해주세요.";
+      return [...prev, { id: parsed.raw, barcode: gtin, rawBarcode: parsed.raw, name: "로딩 중...", expiryDate, quantity: 1, note, masterStatus: "loading" }];
     });
     if (shouldFetchMaster) await fetchMasterInfo(gtin);
-  }, [fetchMasterInfo, playBeep, setScannedItems]);
+
+    if (!isExpiryDateValid) {
+        setItemToEdit(parsed.raw);
+    }
+  }, [fetchMasterInfo, playBeep, setScannedItems, setItemToEdit]);
   
   const connectSocket = useCallback(() => {
     if (!WS_ENV_URL) {
@@ -247,6 +262,25 @@ export function ReceivingScanScreen() {
     return () => cleanupSocket();
   }, [sessionId, connectSocket, cleanupSocket]);
 
+  useEffect(() => {
+    if (itemToEdit === null) return;
+
+    const index = scannedItems.findIndex(item => item.id === itemToEdit);
+    if (index !== -1) {
+        const item = scannedItems[index];
+        setEditingItemIndex(index);
+        setEditingInstanceId(item.instanceId || -1);
+        setEditFormData({ 
+            remaining_value: item.quantity,
+            is_opened: item.is_opened || false, 
+            opened_at: item.opened_at || "", 
+            expires_at: item.expiryDate, 
+            note: item.note || ""
+        });
+        setItemToEdit(null); // Reset the trigger
+    }
+}, [scannedItems, itemToEdit]);
+
   const sendForget = useCallback((rawBarcode: string | string[]) => {
     console.log('[입고-FORGET] 시작:', { wsRef: !!wsRef.current, readyState: wsRef.current?.readyState, rawBarcode });
     
@@ -288,6 +322,7 @@ export function ReceivingScanScreen() {
     }
     
     setScannedItems(scannedItems.filter(item => item.id !== id));
+    setLineErrors({});
     console.log('[입고-DELETE] ✅ UI에서 삭제됨');
   };
   
@@ -330,8 +365,12 @@ export function ReceivingScanScreen() {
         result.errors.forEach((e: any) => { newErrors[e.index] = e.message });
         setLineErrors(newErrors);
         alert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
+        // validation failed
+        setLastValidatedAt(0);
       } else {
         alert("모든 항목이 성공적으로 검증되었습니다.");
+        // mark validation as up-to-date
+        setLastValidatedAt(Date.now());
       }
     } catch (err: any) { alert(`검증 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`) }
   };
@@ -346,6 +385,8 @@ export function ReceivingScanScreen() {
           if (idx === editingItemIndex) {
             return {
               ...item,
+              quantity: editFormData.remaining_value,
+              expiryDate: editFormData.expires_at,
               remaining_value: editFormData.remaining_value,
               is_opened: editFormData.is_opened,
               opened_at: editFormData.opened_at,
@@ -375,7 +416,32 @@ export function ReceivingScanScreen() {
           payload,
         });
         console.log("[입고-EDIT] API 응답:", result);
+        // reflect the change in local scannedItems so card shows updated values immediately
+        if (editingItemIndex !== null) {
+          setScannedItems(prev => prev.map((it, idx) => {
+            if (idx !== editingItemIndex) return it;
+            return {
+              ...it,
+              quantity: payload.remaining_value ?? it.quantity,
+              expiryDate: payload.expires_at ?? it.expiryDate,
+              remaining_value: payload.remaining_value ?? it.remaining_value,
+              is_opened: payload.is_opened ?? it.is_opened,
+              opened_at: payload.opened_at ?? it.opened_at,
+              expires_at: payload.expires_at ?? it.expires_at,
+              note: payload.note ?? it.note,
+            };
+          }));
+          // mark that scanned items changed (invalidate previous validation)
+          setLastScanUpdate(Date.now());
+        }
         alert("정보가 성공적으로 업데이트되었습니다.");
+      }
+
+      // 사용자가 항목을 수정했을 때, 해당 항목의 오류를 즉시 제거합니다.
+      // 수정은 오류를 해결하려는 시도로 간주합니다.
+      if (editingItemIndex !== null && lineErrors[editingItemIndex]) {
+        const { [editingItemIndex]: _, ...restErrors } = lineErrors;
+        setLineErrors(restErrors);
       }
       
       setEditingItemIndex(null);
@@ -400,6 +466,8 @@ export function ReceivingScanScreen() {
     if (scannedItems.length === 0) return alert('입고할 항목이 없습니다.');
     setShowSummary(true);
   };
+
+  const isValidated = lastValidatedAt !== 0 && lastValidatedAt >= lastScanUpdate;
 
   const handleFinalConfirm = async () => {
     if (!sessionId || !currentUser?.id) {
@@ -485,11 +553,8 @@ export function ReceivingScanScreen() {
       alert("입고 처리가 성공적으로 완료되었습니다.");
       setShowSummary(false);
       
-      // 3초 후 홈으로 이동
-      setTimeout(() => {
-        handleResetAndForget();
-        navigate('/');
-      }, 3000);
+      handleResetAndForget();
+      navigate('/');
     } catch (err: any) {
       alert(`최종 확정 처리 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
       setShowSummary(false);
@@ -510,7 +575,7 @@ export function ReceivingScanScreen() {
     const hasError = !!lineError;
     return (
       <div key={item.id} onClick={() => { setEditingItemIndex(index); setEditingInstanceId(item.instanceId || -1); setEditFormData({ remaining_value: item.remaining_value || item.quantity || 0, is_opened: item.is_opened || false, opened_at: item.opened_at || "", expires_at: item.expires_at || item.expiryDate, note: item.note || "" }); }} className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md hover:shadow-lg transition-all min-h-[12rem] cursor-pointer ${hasError ? 'border-red-300 bg-red-50' : isExpired ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}>
-        <div className="absolute top-2 right-2 z-10"><button onClick={() => handleDelete(item.id)} className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded" title="스캔 취소"><Trash2 className="w-4 h-4 text-gray-600" /></button></div>
+        <div className="absolute top-2 right-2 z-10"><button onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }} className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded" title="스캔 취소"><Trash2 className="w-4 h-4 text-gray-600" /></button></div>
         <div>
           <div className="relative mb-2 pr-8">
             <h4 className="font-bold text-lg line-clamp-2">{item.name}</h4>
@@ -561,7 +626,7 @@ export function ReceivingScanScreen() {
 
       <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
         <button onClick={handleValidate} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-gray-100 hover:bg-gray-200 rounded-lg font-bold text-lg"><RefreshCw className="w-6 h-6" />전체 유효성 검사</button>
-        <button onClick={handleConfirm} disabled={scannedItems.length === 0 || commitMutation.isPending} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"><Check className="w-6 h-6" />입고 확정 ({successCount}건)</button>
+        <button onClick={handleConfirm} disabled={scannedItems.length === 0 || commitMutation.isPending || !isValidated} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"><Check className="w-6 h-6" />입고 확정 ({successCount}건)</button>
       </div>
 
       <AlertDialog open={isBackConfirmModalOpen} onOpenChange={setIsBackConfirmModalOpen}>

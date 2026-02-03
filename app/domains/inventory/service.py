@@ -61,7 +61,7 @@ def get_instance_detail(db: Session, instance_id: int) -> InventoryInstanceOut:
 
 
 def patch_inventory(db: Session, instance_id: int, payload: InventoryUpdateIn) -> InventoryUpdateOut:
-    updates = payload.model_dump(exclude_unset=True)
+    updates = payload.model_dump(exclude_none=True)
     updated = repository.update_inventory(db, instance_id, updates)
     if not updated:
         raise HTTPException(404, "Instance not found")

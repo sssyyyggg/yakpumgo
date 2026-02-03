@@ -26,7 +26,13 @@ UTC = timezone.utc
 
 
 def _dedupe_keep_order(xs: list[str]) -> list[str]:
-    return list(dict.fromkeys(xs))
+    seen = set()
+    out: list[str] = []
+    for x in xs:
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out
 
 
 def _apply_scan_enrichment(
@@ -135,8 +141,6 @@ def confirm_handover(
     memo: Optional[str],
     summary: Optional[str],
 ) -> HandoverConfirmOut:
-    if not tag_id:
-        raise HTTPException(status_code=401, detail={"code": "TAG_ERR", "msg": "인증 실패"})
 
     scanned_uniq = _dedupe_keep_order(scanned_barcode_ids)
     if not scanned_uniq:
@@ -201,7 +205,7 @@ def confirm_handover(
             repository.bulk_update_inventory_remaining_values(db, updates)
 
         # 1) inventory_check 생성
-        check_row = repository.create_inventory_check(db, session_id=session_id, user_id=to_user_id)
+        check_row = repository.create_inventory_check(db, session_id=session_id, user_id=user_id)
         if not check_row:
             raise HTTPException(status_code=500, detail="Failed to create inventory_check")
         check_id = int(check_row["check_id"])
@@ -243,12 +247,15 @@ def confirm_handover(
         repository.create_inventory_check_lines(db, check_id=check_id, lines=lines)
 
         # 3) 책임 인계 처리
-        cur = repository.get_current_responsibility(db)
-        if cur is not None:
-            repository.end_current_responsibility(db, responsibility_id=int(cur["responsibility_id"]))
+        ended = repository.end_current_responsibility_if_matches(db, from_user_id=user_id)
+        if ended == 0:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "RESPONSIBLE_MISMATCH", "msg": "현재 담당자와 인계자가 일치하지 않습니다."},
+            )
 
         final_summary = summary or f"handover {handover_id} confirmed to user {to_user_id}"
-        repository.create_fridge_responsibility(
+        new_row = repository.create_fridge_responsibility(
             db,
             check_id=check_id,
             user_id=to_user_id,
@@ -262,6 +269,21 @@ def confirm_handover(
             raise HTTPException(status_code=400, detail="Session not found or already ended")
 
         db.commit()
+
+        try:
+            user_broker.publish(
+                {
+                    "type": "RESPONSIBLE_CHANGED",
+                    "responsibility_id": int(new_row["responsibility_id"]) if new_row else None,
+                    "from_user_id": user_id,
+                    "to_user_id": to_user_id,
+                    "check_id": check_id,
+                    "changed_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+        except Exception:
+            # SSE 실패로 API 전체 실패시키지 않기
+            pass
 
     except HTTPException:
         db.rollback()

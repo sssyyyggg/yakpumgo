@@ -3,6 +3,8 @@
 from datetime import datetime
 from typing import List, Optional
 
+from pydantic import Field
+
 from app.core.schemas import BaseSchema
 
 
@@ -23,8 +25,13 @@ class OutboundLineIn(BaseSchema):
     quantity: int
 
 
+class OutboundValidateLineIn(BaseSchema):
+    raw_barcode: str = Field(..., alias="rawBarcode")
+    quantity: int
+
+
 class OutboundValidateIn(BaseSchema):
-    lines: List[OutboundLineIn]
+    lines: List[OutboundValidateLineIn]
 
 
 class OutboundCommitIn(BaseSchema):

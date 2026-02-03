@@ -20,6 +20,18 @@ FROM outbound_history
 WHERE instance_id = ANY(:instance_ids);
 """
 
+FETCH_INVENTORY_BY_BARCODE_SQL = """
+SELECT
+    instance_id,
+    item_id,
+    barcode_id,
+    expires_at,
+    remaining_value,
+    note
+FROM inventory
+WHERE barcode_id = ANY(:barcode_ids);
+"""
+
 
 def fetch_inventory_by_ids(db: Session, instance_ids: list[int]) -> dict[int, dict]:
     if not instance_ids:
@@ -33,6 +45,13 @@ def fetch_outbound_instance_ids(db: Session, instance_ids: list[int]) -> set[int
         return set()
     rows = db.execute(text(FETCH_OUTBOUND_EXISTS_SQL), {"instance_ids": instance_ids}).all()
     return {row[0] for row in rows}
+
+
+def fetch_inventory_by_barcodes(db: Session, barcode_ids: list[str]) -> dict[str, dict]:
+    if not barcode_ids:
+        return {}
+    rows = db.execute(text(FETCH_INVENTORY_BY_BARCODE_SQL), {"barcode_ids": barcode_ids}).mappings().all()
+    return {row["barcode_id"]: dict(row) for row in rows}
 
 
 def decrement_inventory(db: Session, instance_id: int, quantity: float) -> dict | None:

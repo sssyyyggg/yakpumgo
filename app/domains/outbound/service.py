@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.domains.sessions import repository as sessions_repository
 from app.domains.outbound import repository
-from app.domains.outbound.schemas import ValidationMessage
+from app.domains.outbound.schemas import OutboundLineIn, ValidationMessage
 
 
 def _to_utc(dt: datetime) -> datetime:
@@ -148,7 +148,35 @@ def _dump_messages(messages: list[ValidationMessage]) -> list[dict]:
 
 
 def validate_outbound(db: Session, lines):
-    errors, warnings, _ = _validate_lines(db, lines)
+    errors: list[ValidationMessage] = []
+    warnings: list[ValidationMessage] = []
+
+    raw_barcodes = [line.raw_barcode for line in lines]
+    inventory_by_barcode = repository.fetch_inventory_by_barcodes(db, raw_barcodes)
+
+    normalized_lines: list[OutboundLineIn] = []
+    for idx, line in enumerate(lines):
+        inv = inventory_by_barcode.get(line.raw_barcode)
+        if inv is None:
+            errors.append(
+                ValidationMessage(
+                    code="INVENTORY_NOT_FOUND",
+                    message="inventory not found for raw barcode",
+                    index=idx,
+                )
+            )
+            continue
+        normalized_lines.append(
+            OutboundLineIn(
+                instance_id=inv["instance_id"],
+                quantity=line.quantity,
+            )
+        )
+
+    if normalized_lines:
+        v_errors, v_warnings, _ = _validate_lines(db, normalized_lines)
+        errors.extend(v_errors)
+        warnings.extend(v_warnings)
     return {
         "ok": len(errors) == 0,
         "warnings": warnings,

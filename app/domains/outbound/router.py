@@ -5,7 +5,7 @@ POST /backend/outbound/validate
 Request:
 {
   "lines": [
-    {"instance_id": 123, "quantity": 2}
+    {"rawBarcode": "8801234567890", "quantity": 2}
   ]
 }
 Response:

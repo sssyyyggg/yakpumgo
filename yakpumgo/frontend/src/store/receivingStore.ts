@@ -6,6 +6,7 @@ export interface ScannedItem {
   id: string;
   barcode: string;
   rawBarcode?: string;
+  rawBarcodes?: string[];
   name: string;
   unit?: string;
   capacity?: number;
@@ -19,6 +20,7 @@ export interface ScannedItem {
   errorMessage?: string;
   warningMessage?: string;
   instanceId?: number;
+  instanceIds?: number[];
   remaining_value?: number;
   is_opened?: boolean;
   opened_at?: string;

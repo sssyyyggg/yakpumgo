@@ -67,25 +67,36 @@ export function ReceivingScanScreen() {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
 
-  const toKstEndOfDay = (dateStr: string) => {
-    const [year, month, day] = dateStr.split("-").map(Number);
-    if (!year || !month || !day) return dateStr;
-    const yyyy = String(year).padStart(4, "0");
-    const mm = String(month).padStart(2, "0");
-    const dd = String(day).padStart(2, "0");
-    return `${yyyy}-${mm}-${dd}T23:59:59+09:00`;
-  };
-
-  const itemsForCommit = useMemo(
-    () =>
-      scannedItems.map((item) => ({
-        barcode: item.barcode,
-        expiry_date: toKstEndOfDay(item.expiryDate),
-        quantity: item.quantity,
-        note: item.note ?? null,
-      })),
-    [scannedItems]
-  );
+  const { commitItems, validateItems, commitIndexMap } = useMemo(() => {
+    const indexMap: number[] = [];
+    const commit = scannedItems.flatMap((item, itemIndex) => {
+      const rawList =
+        item.rawBarcodes && item.rawBarcodes.length > 0
+          ? item.rawBarcodes
+          : Array.from({ length: Math.max(1, item.quantity) }, () => item.rawBarcode ?? item.barcode);
+      const expiryWithTz = `${item.expiryDate}T23:59:59+09:00`;
+      return rawList.map((raw) => {
+        indexMap.push(itemIndex);
+        return {
+          barcode: item.barcode,
+          rawBarcode: raw,
+          expiry_date: expiryWithTz,
+          quantity: 1,
+          note: item.note ?? null,
+        };
+      });
+    });
+    const validate = scannedItems.map((item) => ({
+      barcode: item.barcode,
+      rawBarcode:
+        item.rawBarcode ??
+        (item.rawBarcodes && item.rawBarcodes.length > 0 ? item.rawBarcodes[0] : item.barcode),
+      expiry_date: `${item.expiryDate}T23:59:59+09:00`,
+      quantity: item.quantity,
+      note: item.note ?? null,
+    }));
+    return { commitItems: commit, validateItems: validate, commitIndexMap: indexMap };
+  }, [scannedItems]);
   const errorCount = useMemo(() => Object.keys(lineErrors).length, [lineErrors]);
   const successCount = useMemo(() => scannedItems.length - errorCount, [scannedItems, errorCount]);
 
@@ -159,13 +170,32 @@ export function ReceivingScanScreen() {
       if (index >= 0) {
         console.log('[입고-SCAN] ✅ 기존 항목 수량 증가:', gtin, 'quantity:', prev[index].quantity + 1);
         const next = [...prev];
-        next[index] = { ...next[index], quantity: next[index].quantity + 1, rawBarcode: parsed.raw };
+        const currentRawList = next[index].rawBarcodes ?? (next[index].rawBarcode ? [next[index].rawBarcode] : []);
+        next[index] = {
+          ...next[index],
+          quantity: next[index].quantity + 1,
+          rawBarcode: parsed.raw,
+          rawBarcodes: [...currentRawList, parsed.raw],
+        };
         return next;
       }
       console.log('[입고-SCAN] ✅ 새로운 항목 추가:', gtin);
       shouldFetchMaster = true;
       const note = isExpiryDateValid ? null : "잘못된 유효기간 바코드입니다. 확인 후 수정해주세요.";
-      return [...prev, { id: parsed.raw, barcode: gtin, rawBarcode: parsed.raw, name: "로딩 중...", expiryDate, quantity: 1, note, masterStatus: "loading" }];
+      return [
+        ...prev,
+        {
+          id: parsed.raw,
+          barcode: gtin,
+          rawBarcode: parsed.raw,
+          rawBarcodes: [parsed.raw],
+          name: "로딩 중...",
+          expiryDate,
+          quantity: 1,
+          note,
+          masterStatus: "loading",
+        },
+      ];
     });
     if (shouldFetchMaster) await fetchMasterInfo(gtin);
 
@@ -313,12 +343,13 @@ export function ReceivingScanScreen() {
     }
     
     try {
-      // 배열이면 첫 번째 항목만 사용, 문자열이면 그대로 사용
-      const barcode = Array.isArray(rawBarcode) ? rawBarcode[0] : rawBarcode;
-      const payload = JSON.stringify({ action: "FORGET", data: barcode });
-      wsRef.current.send(payload);
-      console.log('[입고-FORGET] ✅ 전송 성공:', barcode);
-      devLog('Sent FORGET for:', barcode);
+      const barcodes = Array.isArray(rawBarcode) ? rawBarcode : [rawBarcode];
+      barcodes.forEach((barcode) => {
+        const payload = JSON.stringify({ action: "FORGET", data: barcode });
+        wsRef.current?.send(payload);
+        console.log('[입고-FORGET] ✅ 전송 성공:', barcode);
+        devLog('Sent FORGET for:', barcode);
+      });
     } catch (err) {
       console.error('[입고-FORGET] ❌ 전송 실패:', err);
       devLog('Failed to send FORGET command', err);
@@ -330,9 +361,15 @@ export function ReceivingScanScreen() {
     const itemToDelete = scannedItems.find(item => item.id === id);
     console.log('[입고-DELETE] 삭제할 항목:', itemToDelete);
     
-    if (itemToDelete?.rawBarcode) {
-      console.log('[입고-DELETE] FORGET 전송:', itemToDelete.rawBarcode);
-      sendForget(itemToDelete.rawBarcode);
+    const rawToForget =
+      itemToDelete?.rawBarcodes && itemToDelete.rawBarcodes.length > 0
+        ? itemToDelete.rawBarcodes
+        : itemToDelete?.rawBarcode
+          ? [itemToDelete.rawBarcode]
+          : [];
+    if (rawToForget.length > 0) {
+      console.log('[입고-DELETE] FORGET 전송:', rawToForget);
+      sendForget(rawToForget);
       // FORGET 명령이 Jetson에서 처리될 시간을 줌 (100ms)
       setTimeout(() => {
         console.log('[입고-DELETE] FORGET 처리 대기 완료');
@@ -346,7 +383,7 @@ export function ReceivingScanScreen() {
   
   const handleValidate = async () => {
     setLineErrors({});
-    if (itemsForCommit.length === 0) return alert("검증할 항목이 없습니다.");
+    if (validateItems.length === 0) return alert("검증할 항목이 없습니다.");
     
     // 프론트엔드 사전 검증: 유효기간 만료, 마스터 미등록
     const preErrors: LineErrorMap = {};
@@ -377,10 +414,14 @@ export function ReceivingScanScreen() {
     
     // 프론트 검증 통과 후 서버 검증 진행
     try {
-      const result = await validateMutation.mutateAsync({ items: itemsForCommit });
+      const result = await validateMutation.mutateAsync({ items: validateItems });
       if (result.errors?.length) {
         const newErrors: LineErrorMap = {};
-        result.errors.forEach((e: any) => { newErrors[e.index] = e.message });
+        result.errors.forEach((e: any) => {
+          const itemIndex = commitIndexMap[e.index];
+          if (itemIndex === undefined) return;
+          newErrors[itemIndex] = e.message;
+        });
         setLineErrors(newErrors);
         alert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
         // validation failed
@@ -471,7 +512,11 @@ export function ReceivingScanScreen() {
 
   const handleResetAndForget = useCallback(() => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      const barcodesToForget = scannedItems.map(item => item.rawBarcode).filter(Boolean) as string[];
+      const barcodesToForget = scannedItems.flatMap((item) => {
+        if (item.rawBarcodes && item.rawBarcodes.length > 0) return item.rawBarcodes;
+        if (item.rawBarcode) return [item.rawBarcode];
+        return [];
+      });
       if (barcodesToForget.length > 0) {
         sendForget(barcodesToForget);
       }
@@ -496,18 +541,30 @@ export function ReceivingScanScreen() {
       const commitResult = await commitMutation.mutateAsync({
           session_id: sessionId,
           user_id: currentUser.id,
-          items: itemsForCommit,
+          items: commitItems,
       });
       
       console.log("[입고-FINAL] commitResult:", commitResult);
       console.log("[입고-FINAL] 현재 scannedItems:", scannedItems);
       
+      const instanceIdsByItem = new Map<number, number[]>();
+      const commitInstances = (commitResult as any).instances ?? [];
+      commitInstances.forEach((instance: any, idx: number) => {
+        const itemIndex = commitIndexMap[idx];
+        if (itemIndex === undefined) return;
+        const list = instanceIdsByItem.get(itemIndex) ?? [];
+        list.push(instance.instance_id);
+        instanceIdsByItem.set(itemIndex, list);
+      });
+
       // ✅ 수정된 값들을 PATCH로 저장 (현재 scannedItems 직접 사용)
       const itemsToUpdate = scannedItems.map((item, idx) => {
-        const instanceId = (commitResult as any).instances?.[idx]?.instance_id;
+        const instanceIds = instanceIdsByItem.get(idx) ?? [];
+        const instanceId = instanceIds[0];
         return {
           ...item,
           instanceId,
+          instanceIds,
         };
       });
       
@@ -515,7 +572,7 @@ export function ReceivingScanScreen() {
       
       for (let i = 0; i < itemsToUpdate.length; i++) {
         const item = itemsToUpdate[i];
-        const instanceId = item.instanceId;
+        const instanceIds = item.instanceIds ?? (item.instanceId ? [item.instanceId] : []);
         
         // 수정된 값이 있으면 저장
         const hasModifications = 
@@ -527,7 +584,7 @@ export function ReceivingScanScreen() {
         
         console.log(`[입고-FINAL] 항목 ${i}:`, {
           barcode: item.barcode,
-          instanceId,
+          instanceIds,
           hasModifications,
           remaining_value: item.remaining_value,
           is_opened: item.is_opened,
@@ -536,29 +593,31 @@ export function ReceivingScanScreen() {
           note: item.note,
         });
         
-        if (instanceId && hasModifications) {
-          console.log(`[입고-FINAL] ✅ 항목 ${i}(instanceId: ${instanceId}) PATCH 전송`, {
-            remaining_value: item.remaining_value,
-            is_opened: item.is_opened,
-            opened_at: item.opened_at || null,
-            expires_at: item.expires_at,
-            note: item.note,
-          });
-          
-          try {
-            const patchResult = await updateInventoryMutation.mutateAsync({
-              instanceId,
-              payload: {
-                remaining_value: item.remaining_value,
-                is_opened: item.is_opened,
-                opened_at: item.opened_at || null,
-                expires_at: item.expires_at,
-                note: item.note,
-              },
+        if (instanceIds.length > 0 && hasModifications) {
+          for (const instanceId of instanceIds) {
+            console.log(`[입고-FINAL] ✅ 항목 ${i}(instanceId: ${instanceId}) PATCH 전송`, {
+              remaining_value: item.remaining_value,
+              is_opened: item.is_opened,
+              opened_at: item.opened_at || null,
+              expires_at: item.expires_at,
+              note: item.note,
             });
-            console.log(`[입고-FINAL] ✅ 항목 ${i} 저장 성공:`, patchResult);
-          } catch (err) {
-            console.error(`[입고-FINAL] ❌ 항목 ${i} 저장 실패:`, err);
+            
+            try {
+              const patchResult = await updateInventoryMutation.mutateAsync({
+                instanceId,
+                payload: {
+                  remaining_value: item.remaining_value,
+                  is_opened: item.is_opened,
+                  opened_at: item.opened_at || null,
+                  expires_at: item.expires_at,
+                  note: item.note,
+                },
+              });
+              console.log(`[입고-FINAL] ✅ 항목 ${i} 저장 성공:`, patchResult);
+            } catch (err) {
+              console.error(`[입고-FINAL] ❌ 항목 ${i} 저장 실패:`, err);
+            }
           }
         }
       }

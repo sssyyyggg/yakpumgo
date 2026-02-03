@@ -4,6 +4,8 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from typing import List, Optional
 
+from pydantic import Field
+
 from app.core.schemas import BaseSchema
 
 KST = ZoneInfo("Asia/Seoul")
@@ -51,6 +53,7 @@ class ValidationResult(BaseSchema):
 
 class InboundItemIn(BaseSchema):
     barcode: str
+    raw_barcode: str = Field(..., alias="rawBarcode")
     expiry_date: datetime
     quantity: int
     note: Optional[str] = None

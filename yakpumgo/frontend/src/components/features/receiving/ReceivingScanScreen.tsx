@@ -120,7 +120,7 @@ export function ReceivingScanScreen() {
     await playBeep();
     let shouldFetchMaster = false;
     setScannedItems(prev => {
-      const index = prev.findIndex(item => item.barcode === gtin);
+      const index = prev.findIndex(item => item.barcode === gtin && item.expiryDate === expiryDate);
       if (index >= 0) {
         console.log('[입고-SCAN] ✅ 기존 항목 수량 증가:', gtin, 'quantity:', prev[index].quantity + 1);
         const next = [...prev];

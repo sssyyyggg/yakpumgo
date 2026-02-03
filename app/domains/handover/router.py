@@ -36,7 +36,8 @@ def handover_confirm(payload: HandoverConfirmIn, db: Session = Depends(get_db)):
     return confirm_handover(
         db,
         session_id=payload.session_id,
-        user_id=payload.user_id,
+        actor_user_id=payload.actor_user_id,
+        from_user_id=payload.from_user_id,
         handover_id=payload.handover_id,
         to_user_id=payload.to_user_id,
         tag_id=payload.tag_id,
@@ -45,6 +46,7 @@ def handover_confirm(payload: HandoverConfirmIn, db: Session = Depends(get_db)):
         memo=payload.memo,
         summary=payload.summary,
     )
+
 
 
 @router.get("", response_model=HandoverListOut)

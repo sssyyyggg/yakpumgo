@@ -22,9 +22,8 @@ class ValidationResult(BaseSchema):
 
 class OutboundLineIn(BaseSchema):
     instance_id: int
-    quantity: int
+    quantity: Optional[int] = None
     note: str | None = None
-
 
 class OutboundValidateIn(BaseSchema):
     lines: List[OutboundLineIn]

@@ -374,7 +374,7 @@ export function DispensingScreen() {
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
       {showSummary ? (
-        <DispensingSummaryScreen items={currentList} onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />
+        <DispensingSummaryScreen items={scannedItems} onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />
       ) : (
         <>
           <div className="flex items-center gap-2 mb-4">

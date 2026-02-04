@@ -1,13 +1,21 @@
-// Based on the python schemas.py for discard
+// src/api/schemas/discard.ts
 
-import type { ValidationMessage, ValidationResult } from "./outbound";
+export interface ValidationMessage {
+  code: string;
+  message: string;
+  index: number;
+}
 
-// Re-exporting for consistency, though they are identical
-export type { ValidationMessage, ValidationResult };
+export interface ValidationResult {
+  ok: boolean;
+  warnings: ValidationMessage[];
+  errors: ValidationMessage[];
+}
 
+// [핵심 변경] instance_id 대신 raw_barcode를 사용하도록 변경
 export interface DiscardLineIn {
-  instance_id: number;
-  quantity: number;
+  raw_barcode: string; 
+  quantity?: number;
   reason: string;
 }
 
@@ -23,12 +31,9 @@ export interface DiscardCommitIn {
 
 export interface DiscardCommitLineOut {
   instance_id: number;
-  item_id: number;
   quantity: number;
   remaining_after: number;
   reason: string;
-  expires_at?: string;
-  barcode_id?: string;
 }
 
 export interface DiscardCommitOut {
@@ -37,7 +42,6 @@ export interface DiscardCommitOut {
   lines: DiscardCommitLineOut[];
 }
 
-// History schemas are slightly different, so defining them fully.
 export interface DiscardHistorySummaryItem {
   session_id: string;
   user_id: number;

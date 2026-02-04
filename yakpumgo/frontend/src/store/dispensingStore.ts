@@ -4,25 +4,17 @@ import type { Inventory } from '@/api/inventory';
 
 export type DispenseMode = 'DISPENSE' | 'DISCARD';
 
-import type { Inventory } from '@/api/inventory';
-
-export type DispenseMode = 'DISPENSE' | 'DISCARD';
-
-// This interface now represents a fully resolved item, combining details
-// from both inventory and master data lookups.
 export interface ScannedDispensingItem extends Partial<Inventory> {
-  // Required fields for UI display and logic
-  rawBarcode: string; // The full barcode string, used as the unique key
+  rawBarcode: string;
   mode: DispenseMode;
   quantity: number; 
-  item_name: string; // From master data
-  
-  // These will be populated from inventory lookup
+  item_name: string;
   instance_id: number;
-  
-  // UI state
-  status: 'valid' | 'error'; // Simplified status
+  status: 'valid' | 'error';
   error_message?: string;
+  
+  // [추가] 폐기 사유 저장 필드
+  disposalReason?: string;
 }
 
 interface DispensingState {
@@ -50,7 +42,6 @@ export const useDispensingStore = create<DispensingState>()(
     setSessionStartedAt: (sessionStartedAt) => set({ sessionStartedAt }),
     
     addItem: (item) => set((state) => {
-      // Prevent adding duplicates based on rawBarcode
       if (!state.scannedItems.some(i => i.rawBarcode === item.rawBarcode)) {
         state.scannedItems.push(item);
       }

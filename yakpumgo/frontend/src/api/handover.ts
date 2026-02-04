@@ -68,6 +68,25 @@ export interface HandoverRemainingUpdateIn {
   remaining_percent: number; // 0~100
 }
 
+export interface HandoverAdjustInboundIn {
+  barcode_id: string;
+  item_id: number;
+  remaining_percent: number; // 0~100
+  expires_at?: string | null; // ISO | null
+  note?: string | null;
+}
+
+export interface HandoverAdjustOutboundIn {
+  instance_id: number;
+  note?: string | null;
+  disposal_at?: string | null;
+}
+
+export interface HandoverAdjustDisposalIn {
+  instance_id: number;
+  note?: string | null;
+}
+
 export interface HandoverConfirmIn {
   session_id: string;
 
@@ -83,6 +102,10 @@ export interface HandoverConfirmIn {
 
   memo: string | null;
   summary: string | null;
+
+  adjust_inbound: { barcode_id: string; item_id: number; expires_at?: string | null; remaining_percent: number; note?: string | null }[];
+  adjust_outbound: { instance_id: number; quantity: number; note?: string | null }[];
+  adjust_disposal: HandoverAdjustDisposalIn[];
 }
 
 export interface DiffItemOut {
@@ -129,33 +152,72 @@ export interface HandoverScanValidateIn {
 }
 
 export interface HandoverScanValidateOut {
-  status: "OK" | "ERROR";
+  status: "OK" | "DUPLICATE" | "NOT_FOUND" | "UNKNOWN";
   message?: string;
+
   barcode_id: string;
 
-  item_id: number;
-  item_name: string;
+  item_id?: number;
+  item_name?: string;
+  unit?: string;
+  is_controlled?: boolean;
+  method?: string;
+
+  gtin?: string;
+  lot?: string;
+  serial?: string;
+  parsed_expires_at?: string; // ISO
 
   scanned_count: number;
   total_count: number;
 
+  instance_id?: number;
+  expires_at?: string | null;
+  is_opened?: boolean;
+  opened_at?: string | null;
+  remaining_value?: number | null;
+  note?: string | null;
+
+  expiry_warn_days?: number;
+  is_expired?: boolean;
+  is_expiring?: boolean;
+  is_disposal_pending?: boolean;
+}
+
+export interface HandoverReconcileIn {
+  session_id: string;
+  actor_user_id: number;
+  scanned_barcode_ids: string[];
+}
+
+export interface ReconcileNotFoundOut {
+  barcode_id: string;
+  gtin?: string | null;
+  item_id?: number | null;
+  item_name?: string | null;
+  unit?: string | null;
+  is_controlled?: boolean | null;
+  parsed_expires_at?: string | null;
+  lot?: string | null;
+  serial?: string | null;
+}
+
+export interface ReconcileMissingOut {
   instance_id: number;
+  barcode_id: string;
+  item_id: number;
+  item_name: string;
   unit: string;
-
-  expires_at: string | null; // ISO | null
-  is_opened: boolean;
-  opened_at: string | null; // ISO | null
-  remaining_value: number;
-
-  note: string | null;
-
+  expires_at?: string | null;
+  remaining_value?: number | null;
   is_controlled: boolean;
-  method: string;
+}
 
-  expiry_warn_days: number;
-  is_expired: boolean;
-  is_expiring: boolean;
-  is_disposal_pending: boolean;
+export interface HandoverReconcileOut {
+  scanned_count: number;
+  system_total_count: number;
+  not_found: ReconcileNotFoundOut[];
+  missing: ReconcileMissingOut[];
 }
 
 /**
@@ -164,3 +226,9 @@ export interface HandoverScanValidateOut {
 export async function validateHandoverScan(payload: HandoverScanValidateIn): Promise<HandoverScanValidateOut> {
   return post<HandoverScanValidateOut>("/handover/scan/validate", payload);
 }
+
+export async function reconcileHandoverAudit(payload: HandoverReconcileIn): Promise<HandoverReconcileOut> {
+  return post<HandoverReconcileOut>("/handover/audit/reconcile", payload);
+}
+
+

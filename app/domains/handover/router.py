@@ -11,24 +11,23 @@ from app.domains.handover.schemas import (
     HandoverConfirmOut,
     HandoverListOut,
     HandoverDetailOut,
+    HandoverReconcileIn, 
+    HandoverReconcileOut,
 )
 from app.domains.handover.service import (
     validate_scan,
     confirm_handover,
     get_handover_list,
     get_handover_detail,
+    reconcile_handover_audit,
 )
 
 router = APIRouter(prefix="/handover", tags=["handover"])
 
 
 @router.post("/scan/validate", response_model=HandoverScanValidateOut)
-def handover_scan_validate(payload: HandoverScanValidateIn, db: Session = Depends(get_db)):
-    return validate_scan(
-        db,
-        barcode_id=payload.barcode_id,
-        scanned_barcode_ids=payload.scanned_barcode_ids,
-    )
+def scan_validate(payload: HandoverScanValidateIn, db: Session = Depends(get_db)) -> HandoverScanValidateOut:
+    return validate_scan(db, payload.barcode_id, payload.scanned_barcode_ids)
 
 
 @router.post("/confirm", response_model=HandoverConfirmOut)
@@ -45,8 +44,18 @@ def handover_confirm(payload: HandoverConfirmIn, db: Session = Depends(get_db)):
         remaining_updates=payload.remaining_updates,
         memo=payload.memo,
         summary=payload.summary,
+        adjust_inbound=payload.adjust_inbound,
+        adjust_outbound=payload.adjust_outbound,
     )
 
+@router.post("/audit/reconcile", response_model=HandoverReconcileOut)
+def audit_reconcile(payload: HandoverReconcileIn, db: Session = Depends(get_db)) -> HandoverReconcileOut:
+    return reconcile_handover_audit(
+        db=db,
+        session_id=payload.session_id,
+        actor_user_id=payload.actor_user_id,
+        scanned_barcode_ids=payload.scanned_barcode_ids,
+    )
 
 
 @router.get("", response_model=HandoverListOut)

@@ -7,22 +7,42 @@ from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.sse_broker import user_broker
 from app.domains.handover import repository
+from app.domains.handover.parse_gs1 import parse_gs1
 from app.domains.handover.schemas import (
-    HandoverScanValidateOut,
-    HandoverConfirmOut,
     DiffItemOut,
-    HandoverListOut,
-    HandoverListItemOut,
+    HandoverAdjustInboundIn,
+    HandoverAdjustOutboundIn,
+    HandoverConfirmOut,
     HandoverDetailOut,
-    HandoverInventoryItemOut,
     HandoverInventoryInstanceOut,
+    HandoverInventoryItemOut,
+    HandoverListItemOut,
+    HandoverListOut,
+    HandoverReconcileOut,
     HandoverRemainingUpdateIn,
+    HandoverScanValidateOut,
+    ReconcileMissingOut,
+    ReconcileNotFoundOut,
 )
+from app.domains.inbound.schemas import InboundItemIn
+from app.domains.outbound.schemas import OutboundLineIn
 from app.domains.sessions import repository as sessions_repository
-
+from app.domains.inbound import service as inbound_service
+from app.domains.outbound import service as outbound_service
 
 UTC = timezone.utc
+AUDIT_IN_PREFIX = "[전수조사 조정] "
+AUDIT_OUT_PREFIX = "[전수조사 조정] "
+
+
+def _as_utc_aware(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _dedupe_keep_order(xs: list[str]) -> list[str]:
@@ -92,41 +112,143 @@ def _apply_scan_enrichment(
     return out
 
 
-def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) -> HandoverScanValidateOut:
-    total_count = repository.get_inventory_total_count(db)
-    scanned_uniq = _dedupe_keep_order(scanned_barcode_ids)
+def reconcile_handover_audit(
+    db: Session,
+    session_id: str,
+    actor_user_id: int,
+    scanned_barcode_ids: list[str],
+) -> HandoverReconcileOut:
+    scanned = _dedupe_keep_order([(x or "").strip() for x in scanned_barcode_ids if (x or "").strip()])
+    system_total = repository.get_inventory_total_count(db)
 
-    if barcode_id in scanned_uniq:
-        inv = repository.get_inventory_by_barcode(db, barcode_id)
-        out = HandoverScanValidateOut(
+    missing_rows = repository.get_inventory_missing_instances(db, scanned)
+    missing = [
+        ReconcileMissingOut(
+            instance_id=int(r["instance_id"]),
+            barcode_id=str(r["barcode_id"]),
+            item_id=int(r["item_id"]),
+            item_name=str(r["item_name"]),
+            unit=str(r["unit"]),
+            expires_at=r.get("expires_at"),
+            remaining_value=float(r["remaining_value"]) if r.get("remaining_value") is not None else None,
+            is_controlled=bool(r["is_controlled"]),
+        )
+        for r in missing_rows
+    ]
+
+    inv_barcodes = set(repository.get_inventory_all_barcodes(db))
+    not_found_barcodes = [b for b in scanned if b not in inv_barcodes]
+
+    not_found: list[ReconcileNotFoundOut] = []
+    for b in not_found_barcodes:
+        p = parse_gs1(b)
+        master = repository.get_master_by_gtin(db, p["gtin"])
+        if master:
+            not_found.append(
+                ReconcileNotFoundOut(
+                    barcode_id=b,
+                    gtin=p["gtin"],
+                    item_id=int(master["item_id"]),
+                    item_name=str(master["item_name"]),
+                    unit=str(master["unit"]),
+                    is_controlled=bool(master.get("is_controlled")) if master.get("is_controlled") is not None else None,
+                    parsed_expires_at=p["expires_at"],
+                    lot=p["lot"],
+                    serial=p["serial"],
+                )
+            )
+        else:
+            not_found.append(
+                ReconcileNotFoundOut(
+                    barcode_id=b,
+                    gtin=p["gtin"],
+                    parsed_expires_at=p["expires_at"],
+                    lot=p["lot"],
+                    serial=p["serial"],
+                )
+            )
+
+    return HandoverReconcileOut(
+        scanned_count=len(scanned),
+        system_total_count=system_total,
+        not_found=not_found,
+        missing=missing,
+    )
+
+
+def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) -> HandoverScanValidateOut:
+    """
+    설계 의도:
+    - validate_scan은 '상태 판정 + 최소 필드'만 만든다.
+    - OK(재고 존재) 케이스의 상세(유효기한/개봉/향정/임박/경과/폐기대기)는 _apply_scan_enrichment()가 붙인다.
+    """
+    barcode_id = (barcode_id or "").strip()
+    scanned = _dedupe_keep_order([(x or "").strip() for x in scanned_barcode_ids if (x or "").strip()])
+    total_count = repository.get_inventory_total_count(db)
+
+    if not barcode_id:
+        raise HTTPException(status_code=400, detail="barcode_id is required")
+
+    if barcode_id in scanned:
+        return HandoverScanValidateOut(
             status="DUPLICATE",
             barcode_id=barcode_id,
-            item_id=int(inv["item_id"]) if inv else None,
-            item_name=str(inv["item_name"]) if inv else None,
-            scanned_count=len(scanned_uniq),
+            scanned_count=len(scanned),
             total_count=total_count,
+            message="이미 스캔된 바코드입니다.",
         )
-        return _apply_scan_enrichment(db, out=out)
 
-    inv = repository.get_inventory_by_barcode(db, barcode_id)
-    if inv is None:
-        out = HandoverScanValidateOut(
-            status="NOT_FOUND",
+    # 1) inventory에 존재하면 OK (detail은 enrichment가 담당)
+    inv = repository.get_inventory_instance_by_barcode(db, barcode_id)
+    if inv:
+        base = HandoverScanValidateOut(
+            status="OK",
             barcode_id=barcode_id,
-            scanned_count=len(scanned_uniq),
+            item_id=int(inv["item_id"]) if inv.get("item_id") is not None else None,
+            item_name=str(inv["item_name"]) if inv.get("item_name") is not None else None,
+            scanned_count=len(scanned) + 1,
             total_count=total_count,
         )
+        # ✅ 핵심: enrichment 적용
+        return _apply_scan_enrichment(db, out=base)
+
+    # 2) inventory에 없으면 GS1 파싱 + master 조회
+    p = parse_gs1(barcode_id)
+    master = repository.get_master_by_gtin(db, p["gtin"])
+
+    if not master:
+        # UNKNOWN: master에도 없다
+        out = HandoverScanValidateOut(
+            status="UNKNOWN",
+            barcode_id=barcode_id,
+            gtin=p["gtin"],
+            lot=p["lot"],
+            serial=p["serial"],
+            parsed_expires_at=p["expires_at"],
+            scanned_count=len(scanned) + 1,
+            total_count=total_count,
+            message="재고에도 없고 마스터에도 없는 바코드입니다.",
+        )
+        # (선택) enrichment 해도 detail이 없으면 그대로라 부작용 없음
         return _apply_scan_enrichment(db, out=out)
 
-    out = HandoverScanValidateOut(
-        status="OK",
+    # NOT_FOUND: master는 있는데 inventory에는 없다
+    return HandoverScanValidateOut(
+        status="NOT_FOUND",
         barcode_id=barcode_id,
-        item_id=int(inv["item_id"]),
-        item_name=str(inv["item_name"]),
-        scanned_count=len(scanned_uniq) + 1,
+        item_id=int(master["item_id"]),
+        item_name=str(master["item_name"]),
+        unit=str(master["unit"]),
+        is_controlled=bool(master.get("is_controlled")) if master.get("is_controlled") is not None else None,
+        method=master.get("method"),
+        gtin=p["gtin"],
+        lot=p["lot"],
+        serial=p["serial"],
+        parsed_expires_at=p["expires_at"],
+        scanned_count=len(scanned) + 1,
         total_count=total_count,
+        message="DB 재고에 없는 바코드입니다. 입고 조정 후보로 처리할 수 있습니다.",
     )
-    return _apply_scan_enrichment(db, out=out)
 
 
 def confirm_handover(
@@ -141,44 +263,153 @@ def confirm_handover(
     remaining_updates: list[HandoverRemainingUpdateIn],
     memo: Optional[str],
     summary: Optional[str],
+    adjust_inbound: list[HandoverAdjustInboundIn],
+    adjust_outbound: list[HandoverAdjustOutboundIn],
 ) -> HandoverConfirmOut:
-
-    scanned_uniq = _dedupe_keep_order(scanned_barcode_ids)
+    scanned_uniq = _dedupe_keep_order([(x or "").strip() for x in (scanned_barcode_ids or []) if (x or "").strip()])
     if not scanned_uniq:
         raise HTTPException(status_code=400, detail="No scanned barcodes")
 
+    adjust_inbound = adjust_inbound or []
+    adjust_outbound = adjust_outbound or []
+
     try:
+        # 세션 검증
         sess = repository.get_session_for_confirm(db, session_id=session_id, user_id=actor_user_id)
         if sess is None:
             raise HTTPException(status_code=400, detail="Session not found / not MANAGE / already ended")
 
+        # 현재 inventory 기준 not_found/missing 계산
         all_barcodes = repository.get_inventory_all_barcodes(db)
         all_set = set(all_barcodes)
         scanned_set = set(scanned_uniq)
 
-        not_found = [b for b in scanned_uniq if b not in all_set]
-        if not_found:
+        not_found = [b for b in scanned_uniq if b not in all_set]  # 냉장고엔 있는데 DB 없음
+        missing = [b for b in all_barcodes if b not in scanned_set]  # DB엔 있는데 냉장고 없음
+
+        adj_in_barcodes = [x.barcode_id for x in adjust_inbound]
+        adj_out_instance_ids = [x.instance_id for x in adjust_outbound]
+
+        invalid_in = [b for b in adj_in_barcodes if b not in set(not_found)]
+        if invalid_in:
             raise HTTPException(
                 status_code=400,
-                detail={"code": "BARCODE_NOT_FOUND", "msg": "재고에 없는 바코드가 포함됨", "data": {"barcodes": not_found}},
+                detail={
+                    "code": "ADJUST_INBOUND_INVALID",
+                    "msg": "입고 조정에 not_found(재고에 없는 바코드)가 아닌 값이 포함됨",
+                    "data": {"barcodes": invalid_in},
+                },
             )
 
-        missing = [b for b in all_barcodes if b not in scanned_set]
-        if missing:
+        missing_instances = repository.fetch_instances_by_barcodes(db, missing)
+        missing_instance_set = {int(r["instance_id"]) for r in (missing_instances or [])}
+
+        invalid_out = [iid for iid in adj_out_instance_ids if int(iid) not in missing_instance_set]
+        if invalid_out:
             raise HTTPException(
                 status_code=400,
-                detail={"code": "INVENTORY_MISSING", "msg": "전수조사 누락 바코드가 존재함", "data": {"barcodes": missing}},
+                detail={
+                    "code": "ADJUST_OUTBOUND_INVALID",
+                    "msg": "출고 조정에 missing(냉장고에 없는 재고)의 instance_id가 아닌 값이 포함됨",
+                    "data": {"instance_ids": invalid_out},
+                },
             )
 
+        remaining_not_found = [b for b in not_found if b not in set(adj_in_barcodes)]
+        adjusted_out_set = {int(i) for i in adj_out_instance_ids}
+        remaining_missing_instances = [r for r in (missing_instances or []) if int(r["instance_id"]) not in adjusted_out_set]
+
+        if remaining_not_found or remaining_missing_instances:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "AUDIT_MISMATCH_UNRESOLVED",
+                    "msg": "전수조사 불일치가 조정/해결되지 않았습니다.",
+                    "data": {
+                        "not_found_unresolved_barcodes": remaining_not_found,
+                        "missing_unresolved_instances": [
+                            {"instance_id": int(r["instance_id"]), "barcode_id": r.get("barcode_id")}
+                            for r in remaining_missing_instances
+                        ],
+                    },
+                },
+            )
+
+        # 재고 조정 커밋 - inbound
+        if adjust_inbound:
+            inbound_items: list[InboundItemIn] = []
+            for it in adjust_inbound:
+                raw = it.barcode_id
+                p = parse_gs1(raw)
+
+                master = repository.get_master_by_gtin(db, p["gtin"])
+                if not master:
+                    raise HTTPException(
+                        status_code=400,
+                        detail={
+                            "code": "MASTER_RESOLVE_FAILED",
+                            "msg": "GTIN으로 ITEM_MASTER 매핑에 실패했습니다.",
+                            "data": {"barcode": raw, "gtin": p["gtin"]},
+                        },
+                    )
+
+                note = (AUDIT_IN_PREFIX + (it.note or "냉장고 존재/DB 없음")).strip()
+
+                exp = it.expires_at or p["expires_at"]
+                if exp is None:
+                    raise HTTPException(status_code=400, detail="expires_at is required for inbound adjust")
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=timezone.utc)
+
+                payload = {
+                    "barcode": p["gtin"],
+                    "rawBarcode": raw,
+                    "expiry_date": exp,
+                    "quantity": int(round(float(it.remaining_percent or 100.0))),
+                    "note": note,
+                }
+                inbound_items.append(InboundItemIn.model_validate(payload))
+
+            inbound_service.commit_inbound(
+                db,
+                session_id=session_id,
+                user_id=actor_user_id,
+                items=inbound_items,
+            )
+
+        # 재고 조정 커밋 - outbound
+        if adjust_outbound:
+            outbound_lines: list[OutboundLineIn] = []
+            for ln in adjust_outbound:
+                note = (AUDIT_OUT_PREFIX + (ln.note or "냉장고 없음/DB 존재")).strip()
+                payload = {
+                    "instance_id": int(ln.instance_id),
+                    "quantity": float(ln.quantity),
+                    "note": note,
+                }
+                outbound_lines.append(OutboundLineIn.model_validate(payload))
+
+            outbound_service.commit_outbound(
+                db,
+                session_id=session_id,
+                user_id=actor_user_id,
+                lines=outbound_lines,
+            )
+
+        # 잔량 업데이트
         if remaining_updates:
             update_map = {u.barcode_id: float(u.remaining_percent) for u in remaining_updates}
 
-            # 잔량 업데이트는 스캔된 바코드에 대해서만 허용
+            # 스캔된 바코드에 대해서만 허용
             invalid = [b for b in update_map.keys() if b not in scanned_set]
             if invalid:
                 raise HTTPException(
                     status_code=400,
-                    detail={"code": "REMAINING_UPDATE_INVALID", "msg": "잔량 업데이트에 스캔되지 않은 바코드가 포함됨", "data": {"barcodes": invalid}},
+                    detail={
+                        "code": "REMAINING_UPDATE_INVALID",
+                        "msg": "잔량 업데이트에 스캔되지 않은 바코드가 포함됨",
+                        "data": {"barcodes": invalid},
+                    },
                 )
 
             metas = repository.get_inventory_meta_by_barcodes(db, list(update_map.keys()))
@@ -188,42 +419,45 @@ def confirm_handover(
             if meta_missing:
                 raise HTTPException(
                     status_code=400,
-                    detail={"code": "REMAINING_META_MISSING", "msg": "잔량 업데이트 메타 조회 실패 바코드가 존재함", "data": {"barcodes": meta_missing}},
+                    detail={
+                        "code": "REMAINING_META_MISSING",
+                        "msg": "잔량 업데이트 메타 조회 실패 바코드가 존재함",
+                        "data": {"barcodes": meta_missing},
+                    },
                 )
 
             updates = []
             for barcode_id, percent in update_map.items():
                 m = meta_by_barcode[barcode_id]
-                capacity = float(m["capacity"] or 0.0)
                 updates.append(
                     {
                         "instance_id": int(m["instance_id"]),
-                        "remaining_value": float(percent),
+                        "remaining_value": max(0.0, min(100.0, float(percent))),
                     }
                 )
 
             repository.bulk_update_inventory_remaining_values(db, updates)
 
-        # 1) inventory_check 생성
+        # inventory_check + check_line
         check_row = repository.create_inventory_check(db, session_id=session_id, user_id=actor_user_id)
         if not check_row:
             raise HTTPException(status_code=500, detail="Failed to create inventory_check")
         check_id = int(check_row["check_id"])
 
-        # 2) check_line 생성
         system_rows = repository.get_system_count_by_item(db)
         counted_rows = repository.get_counted_count_by_item_from_scanned(db, scanned_uniq)
+
+        system_map = {int(rw["item_id"]): int(rw["cnt"]) for rw in system_rows}
         counted_map = {int(rw["item_id"]): int(rw["cnt"]) for rw in counted_rows}
 
-        item_ids = [int(s["item_id"]) for s in system_rows]
-        name_map = repository.get_item_names_by_item_ids(db, item_ids)
+        all_item_ids = sorted(set(system_map.keys()) | set(counted_map.keys()))
+        name_map = repository.get_item_names_by_item_ids(db, all_item_ids)
 
         lines: list[dict] = []
         diff_items: list[DiffItemOut] = []
 
-        for s in system_rows:
-            item_id = int(s["item_id"])
-            system_val = int(s["cnt"])
+        for item_id in all_item_ids:
+            system_val = int(system_map.get(item_id, 0))
             counted_val = int(counted_map.get(item_id, 0))
 
             lines.append(
@@ -246,7 +480,7 @@ def confirm_handover(
 
         repository.create_inventory_check_lines(db, check_id=check_id, lines=lines)
 
-        # 3) 책임 인계 처리
+        # 책임 인계 + 세션 종료
         ended = repository.end_current_responsibility_if_matches(db, from_user_id=from_user_id)
         if ended == 0:
             raise HTTPException(
@@ -263,7 +497,6 @@ def confirm_handover(
             summary=final_summary,
         )
 
-        # 4) 세션 종료
         finished = sessions_repository.finish_session(db, session_id=session_id, user_id=actor_user_id)
         if finished is None:
             raise HTTPException(status_code=400, detail="Session not found or already ended")
@@ -282,7 +515,6 @@ def confirm_handover(
                 }
             )
         except Exception:
-            # SSE 실패로 API 전체 실패시키지 않기
             pass
 
     except HTTPException:

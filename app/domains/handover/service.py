@@ -132,7 +132,8 @@ def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) 
 def confirm_handover(
     db: Session,
     session_id: str,
-    user_id: int,
+    actor_user_id: int,
+    from_user_id: int,
     handover_id: int,
     to_user_id: int,
     tag_id: str,
@@ -147,7 +148,7 @@ def confirm_handover(
         raise HTTPException(status_code=400, detail="No scanned barcodes")
 
     try:
-        sess = repository.get_session_for_confirm(db, session_id=session_id, user_id=user_id)
+        sess = repository.get_session_for_confirm(db, session_id=session_id, user_id=actor_user_id)
         if sess is None:
             raise HTTPException(status_code=400, detail="Session not found / not MANAGE / already ended")
 
@@ -194,18 +195,17 @@ def confirm_handover(
             for barcode_id, percent in update_map.items():
                 m = meta_by_barcode[barcode_id]
                 capacity = float(m["capacity"] or 0.0)
-                remaining_value = capacity * (percent / 100.0)
                 updates.append(
                     {
                         "instance_id": int(m["instance_id"]),
-                        "remaining_value": float(remaining_value),
+                        "remaining_value": float(percent),
                     }
                 )
 
             repository.bulk_update_inventory_remaining_values(db, updates)
 
         # 1) inventory_check 생성
-        check_row = repository.create_inventory_check(db, session_id=session_id, user_id=user_id)
+        check_row = repository.create_inventory_check(db, session_id=session_id, user_id=actor_user_id)
         if not check_row:
             raise HTTPException(status_code=500, detail="Failed to create inventory_check")
         check_id = int(check_row["check_id"])
@@ -247,7 +247,7 @@ def confirm_handover(
         repository.create_inventory_check_lines(db, check_id=check_id, lines=lines)
 
         # 3) 책임 인계 처리
-        ended = repository.end_current_responsibility_if_matches(db, from_user_id=user_id)
+        ended = repository.end_current_responsibility_if_matches(db, from_user_id=from_user_id)
         if ended == 0:
             raise HTTPException(
                 status_code=409,
@@ -264,7 +264,7 @@ def confirm_handover(
         )
 
         # 4) 세션 종료
-        finished = sessions_repository.finish_session(db, session_id=session_id, user_id=user_id)
+        finished = sessions_repository.finish_session(db, session_id=session_id, user_id=actor_user_id)
         if finished is None:
             raise HTTPException(status_code=400, detail="Session not found or already ended")
 
@@ -275,7 +275,7 @@ def confirm_handover(
                 {
                     "type": "RESPONSIBLE_CHANGED",
                     "responsibility_id": int(new_row["responsibility_id"]) if new_row else None,
-                    "from_user_id": user_id,
+                    "from_user_id": from_user_id,
                     "to_user_id": to_user_id,
                     "check_id": check_id,
                     "changed_at": datetime.now(timezone.utc).isoformat(),

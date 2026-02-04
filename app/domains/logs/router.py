@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.domains.logs.schemas import LogsListOut, LogDetailOut, Mode
-from app.domains.logs.service import list_logs, get_log_detail
+from app.domains.logs.service import list_logs
 
 router = APIRouter(prefix="/logs", tags=["logs"])
 
@@ -18,8 +18,8 @@ def read_logs(
     size: int = Query(20, ge=1, le=100, description="페이지 크기(기본 20, 최대 100)"),
     db: Session = Depends(get_db),
 ) -> LogsListOut:
-    if range_days not in (7, 30):
-        raise HTTPException(status_code=400, detail={"code": "PARAM_ERR", "msg": "range_days는 7 또는 30만 허용"})
+    if range_days not in range(1, 31):
+        raise HTTPException(status_code=400, detail={"code": "PARAM_ERR", "msg": "range_days는 1 ~ 30일 사이만 허용"})
 
     return list_logs(
         db,
@@ -30,6 +30,6 @@ def read_logs(
     )
 
 
-@router.get("/{logId}", response_model=LogDetailOut)
-def read_log_detail(logId: int, db: Session = Depends(get_db)) -> LogDetailOut:
-    return get_log_detail(db, log_id=logId)
+# @router.get("/{logId}", response_model=LogDetailOut)
+# def read_log_detail(logId: int, db: Session = Depends(get_db)) -> LogDetailOut:
+#     return get_log_detail(db, log_id=logId)

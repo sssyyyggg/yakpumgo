@@ -19,17 +19,23 @@ class LogCategory(str, Enum):
     INVENTORY_CHECK = "INVENTORY_CHECK"
 
 
+class IntegratedLogCategory(str, Enum):
+    INBOUND = "INBOUND"
+    OUTBOUND = "OUTBOUND"
+    TEMP_ALERT = "TEMP_ALERT"
+    TEMP_ACTION = "TEMP_ACTION"
+    HANDOVER = "HANDOVER"
+    INVENTORY_CHECK = "INVENTORY_CHECK"
+
 class LogListItemOut(BaseModel):
-    id: int
-    category: LogCategory
+    id: str
+    type: IntegratedLogCategory
     occurred_at: str
     title: str
-    badge: Optional[str] = None
-    msg: str
-    user_id: Optional[int] = None
     user_name: Optional[str] = None
-    session_id: Optional[str] = None
-    mode: Optional[str] = None
+    log_level: str
+    detail: str
+    summary: str
 
 
 class LogsListOut(BaseModel):

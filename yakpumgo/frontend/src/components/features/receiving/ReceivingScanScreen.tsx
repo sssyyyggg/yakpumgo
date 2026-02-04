@@ -67,24 +67,7 @@ export function ReceivingScanScreen() {
   const reconnectTimerRef = useRef<number | null>(null);
 
   const { commitItems, validateItems, commitIndexMap } = useMemo(() => {
-    const indexMap: number[] = [];
-    const commit = scannedItems.flatMap((item, itemIndex) => {
-      const rawList =
-        item.rawBarcodes && item.rawBarcodes.length > 0
-          ? item.rawBarcodes
-          : Array.from({ length: Math.max(1, item.quantity) }, () => item.rawBarcode ?? item.barcode);
-      const expiryWithTz = `${item.expiryDate}T23:59:59+09:00`;
-      return rawList.map((raw) => {
-        indexMap.push(itemIndex);
-        return {
-          barcode: item.barcode,
-          rawBarcode: raw,
-          expiry_date: expiryWithTz,
-          quantity: 1,
-          note: item.note ?? null,
-        };
-      });
-    });
+    // validation payload는 스캔된 아이템 그룹별로 생성
     const validate = scannedItems.map((item) => ({
       barcode: item.barcode,
       rawBarcode:
@@ -94,6 +77,20 @@ export function ReceivingScanScreen() {
       quantity: item.quantity,
       note: item.note ?? null,
     }));
+
+    // commit payload도 스캔된 아이템 그룹별로 생성 (unrolling 로직 제거)
+    // 이렇게 해야 수정된 quantity 값이 그대로 commit됨
+    const commit = scannedItems.map(item => ({
+        barcode: item.barcode,
+        rawBarcode: item.rawBarcode,
+        expiry_date: `${item.expiryDate}T23:59:59+09:00`,
+        quantity: item.quantity,
+        note: item.note ?? null,
+    }));
+    
+    // 이제 commitItems와 scannedItems는 1:1 매칭되므로, 인덱스 맵도 단순화
+    const indexMap = scannedItems.map((_, index) => index);
+
     return { commitItems: commit, validateItems: validate, commitIndexMap: indexMap };
   }, [scannedItems]);
 
@@ -179,21 +176,20 @@ export function ReceivingScanScreen() {
       }
       shouldFetchMaster = true;
       const note = isExpiryDateValid ? null : "잘못된 유효기간 바코드입니다. 확인 후 수정해주세요.";
-      return [
-        ...prev,
-        {
-          id: parsed.raw,
-          barcode: gtin,
-          rawBarcode: parsed.raw,
-          rawBarcodes: [parsed.raw],
-          name: "로딩 중...",
-          expiryDate,
-          quantity: 1,
-          note,
-          masterStatus: "loading",
-        },
-      ];
-    });
+                return [
+                  ...prev,
+                  {
+                    id: parsed.raw,
+                    barcode: gtin,
+                    rawBarcode: parsed.raw,
+                    rawBarcodes: [parsed.raw],
+                    name: "로딩 중...",
+                    expiryDate,
+                    quantity: 100,
+                    note,
+                    masterStatus: "loading",
+                  },
+                ];    });
     if (shouldFetchMaster) await fetchMasterInfo(gtin);
 
     if (!isExpiryDateValid) {
@@ -570,7 +566,7 @@ export function ReceivingScanScreen() {
             {item.masterStatus === 'missing' && <span className="text-sm text-red-500">(미등록)</span>}
           </div>
           <div className="space-y-1 text-sm">
-            <div className="flex items-center gap-2"><span className="text-gray-600">수량:</span><span className="font-semibold">{item.quantity}</span></div>
+            <div className="flex items-center gap-2"><span className="text-gray-600">잔량:</span><span className="font-semibold">{item.quantity}%</span></div>
             <div className="flex items-center gap-1"><Calendar className="w-3 h-3 text-gray-500" /><span className="text-gray-600">유효기한:</span><span className={`font-semibold ${isExpired ? 'text-red-600' : ''}`}>{item.expiryDate}</span></div>
             <div className="text-gray-600">바코드: <span className="font-semibold text-xs break-all">{item.rawBarcode || item.barcode}</span></div>
           </div>
@@ -634,13 +630,12 @@ export function ReceivingScanScreen() {
           </AlertDialogHeader>
           <div className="space-y-4 my-4">
             <div>
-              <label className="block text-sm font-semibold mb-1">수량</label>
+              <label className="block text-sm font-semibold mb-1">잔량 (%)</label>
               <input
                 type="number"
                 value={editFormData.remaining_value}
-                onChange={(e) => setEditFormData({ ...editFormData, remaining_value: Number(e.target.value) })}
+                onChange={(e) => setEditFormData({ ...editFormData, remaining_value: parseInt(e.target.value, 10) || 0 })}
                 className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                step="0.01"
               />
             </div>
             <div>

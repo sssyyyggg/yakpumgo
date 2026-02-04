@@ -57,6 +57,7 @@ class InboundItemIn(BaseSchema):
     expiry_date: datetime
     quantity: int
     note: Optional[str] = None
+    is_opened: Optional[bool] = False
 
     if field_validator is not None:
 

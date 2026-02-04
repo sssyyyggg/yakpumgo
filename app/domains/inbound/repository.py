@@ -75,6 +75,7 @@ def insert_inventory(
     expires_at,
     remaining_value: float,
     note: str | None,
+    is_opened: bool,  # is_opened 파라미터 추가
 ):
     q = text(
         """
@@ -93,8 +94,9 @@ def insert_inventory(
             :item_id,
             :barcode_id,
             :expires_at,
-            false,
-            NULL,
+            :is_opened,
+            -- is_opened가 true이면 현재시간(now), 아니면 NULL을 저장
+            CASE WHEN :is_opened THEN now() ELSE NULL END,
             :remaining_value,
             :note
         );
@@ -109,6 +111,7 @@ def insert_inventory(
             "expires_at": expires_at,
             "remaining_value": remaining_value,
             "note": note,
+            "is_opened": is_opened,  # 쿼리에 is_opened 값 전달
         },
     )
 

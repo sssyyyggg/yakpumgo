@@ -49,7 +49,7 @@ export function ChatbotButton() {
     {
       id: "welcome",
       role: "assistant",
-      text: "Hello! Tap the mic to send a voice question.",
+      text: "안녕하세요! 음성으로 질문해 주세요. 질문을 녹음하려면 마이크 버튼을 누르세요.",
     },
   ]);
 
@@ -263,7 +263,7 @@ export function ChatbotButton() {
                   <div>
                     <h3 className="font-bold text-lg">Voice Assistant</h3>
                     <p className="text-xs text-blue-100">
-                      Send a voice question and listen to the response.
+                      음성으로 질문하고 답변을 받아보세요.
                     </p>
                   </div>
                 </div>
@@ -351,20 +351,20 @@ export function ChatbotButton() {
                 <div className="flex-1">
                   <p className="text-sm font-semibold text-gray-700">
                     {isRecording
-                      ? "Recording... tap again to stop."
-                      : "Tap to record a voice question."}
+                      ? "녹음중입니다. 녹음을 중지하려면 마이크 버튼을 다시 누르세요."
+                      : "녹음하려면 마이크 버튼을 누르세요."}
                   </p>
-                  <p className="text-xs text-gray-500 mt-1">
+                  {/* <p className="text-xs text-gray-500 mt-1">
                     {isBusy
-                      ? "Waiting for server response..."
-                      : "You can upload a recorded audio file."}
-                  </p>
+                      ? "서버 응답을 기다리는 중..."
+                      : "녹음된 오디오 파일을 업로드할 수 있습니다."}
+                  </p> */}
                   {error && (
                     <p className="text-xs text-red-600 mt-1">{error}</p>
                   )}
                 </div>
 
-                <button
+                {/* <button
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isBusy}
                   className={`p-3 rounded-lg border-2 border-gray-300 text-gray-600 hover:bg-gray-100 ${
@@ -379,7 +379,7 @@ export function ChatbotButton() {
                   accept="audio/*"
                   className="hidden"
                   onChange={handleFileSelect}
-                />
+                /> */}
               </div>
             </div>
           </motion.div>

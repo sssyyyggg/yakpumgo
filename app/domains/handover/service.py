@@ -27,15 +27,16 @@ from app.domains.handover.schemas import (
     ReconcileNotFoundOut,
 )
 from app.domains.inbound.schemas import InboundItemIn
-from app.domains.outbound.schemas import OutboundLineIn
+from app.domains.outbound.schemas import AuditOutboundLineIn
 from app.domains.sessions import repository as sessions_repository
 from app.domains.inbound import service as inbound_service
 from app.domains.outbound import service as outbound_service
+from app.domains.outbound.service import commit_audit_outbound_missing
+from app.domains.inbound.service import commit_inbound_audit_no_commit
+from app.domains.discard.service import commit_audit_disposal_expired
 
 UTC = timezone.utc
-AUDIT_IN_PREFIX = "[전수조사 조정] "
-AUDIT_OUT_PREFIX = "[전수조사 조정] "
-
+AUDIT_PREFIX = "[전수조사 조정] "
 
 def _as_utc_aware(dt: datetime | None) -> datetime | None:
     if dt is None:
@@ -250,7 +251,6 @@ def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) 
         message="DB 재고에 없는 바코드입니다. 입고 조정 후보로 처리할 수 있습니다.",
     )
 
-
 def confirm_handover(
     db: Session,
     session_id: str,
@@ -265,6 +265,7 @@ def confirm_handover(
     summary: Optional[str],
     adjust_inbound: list[HandoverAdjustInboundIn],
     adjust_outbound: list[HandoverAdjustOutboundIn],
+    adjust_disposal: list[HandoverAdjustDisposalIn] | None = None,
 ) -> HandoverConfirmOut:
     scanned_uniq = _dedupe_keep_order([(x or "").strip() for x in (scanned_barcode_ids or []) if (x or "").strip()])
     if not scanned_uniq:
@@ -272,24 +273,35 @@ def confirm_handover(
 
     adjust_inbound = adjust_inbound or []
     adjust_outbound = adjust_outbound or []
+    adjust_disposal = adjust_disposal or []
+
+    # 폐기 선택된 instance_id 집합
+    disposal_ids: set[int] = {int(x.instance_id) for x in adjust_disposal if x.instance_id is not None}
+
+    # 폐기건은 출고조정에서 제외(중복 수행 방지)
+    if disposal_ids:
+        adjust_outbound = [x for x in adjust_outbound if int(x.instance_id) not in disposal_ids]
 
     try:
-        # 세션 검증
+        # 0) 세션 검증
         sess = repository.get_session_for_confirm(db, session_id=session_id, user_id=actor_user_id)
         if sess is None:
             raise HTTPException(status_code=400, detail="Session not found / not MANAGE / already ended")
 
-        # 현재 inventory 기준 not_found/missing 계산
+        # 1) 현재 inventory 기준 not_found / missing 계산
         all_barcodes = repository.get_inventory_all_barcodes(db)
         all_set = set(all_barcodes)
         scanned_set = set(scanned_uniq)
 
-        not_found = [b for b in scanned_uniq if b not in all_set]  # 냉장고엔 있는데 DB 없음
-        missing = [b for b in all_barcodes if b not in scanned_set]  # DB엔 있는데 냉장고 없음
+        # 냉장고엔 있는데 DB(inventory) 없음
+        not_found = [b for b in scanned_uniq if b not in all_set]
+        # DB(inventory)엔 있는데 냉장고(스캔) 없음
+        missing = [b for b in all_barcodes if b not in scanned_set]
 
         adj_in_barcodes = [x.barcode_id for x in adjust_inbound]
-        adj_out_instance_ids = [x.instance_id for x in adjust_outbound]
+        adj_out_instance_ids = [int(x.instance_id) for x in adjust_outbound]
 
+        # 1-1) inbound adjust는 반드시 not_found에서만 와야 함
         invalid_in = [b for b in adj_in_barcodes if b not in set(not_found)]
         if invalid_in:
             raise HTTPException(
@@ -301,9 +313,11 @@ def confirm_handover(
                 },
             )
 
+        # missing -> instance_id 집합으로 변환(검증/해결 판단을 위해)
         missing_instances = repository.fetch_instances_by_barcodes(db, missing)
         missing_instance_set = {int(r["instance_id"]) for r in (missing_instances or [])}
 
+        # 1-2) outbound adjust는 missing instance_id만 가능(이건 유지)
         invalid_out = [iid for iid in adj_out_instance_ids if int(iid) not in missing_instance_set]
         if invalid_out:
             raise HTTPException(
@@ -315,9 +329,19 @@ def confirm_handover(
                 },
             )
 
+        # ✅ 1-3) disposal은 missing 여부로 제한하지 않음
+        # - 유효기한 경과 검증은 commit_audit_disposal_expired()가 책임짐
+        # - inventory에 존재하지 않으면 거기서 DISPOSAL_INSTANCE_NOT_FOUND로 떨어짐
+
+        # 2) not_found / missing 조정이 전부 해결됐는지 확인
         remaining_not_found = [b for b in not_found if b not in set(adj_in_barcodes)]
-        adjusted_out_set = {int(i) for i in adj_out_instance_ids}
-        remaining_missing_instances = [r for r in (missing_instances or []) if int(r["instance_id"]) not in adjusted_out_set]
+
+        # ✅ missing 해결은 outbound + disposal 둘 다 인정
+        resolved_missing_ids = set(adj_out_instance_ids) | set(disposal_ids)
+        remaining_missing_instances = [
+            r for r in (missing_instances or [])
+            if int(r["instance_id"]) not in resolved_missing_ids
+        ]
 
         if remaining_not_found or remaining_missing_instances:
             raise HTTPException(
@@ -335,7 +359,7 @@ def confirm_handover(
                 },
             )
 
-        # 재고 조정 커밋 - inbound
+        # 3) 재고 조정 커밋 - inbound
         if adjust_inbound:
             inbound_items: list[InboundItemIn] = []
             for it in adjust_inbound:
@@ -353,7 +377,7 @@ def confirm_handover(
                         },
                     )
 
-                note = (AUDIT_IN_PREFIX + (it.note or "냉장고 존재/DB 없음")).strip()
+                note = (AUDIT_PREFIX + (it.note or "냉장고 존재/DB 없음")).strip()
 
                 exp = it.expires_at or p["expires_at"]
                 if exp is None:
@@ -370,37 +394,26 @@ def confirm_handover(
                 }
                 inbound_items.append(InboundItemIn.model_validate(payload))
 
-            inbound_service.commit_inbound(
+            commit_inbound_audit_no_commit(
                 db,
                 session_id=session_id,
                 user_id=actor_user_id,
                 items=inbound_items,
             )
 
-        # 재고 조정 커밋 - outbound
+        # 4) 재고 조정 커밋 - outbound
         if adjust_outbound:
-            outbound_lines: list[OutboundLineIn] = []
-            for ln in adjust_outbound:
-                note = (AUDIT_OUT_PREFIX + (ln.note or "냉장고 없음/DB 존재")).strip()
-                payload = {
-                    "instance_id": int(ln.instance_id),
-                    "quantity": float(ln.quantity),
-                    "note": note,
-                }
-                outbound_lines.append(OutboundLineIn.model_validate(payload))
-
-            outbound_service.commit_outbound(
+            commit_audit_outbound_missing(
                 db,
                 session_id=session_id,
                 user_id=actor_user_id,
-                lines=outbound_lines,
+                lines=[{"instance_id": int(x.instance_id), "note": x.note} for x in adjust_outbound],
             )
 
-        # 잔량 업데이트
+        # 5) 잔량 업데이트
         if remaining_updates:
             update_map = {u.barcode_id: float(u.remaining_percent) for u in remaining_updates}
 
-            # 스캔된 바코드에 대해서만 허용
             invalid = [b for b in update_map.keys() if b not in scanned_set]
             if invalid:
                 raise HTTPException(
@@ -438,7 +451,16 @@ def confirm_handover(
 
             repository.bulk_update_inventory_remaining_values(db, updates)
 
-        # inventory_check + check_line
+        # 6) ✅ 전수조사 폐기 커밋 (유효기한 경과면 무조건 폐기)
+        if adjust_disposal:
+            commit_audit_disposal_expired(
+                db,
+                session_id=session_id,
+                user_id=actor_user_id,
+                lines=[{"instance_id": int(x.instance_id), "note": (x.note or "유효기간 경과")} for x in adjust_disposal],
+            )
+
+        # 7) inventory_check + lines 생성
         check_row = repository.create_inventory_check(db, session_id=session_id, user_id=actor_user_id)
         if not check_row:
             raise HTTPException(status_code=500, detail="Failed to create inventory_check")
@@ -480,7 +502,7 @@ def confirm_handover(
 
         repository.create_inventory_check_lines(db, check_id=check_id, lines=lines)
 
-        # 책임 인계 + 세션 종료
+        # 8) 책임 인계 + 세션 종료
         ended = repository.end_current_responsibility_if_matches(db, from_user_id=from_user_id)
         if ended == 0:
             raise HTTPException(
@@ -504,7 +526,7 @@ def confirm_handover(
         db.commit()
 
         try:
-            user_broker.publish(
+            repository.user_broker.publish(
                 {
                     "type": "RESPONSIBLE_CHANGED",
                     "responsibility_id": int(new_row["responsibility_id"]) if new_row else None,

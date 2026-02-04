@@ -51,7 +51,6 @@ class HandoverScanValidateOut(BaseModel):
     total_count: int
 
 
-
 class DiffItemOut(BaseModel):
     item_id: int
     item_name: str
@@ -61,6 +60,10 @@ class DiffItemOut(BaseModel):
 class HandoverRemainingUpdateIn(BaseModel):
     barcode_id: str
     remaining_percent: float = Field(ge=0, le=100)
+
+class HandoverAdjustDisposalIn(BaseModel):
+    instance_id: int
+    note: str | None = None
 
 
 class HandoverConfirmIn(BaseModel):
@@ -76,6 +79,7 @@ class HandoverConfirmIn(BaseModel):
     summary: Optional[str] = None
     adjust_inbound: List[HandoverAdjustInboundIn] = []
     adjust_outbound: List[HandoverAdjustOutboundIn] = []
+    adjust_disposal: list[HandoverAdjustDisposalIn] = Field(default_factory=list)
 
 
 class HandoverConfirmOut(BaseModel):

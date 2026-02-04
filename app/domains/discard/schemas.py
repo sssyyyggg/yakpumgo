@@ -72,3 +72,7 @@ class DiscardHistoryLine(BaseSchema):
 class DiscardHistoryDetailOut(BaseSchema):
     session_id: str
     items: List[DiscardHistoryLine]
+
+class AuditDiscardLineIn:
+    instance_id: int
+    note: Optional[str] = None

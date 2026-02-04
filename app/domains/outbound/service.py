@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from typing import Any
 
 from app.domains.sessions import repository as sessions_repository
 from app.domains.outbound import repository
@@ -144,3 +145,81 @@ def get_outbound_history_detail(db: Session, session_id: str):
     _require_session_exists(db, session_id)
     lines = repository.list_history_lines(db, session_id)
     return {"session_id": session_id, "items": lines}
+
+
+def _get_instance_id(ln: Any) -> int:
+    if hasattr(ln, "instance_id"):
+        return int(getattr(ln, "instance_id"))
+    if isinstance(ln, dict) and "instance_id" in ln:
+        return int(ln["instance_id"])
+    raise HTTPException(status_code=422, detail="Invalid line item: instance_id is required")
+
+def _get_note(ln: Any) -> str | None:
+    if hasattr(ln, "note"):
+        return getattr(ln, "note")
+    if isinstance(ln, dict):
+        return ln.get("note")
+    return None
+
+
+def commit_audit_outbound_missing(
+    db: Session,
+    session_id: str,
+    user_id: int,
+    lines,
+) -> dict:
+    _require_active_session(db, session_id, user_id)
+
+    ids = [_get_instance_id(x) for x in lines]
+    inv_map = repository.fetch_inventory_by_instance_ids(db, ids)
+
+    missing = [i for i in ids if i not in inv_map]
+    if missing:
+        raise HTTPException(404, detail={"code": "INVENTORY_NOT_FOUND", "instance_ids": missing})
+
+    results = []
+    try:
+        for ln in lines:
+            instance_id = _get_instance_id(ln)
+            inv = inv_map[instance_id]
+            qty = float(inv["remaining_value"] or 0)
+
+            if qty <= 0:
+                continue
+
+            updated = repository.decrement_inventory(db, int(inv["instance_id"]), qty)
+            if updated is None:
+                raise HTTPException(400, detail="Insufficient stock")
+
+            if updated["remaining_value"] <= 0:
+                repository.delete_inventory(db, int(updated["instance_id"]))
+
+            note_raw = _get_note(ln)
+            note = ("[전수조사 조정] " + (note_raw or "냉장고 없음/DB 존재")).strip()
+
+            repository.insert_outbound_history(
+                db,
+                instance_id=int(updated["instance_id"]),
+                session_id=session_id,
+                item_id=int(updated["item_id"]),
+                barcode_id=updated.get("barcode_id"),
+                expires_at=updated.get("expires_at"),
+                quantity=qty,
+                note=note,
+            )
+
+            results.append({
+                "instance_id": int(updated["instance_id"]),
+                "item_id": int(updated["item_id"]),
+                "quantity": qty,
+            })
+
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Failed to commit audit outbound missing") from exc
+
+    return {"session_id": session_id, "processed_count": len(results), "lines": results}

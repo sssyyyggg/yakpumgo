@@ -12,6 +12,8 @@ from app.domains.inventory.schemas import (
     InventoryTimelineOut,
     StocktakeCommitIn,
     StocktakeCommitOut,
+    InventoryExistenceIn,
+    InventoryExistenceOut,
 )
 
 
@@ -139,3 +141,8 @@ def commit_stocktake(db: Session, payload: StocktakeCommitIn) -> StocktakeCommit
     db.commit()
 
     return StocktakeCommitOut(check_id=check_id)
+
+
+def check_inventory_existence_by_barcode(db: Session, payload: InventoryExistenceIn) -> InventoryExistenceOut:
+    exists = repository.fetch_inventory_existence_by_barcode(db, payload.raw_barcode)
+    return InventoryExistenceOut(exists=exists)

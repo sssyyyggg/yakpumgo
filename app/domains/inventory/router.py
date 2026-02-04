@@ -9,6 +9,7 @@ from app.domains.inventory.service import (
     get_instance_detail,
     patch_inventory,
     get_inventory_timeline,
+    check_inventory_existence_by_barcode,
 )
 from app.domains.inventory.schemas import (
     InventoryListOut,
@@ -19,6 +20,8 @@ from app.domains.inventory.schemas import (
     InventoryUpdateIn,
     InventoryUpdateOut,
     InventoryTimelineOut,
+    InventoryExistenceIn,
+    InventoryExistenceOut,
 )
 
 from app.domains.handover.schemas import (
@@ -95,3 +98,12 @@ def update_inventory(
 @router.get("/{instance_id}/timeline", response_model=InventoryTimelineOut)
 def read_timeline(instance_id: int, db: Session = Depends(get_db)) -> InventoryTimelineOut:
     return get_inventory_timeline(db, instance_id)
+
+
+# [추가] 실시간 중복 확인 API
+@router.post("/check-existence", response_model=InventoryExistenceOut)
+def check_existence(
+    payload: InventoryExistenceIn,
+    db: Session = Depends(get_db),
+) -> InventoryExistenceOut:
+    return check_inventory_existence_by_barcode(db, payload)

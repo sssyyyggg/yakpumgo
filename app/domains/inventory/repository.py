@@ -353,3 +353,24 @@ def end_session(db: Session, session_id: str):
         """),
         {"session_id": session_id},
     )
+
+
+# 특정 바코드가 inventory 테이블에 존재하는지 확인하는 SQL
+FETCH_INVENTORY_EXISTENCE_SQL = """
+SELECT 1
+FROM inventory
+WHERE barcode_id = :raw_barcode
+LIMIT 1;
+"""
+
+def fetch_inventory_existence_by_barcode(db: Session, raw_barcode: str) -> bool:
+    """
+    주어진 raw_barcode가 inventory 테이블의 barcode_id 컬럼에 존재하는지 확인합니다.
+    존재하면 True, 그렇지 않으면 False를 반환합니다.
+    """
+    result = db.execute(
+        text(FETCH_INVENTORY_EXISTENCE_SQL),
+        {"raw_barcode": raw_barcode}
+    ).scalar_one_or_none()
+
+    return result is not None

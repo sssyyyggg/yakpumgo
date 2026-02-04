@@ -12,7 +12,7 @@ class ValidatedItemOut(BaseSchema):
     raw_barcode: str
     instance_id: int
     remaining_value: int
-    expires_at: Optional[datetime] = None  # ✅ 유효기간을 받기 위해 추가 함
+    expires_at: Optional[datetime] = None  # 유효기간을 받기 위해 추가 함
 
 class ValidationResult(BaseSchema):
     ok: bool

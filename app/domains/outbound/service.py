@@ -66,7 +66,7 @@ def validate_outbound(db: Session, lines):
                 raw_barcode=line.raw_barcode,
                 instance_id=inv["instance_id"],
                 remaining_value=inv["remaining_value"],
-                expires_at=inv["expires_at"]  # ✅ 유효기간을 담아주는 부분
+                expires_at=inv["expires_at"]  # 유효기간을 담아주는 부분
             )
         )
 
@@ -108,7 +108,7 @@ def commit_outbound(db: Session, session_id: str, user_id: int, lines):
                 barcode_id=updated.get("barcode_id"),
                 expires_at=updated.get("expires_at"),
                 quantity=line.quantity,
-                note=(line.note if getattr(line, "note", None) else updated.get("note")),  # ✅ 요청 note 우선
+                note=(line.note if getattr(line, "note", None) else updated.get("note")),  # 요청 note 우선
             )
 
             results.append({

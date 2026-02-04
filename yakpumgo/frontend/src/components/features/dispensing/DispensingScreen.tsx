@@ -129,18 +129,32 @@ export function DispensingScreen() {
       
       const masterData = await fetchMediItemByBarcode(gtin);
       
+      const todayStr = format(new Date(), "yyyy-MM-dd");
+      let isExpired = false;
+      if (expiryRaw) {
+        const itemExpStr = format(new Date(expiryRaw), "yyyy-MM-dd");
+        if (itemExpStr < todayStr) {
+          isExpired = true;
+        }
+      }
+
       const newItem: ScannedDispensingItem = {
         rawBarcode: trimmedBarcode,
-        instance_id: validatedInfo.instance_id, 
+        instance_id: validatedInfo.instance_id,
         item_name: masterData.item_name,
         unit: masterData.unit,
-        mode: 'DISPENSE', 
+        mode: isExpired ? 'DISCARD' : 'DISPENSE',
         quantity: validatedInfo.remaining_value,
         status: 'valid',
-        expires_at: expiryRaw, // 안전하게 가져온 날짜 저장
+        expires_at: expiryRaw,
+        disposalReason: isExpired ? '유효기한 경과' : undefined,
       };
-      
+
       addItem(newItem);
+
+      if (isExpired) {
+        setActiveTab('disposal');
+      }
 
     } catch (err: any) {
       devLog('항목 추가 실패:', err);

@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { QrCode, Trash2, Check, ArrowLeft, Loader2, Calendar } from 'lucide-react';
+import { QrCode, Trash2, Check, ArrowLeft, Loader2, Calendar, AlertTriangle, XCircle, ArchiveRestore } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
 import { useDispensingStore, ScannedDispensingItem } from '@/store/dispensingStore';
@@ -19,6 +19,7 @@ import { format } from 'date-fns';
 import { useMutation } from '@tanstack/react-query';
 import { startSession } from '@/api/sessions';
 import { validateOutbound, commitOutbound } from '@/api/outbound';
+import { commitDiscard } from '@/api/discard'; 
 import { fetchMediItemByBarcode } from '@/api/medi';
 import beepSound from "@/assets/sound/short-beep.mp3";
 
@@ -37,6 +38,8 @@ const parseGs1Barcode = (raw: string) => {
   return { gtin, raw: trimmed };
 };
 
+type TabType = 'dispensing' | 'disposal';
+
 export function DispensingScreen() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -48,15 +51,24 @@ export function DispensingScreen() {
     setSessionId,
     setSessionStartedAt,
     addItem,
+    updateItem, 
     removeItem,
     resetSession,
   } = useDispensingStore();
 
+  const [activeTab, setActiveTab] = useState<TabType>('dispensing');
   const [showSummary, setShowSummary] = useState(false);
   const [isBackConfirmModalOpen, setIsBackConfirmModalOpen] = useState(false);
   const [disposingItem, setDisposingItem] = useState<ScannedDispensingItem | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   
+  // 중복 스캔 방지 쿨타임 (1.5초)
+  const lastScanRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
+
+  const dispensingItems = useMemo(() => scannedItems.filter(item => item.mode === 'DISPENSE'), [scannedItems]);
+  const disposalItems = useMemo(() => scannedItems.filter(item => item.mode === 'DISCARD'), [scannedItems]);
+  const currentList = activeTab === 'dispensing' ? dispensingItems : disposalItems;
+
   const devLog = useCallback((...args: unknown[]) => { if (import.meta.env.DEV) console.debug("[출고]", ...args) }, []);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -78,16 +90,22 @@ export function DispensingScreen() {
     const trimmedBarcode = barcode.trim();
     if (!trimmedBarcode) return;
 
+    const now = Date.now();
+    // [중복 스캔 방지] 1.5초 내 동일 바코드 무시
+    if (lastScanRef.current.code === trimmedBarcode && now - lastScanRef.current.time < 1500) {
+        return;
+    }
+    lastScanRef.current = { code: trimmedBarcode, time: now };
+
     devLog('바코드 수신:', trimmedBarcode);
     await playBeep();
     
     if (scannedItems.some(item => item.rawBarcode === trimmedBarcode)) {
-      devLog('이미 목록에 있는 바코드입니다:', trimmedBarcode);
+      alert('이미 목록에 있는 약품입니다.');
       return;
     }
 
     try {
-      // 1. 검증 요청 (수량 0으로 보내도 백엔드가 무시하므로 괜찮음)
       const validationResult = await validateOutbound({ 
         lines: [{ raw_barcode: trimmedBarcode, quantity: 0 }] 
       });
@@ -97,28 +115,46 @@ export function DispensingScreen() {
         throw new Error(errorMsg);
       }
 
-      // 2. 서버에서 받은 전량(remaining_value) 정보 확인
       const validatedInfo = validationResult.validated_items?.find(v => v.raw_barcode === trimmedBarcode);
       if (!validatedInfo) {
           throw new Error("서버에서 상세 정보를 받지 못했습니다.");
       }
+
+      // [안전 장치] expires_at (스네이크) 또는 expiresAt (카멜) 둘 다 체크
+      const expiryRaw = validatedInfo.expires_at || (validatedInfo as any).expiresAt;
+      console.log(`[디버그] 바코드: ${trimmedBarcode}, 서버 유효기한: ${expiryRaw}`);
 
       const { gtin } = parseGs1Barcode(trimmedBarcode);
       if (!gtin) throw new Error("바코드 파싱 실패");
       
       const masterData = await fetchMediItemByBarcode(gtin);
       
+      const todayStr = format(new Date(), "yyyy-MM-dd");
+      let isExpired = false;
+      if (expiryRaw) {
+        const itemExpStr = format(new Date(expiryRaw), "yyyy-MM-dd");
+        if (itemExpStr < todayStr) {
+          isExpired = true;
+        }
+      }
+
       const newItem: ScannedDispensingItem = {
         rawBarcode: trimmedBarcode,
-        instance_id: validatedInfo.instance_id, 
+        instance_id: validatedInfo.instance_id,
         item_name: masterData.item_name,
         unit: masterData.unit,
-        mode: 'DISPENSE',
-        quantity: validatedInfo.remaining_value, // [자동입력] 전량
+        mode: isExpired ? 'DISCARD' : 'DISPENSE',
+        quantity: validatedInfo.remaining_value,
         status: 'valid',
+        expires_at: expiryRaw,
+        disposalReason: isExpired ? '유효기한 경과' : undefined,
       };
-      
+
       addItem(newItem);
+
+      if (isExpired) {
+        setActiveTab('disposal');
+      }
 
     } catch (err: any) {
       devLog('항목 추가 실패:', err);
@@ -134,9 +170,11 @@ export function DispensingScreen() {
     ws.onopen = () => {
       try { ws.send(JSON.stringify({ action: "START" })); } catch (err) {}
     };
+
     ws.onmessage = async (event) => {
       const raw = String(event.data ?? "");
       if (!raw) return;
+
       if (raw.trim().startsWith("{")) {
         try {
           const message = JSON.parse(raw);
@@ -163,19 +201,16 @@ export function DispensingScreen() {
     },
   });
 
-const commitMutation = useMutation({
+  const commitOutboundMutation = useMutation({
     mutationFn: async () => {
       if (!sessionId || !currentUser?.id) throw new Error("세션 정보 없음");
-      
-      const itemsToCommit = scannedItems.map(item => ({
+      const itemsToCommit = dispensingItems.map(item => ({
           raw_barcode: item.rawBarcode,
           quantity: item.quantity 
       }));
-
       await commitOutbound({
           session_id: sessionId,
           user_id: currentUser.id,
-          // [수정] items -> lines 로 변경해야 백엔드가 인식합니다.
           lines: itemsToCommit 
       });
     },
@@ -184,16 +219,63 @@ const commitMutation = useMutation({
       resetSession();
       navigate('/');
     },
-    onError: (err: any) => {
-      alert(`최종 확정 처리 중 오류 발생: ${err.message}`);
-      setShowSummary(false);
-    }
+    onError: (err: any) => alert(`출고 확정 오류: ${err.message}`)
+  });
+
+  const commitDiscardMutation = useMutation({
+    mutationFn: async () => {
+      if (!sessionId || !currentUser?.id) throw new Error("세션 정보 없음");
+      
+      const itemsToDiscard = disposalItems.map(item => ({
+          raw_barcode: item.rawBarcode,
+          quantity: item.quantity,
+          reason: item.disposalReason || "기타"
+      }));
+      
+      await commitDiscard({
+          session_id: sessionId,
+          user_id: currentUser.id,
+          lines: itemsToDiscard 
+      });
+    },
+    onSuccess: () => {
+      alert("폐기가 성공적으로 확정되었습니다.");
+      resetSession();
+      navigate('/');
+    },
+    onError: (err: any) => alert(`폐기 확정 오류: ${err.message}`)
   });
   
-  const handleFinalConfirm = () => commitMutation.mutate();
+  const handleFinalConfirm = () => {
+    if (activeTab === 'dispensing') {
+      commitOutboundMutation.mutate();
+    } else {
+      if (disposalItems.some(item => !item.disposalReason)) {
+        alert("폐기 사유가 선택되지 않은 항목이 있습니다.");
+        return;
+      }
+      commitDiscardMutation.mutate();
+    }
+  };
+
   const handleBack = () => {
     if (scannedItems.length > 0) setIsBackConfirmModalOpen(true);
     else { resetSession(); navigate('/'); }
+  };
+
+  const toggleItemMode = (rawBarcode: string, targetMode: 'DISPENSE' | 'DISCARD') => {
+    const item = scannedItems.find(i => i.rawBarcode === rawBarcode);
+    let defaultReason = item?.disposalReason;
+    
+    if (targetMode === 'DISCARD' && !defaultReason) {
+        const todayStr = format(new Date(), "yyyy-MM-dd");
+        if (item?.expires_at) {
+            const expStr = format(new Date(item.expires_at), "yyyy-MM-dd");
+            if (expStr < todayStr) defaultReason = "유효기한 경과";
+        }
+    }
+
+    updateItem(rawBarcode, { mode: targetMode, disposalReason: defaultReason });
   };
 
   useEffect(() => {
@@ -209,29 +291,116 @@ const commitMutation = useMutation({
   if (startMutation.isPending) return <div className="flex items-center justify-center h-full"><Loader2 className="w-12 h-12 text-blue-600 animate-spin" /><p className="ml-4 text-lg font-semibold">세션을 시작하는 중입니다...</p></div>;
   if (!sessionId) return <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] gap-6"><h2 className="text-2xl font-bold">출고 시작</h2><p className="text-gray-600">카드를 태그하여 사용자를 인증해주세요.</p></div>;
 
-  const renderItemCard = (item: ScannedDispensingItem) => (
-    <div key={item.rawBarcode} className="relative bg-white border-2 rounded-lg p-3 shadow-md min-h-[12rem]">
-      <div className="absolute top-2 right-2 z-10">
-        <button onClick={() => removeItem(item.rawBarcode)} className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded">
-          <Trash2 className="w-4 h-4 text-gray-600" />
-        </button>
+  const renderItemCard = (item: ScannedDispensingItem) => {
+    const todayStr = format(new Date(), "yyyy-MM-dd");
+    let isExpired = false;
+    
+    if (item.expires_at) {
+        // DB 날짜를 YYYY-MM-DD 문자열로 변환하여 단순 비교
+        const itemExpStr = format(new Date(item.expires_at), "yyyy-MM-dd");
+        if (itemExpStr < todayStr) {
+            isExpired = true;
+        }
+    }
+
+    const isDispensingMode = item.mode === 'DISPENSE';
+
+    return (
+      <div key={item.rawBarcode} className={`relative bg-white border-2 rounded-lg p-3 shadow-md min-h-[12rem] flex flex-col justify-between ${isExpired ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}>
+        <div className="absolute top-2 right-2 z-10">
+          <button onClick={() => removeItem(item.rawBarcode)} className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded">
+            <Trash2 className="w-4 h-4 text-gray-600" />
+          </button>
+        </div>
+        <div>
+          <h4 className="font-bold text-lg line-clamp-2">{item.item_name || '이름 정보 없음'}</h4>
+          <div className="text-gray-600 text-xs break-all mt-2">바코드: {item.rawBarcode}</div>
+          <div className="text-blue-600 font-bold mt-2">수량: {item.quantity} (전량)</div>
+          
+          {item.expires_at && (
+             <div className="flex items-center gap-1 text-sm mt-2">
+                <Calendar className="w-4 h-4 text-gray-500" />
+                <span className={`font-semibold ${isExpired ? 'text-red-600' : 'text-gray-700'}`}>
+                    {format(new Date(item.expires_at), 'yyyy-MM-dd')}
+                </span>
+             </div>
+          )}
+
+          {isExpired && (
+            <div className="mt-2 flex items-center gap-1 text-red-600 text-xs font-bold">
+                <XCircle className="w-3 h-3" /> 유효기한 경과
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 pt-3 border-t border-gray-200/50">
+            {isDispensingMode ? (
+                isExpired ? (
+                    <button 
+                        onClick={() => toggleItemMode(item.rawBarcode, 'DISCARD')}
+                        className="w-full flex items-center justify-center gap-2 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-sm font-bold transition-colors"
+                    >
+                        <AlertTriangle className="w-4 h-4" /> 폐기 대상으로 이동
+                    </button>
+                ) : (
+                    <div className="text-center text-xs text-gray-400 py-2">정상 출고 대상</div>
+                )
+            ) : (
+                <div className="space-y-2">
+                    <select 
+                        value={item.disposalReason || ""}
+                        onChange={(e) => updateItem(item.rawBarcode, { disposalReason: e.target.value })}
+                        className="w-full text-sm p-1 border rounded bg-white"
+                    >
+                        <option value="">사유 선택</option>
+                        <option value="유효기한 경과">유효기한 경과</option>
+                        <option value="파손/훼손">파손/훼손</option>
+                        <option value="변질/오염">변질/오염</option>
+                        <option value="기타">기타</option>
+                    </select>
+                    <button 
+                        onClick={() => toggleItemMode(item.rawBarcode, 'DISPENSE')}
+                        className="w-full flex items-center justify-center gap-2 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-bold transition-colors"
+                    >
+                        <ArchiveRestore className="w-4 h-4" /> 출고 리스트로 복구
+                    </button>
+                </div>
+            )}
+        </div>
       </div>
-      <div>
-        <h4 className="font-bold text-lg line-clamp-2">{item.item_name || '이름 정보 없음'}</h4>
-        <div className="text-gray-600 text-xs break-all mt-2">바코드: {item.rawBarcode}</div>
-        <div className="text-blue-600 font-bold mt-2">출고 수량: {item.quantity} (전량)</div>
-        {item.status === 'error' && <div className="text-red-500 text-sm mt-1">{item.error_message}</div>}
-      </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
       {showSummary ? (
-        <DispensingSummaryScreen items={scannedItems} onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />
+        <DispensingSummaryScreen items={currentList} onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />
       ) : (
         <>
-          <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
+          <div className="flex items-center gap-2 mb-4">
+             <button
+                onClick={() => setActiveTab('dispensing')}
+                className={`flex-1 px-6 py-3 rounded-lg font-bold text-lg transition-colors flex items-center justify-center gap-2 ${
+                    activeTab === 'dispensing' 
+                    ? 'bg-blue-50 text-blue-700 border-2 border-blue-200' 
+                    : 'bg-white text-gray-400 border border-gray-200 hover:bg-gray-50'
+                }`}
+             >
+                출고 리스트 ({dispensingItems.length})
+             </button>
+             <button
+                onClick={() => setActiveTab('disposal')}
+                className={`flex-1 px-6 py-3 rounded-lg font-bold text-lg transition-colors flex items-center justify-center gap-2 ${
+                    activeTab === 'disposal' 
+                    ? 'bg-red-50 text-red-700 border-2 border-red-200' 
+                    : 'bg-white text-gray-400 border border-gray-200 hover:bg-gray-50'
+                }`}
+             >
+                폐기 리스트 ({disposalItems.length})
+             </button>
+          </div>
+
+          <div className={`border-2 rounded-lg p-4 mb-6 ${activeTab === 'disposal' ? 'bg-red-50 border-red-200' : 'bg-blue-50 border-blue-200'}`}>
             <div className="flex items-center gap-4">
               <button onClick={handleBack} className="p-3 bg-white border-2 border-gray-300 rounded-lg">
                 <ArrowLeft className="w-6 h-6 text-gray-700" />
@@ -241,25 +410,45 @@ const commitMutation = useMutation({
                   <div className="text-sm text-gray-600 mb-1">진행 중 세션</div>
                   <div className="font-bold text-lg">{sessionId ? `출고 업무 - ${format(new Date(sessionStartedAt || Date.now()), 'yyyy-MM-dd HH:mm')}`: '세션 시작 대기 중...'}</div>
                 </div>
-                <div className="text-center"><div className="text-2xl font-bold text-green-600">{scannedItems.length}건</div><div className="text-xs text-gray-600">출고 대상</div></div>
+                <div className="text-center">
+                    <div className={`text-2xl font-bold ${activeTab === 'disposal' ? 'text-red-600' : 'text-green-600'}`}>
+                        {currentList.length}건
+                    </div>
+                    <div className="text-xs text-gray-600">
+                        {activeTab === 'disposal' ? '폐기 대상' : '출고 대상'}
+                    </div>
+                </div>
               </div>
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto mb-4">
-            {scannedItems.length === 0 ? (
+            {currentList.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 py-12">
-                <QrCode className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">QR 코드 또는 바코드를 스캔하세요</p>
+                {activeTab === 'dispensing' ? (
+                     <><QrCode className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">QR 코드 또는 바코드를 스캔하세요</p></>
+                ) : (
+                     <><Trash2 className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">폐기 처리된 항목이 없습니다</p></>
+                )}
               </div>
-            ) : (<div className="grid grid-cols-2 md:grid-cols-4 gap-3">{scannedItems.map(renderItemCard)}</div>)}
+            ) : (<div className="grid grid-cols-2 md:grid-cols-4 gap-3">{currentList.map(renderItemCard)}</div>)}
           </div>
 
           <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
             <button onClick={() => handleBarcode(prompt("스캔할 전체 바코드 값을 입력하세요:") || "")} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-gray-100 hover:bg-gray-200 rounded-lg font-bold text-lg">
               <QrCode className="w-6 h-6" /> 수동 스캔
             </button>
-            <button onClick={() => setShowSummary(true)} disabled={scannedItems.length === 0} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300">
-              <Check className="w-6 h-6" /> 출고 확정 ({scannedItems.length}건)
+            <button 
+                onClick={() => setShowSummary(true)} 
+                disabled={currentList.length === 0} 
+                className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 rounded-lg font-bold text-lg text-white disabled:bg-gray-300 ${
+                    activeTab === 'disposal' 
+                    ? 'bg-red-600 hover:bg-red-700' 
+                    : 'bg-green-600 hover:bg-green-700'
+                }`}
+            >
+              <Check className="w-6 h-6" /> 
+              {activeTab === 'disposal' ? `폐기 확정 (${disposalItems.length}건)` : `출고 확정 (${dispensingItems.length}건)`}
             </button>
           </div>
 
@@ -271,7 +460,7 @@ const commitMutation = useMutation({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>업무를 중단하시겠습니까?</AlertDialogTitle>
-            <AlertDialogDescription>현재 스캔한 출고 목록이 모두 삭제됩니다.</AlertDialogDescription>
+            <AlertDialogDescription>현재 스캔한 목록이 모두 삭제됩니다.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>취소</AlertDialogCancel>

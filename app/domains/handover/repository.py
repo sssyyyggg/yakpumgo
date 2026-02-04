@@ -90,12 +90,6 @@ def get_inventory_total_count(db: Session) -> int:
     return db.execute(q).scalar() or 0
 
 
-def get_inventory_all_barcodes(db: Session) -> list[str]:
-    q = text("SELECT barcode_id::text AS barcode_id FROM ypg_db_dev.inventory")
-    rows = db.execute(q).mappings().all()
-    return [r["barcode_id"] for r in rows]
-
-
 def create_inventory_check(db: Session, session_id: str, user_id: int):
     q = text(
         """
@@ -389,9 +383,6 @@ def get_inventory_instances_by_item(db: Session, item_id: int, limit: int = 200)
 
 
 def get_inventory_meta_by_barcodes(db: Session, barcode_ids: list[str]) -> list[dict]:
-    """
-    barcode_id -> instance_id, item_id, capacity
-    """
     if not barcode_ids:
         return []
 
@@ -400,10 +391,8 @@ def get_inventory_meta_by_barcodes(db: Session, barcode_ids: list[str]) -> list[
         SELECT
             i.barcode_id::text AS barcode_id,
             i.instance_id::bigint AS instance_id,
-            i.item_id::bigint AS item_id,
-            im.capacity::float AS capacity
+            i.item_id::bigint AS item_id
         FROM ypg_db_dev.inventory i
-        JOIN ypg_db_dev.item_master im ON im.item_id = i.item_id
         WHERE i.barcode_id = ANY(:barcode_ids)
         """
     )
@@ -411,10 +400,8 @@ def get_inventory_meta_by_barcodes(db: Session, barcode_ids: list[str]) -> list[
     return [dict(r) for r in rows]
 
 
+
 def bulk_update_inventory_remaining_values(db: Session, updates: list[dict]):
-    """
-    updates = [{"instance_id": 1, "remaining_value": 10.0}, ...]
-    """
     if not updates:
         return
 
@@ -445,3 +432,113 @@ def end_current_responsibility_if_matches(db: Session, from_user_id: int) -> int
     res = db.execute(q, {"from_user_id": from_user_id})
     return res.rowcount
 
+
+def fetch_instances_by_barcodes(db: Session, barcode_ids: list[str]) -> list[dict]:
+    if not barcode_ids:
+        return []
+    q = text(
+        """
+        SELECT instance_id::bigint AS instance_id,
+               barcode_id::text AS barcode_id,
+               remaining_value::float AS remaining_value
+        FROM ypg_db_dev.inventory
+        WHERE barcode_id = ANY(:barcode_ids)
+        """
+    )
+    rows = db.execute(q, {"barcode_ids": barcode_ids}).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def get_inventory_all_barcodes(db: Session) -> list[str]:
+    q = text(
+        """
+        SELECT barcode_id::text AS barcode_id FROM ypg_db_dev.inventory
+        """)
+    return [str(r[0]) for r in db.execute(q).all()]
+
+
+def get_inventory_missing_instances(db: Session, scanned_barcodes: list[str]) -> list[dict]:
+    if not scanned_barcodes:
+        q = text("""
+            SELECT
+                i.instance_id::bigint AS instance_id,
+                i.barcode_id::text AS barcode_id,
+                im.item_id::bigint AS item_id,
+                im.item_name::text AS item_name,
+                im.unit::text AS unit,
+                i.expires_at AS expires_at,
+                i.remaining_value::float AS remaining_value,
+                im.is_controlled::bool AS is_controlled
+            FROM ypg_db_dev.inventory i
+            JOIN ypg_db_dev.item_master im ON im.item_id = i.item_id
+        """)
+        return [dict(r) for r in db.execute(q).mappings().all()]
+
+    q = text("""
+        SELECT
+            i.instance_id::bigint AS instance_id,
+            i.barcode_id::text AS barcode_id,
+            im.item_id::bigint AS item_id,
+            im.item_name::text AS item_name,
+            im.unit::text AS unit,
+            i.expires_at AS expires_at,
+            i.remaining_value::float AS remaining_value,
+            im.is_controlled::bool AS is_controlled
+        FROM ypg_db_dev.inventory i
+        JOIN ypg_db_dev.item_master im ON im.item_id = i.item_id
+        WHERE NOT (i.barcode_id = ANY(:scanned))
+    """)
+    rows = db.execute(q, {"scanned": scanned_barcodes}).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def get_inventory_total_count(db: Session) -> int:
+    q = text("""
+        SELECT COUNT(*) AS cnt
+        FROM ypg_db_dev.inventory
+    """)
+    return int(db.execute(q).scalar() or 0)
+
+
+def get_inventory_instance_by_barcode(db: Session, barcode_id: str) -> dict | None:
+    q = text("""
+        SELECT
+            i.instance_id           AS instance_id,
+            i.barcode_id            AS barcode_id,
+            i.expires_at            AS expires_at,
+            i.is_opened             AS is_opened,
+            i.opened_at             AS opened_at,
+            i.remaining_value       AS remaining_value,
+            i.note                  AS note,
+
+            m.item_id               AS item_id,
+            m.item_name             AS item_name,
+            m.unit                  AS unit,
+            m.is_controlled         AS is_controlled,
+            m.method                AS method,
+            m.gtin                  AS gtin
+        FROM ypg_db_dev.inventory i
+        JOIN ypg_db_dev.item_master m
+          ON m.item_id = i.item_id
+        WHERE i.barcode_id = :barcode_id
+        LIMIT 1
+    """)
+    row = db.execute(q, {"barcode_id": barcode_id}).mappings().first()
+    return dict(row) if row else None
+
+
+def get_master_by_gtin(db: Session, gtin: str) -> dict | None:
+    q = text("""
+        SELECT
+            m.item_id       AS item_id,
+            m.item_name     AS item_name,
+            m.unit          AS unit,
+            m.is_controlled AS is_controlled,
+            m.method        AS method,
+            m.gtin          AS gtin
+        FROM ypg_db_dev.item_master m
+        WHERE m.gtin = :gtin
+        LIMIT 1
+    """)
+    row = db.execute(q, {"gtin": gtin}).mappings().first()
+    return dict(row) if row else None

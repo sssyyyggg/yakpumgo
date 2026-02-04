@@ -106,8 +106,8 @@ def commit_outbound(db: Session, session_id: str, user_id: int, lines):
                 item_id=updated["item_id"],
                 barcode_id=updated.get("barcode_id"),
                 expires_at=updated.get("expires_at"),
-                quantity=qty_to_dispense,
-                note=updated.get("note"),
+                quantity=line.quantity,
+                note=(line.note if getattr(line, "note", None) else updated.get("note")),  # ✅ 요청 note 우선
             )
 
             results.append({

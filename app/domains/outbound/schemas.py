@@ -21,8 +21,10 @@ class ValidationResult(BaseSchema):
     validated_items: List[ValidatedItemOut] = []
 
 class OutboundLineIn(BaseSchema):
-    raw_barcode: str
+    instance_id: int
     quantity: Optional[int] = None
+    note: str | None = None
+
 
 class OutboundValidateIn(BaseSchema):
     lines: List[OutboundLineIn]

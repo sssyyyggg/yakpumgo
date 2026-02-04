@@ -57,7 +57,6 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
         const taggedUser = payload?.user as any;
         if (!taggedUser) return;
 
-        // ===== handover active 먼저 처리 =====
         const hs = useHandoverStore.getState();
         if (hs.active) {
           const { consumed, error } = hs.consumeTag(taggedUser, currentUserRef.current);
@@ -68,14 +67,20 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
 
             // DONE → confirm (중복방지)
             if (s.step === "DONE" && s.fromUser && s.toUser && !confirmingRef.current) {
+              const actor = currentUserRef.current;
+              if (!actor?.id) {
+                console.warn("[handover] actor_user missing. confirm aborted.");
+                return;
+              }
+
               confirmingRef.current = true;
               try {
-                // 1) session 확보
+                // 1) session 확보 (반드시 actor로 MANAGE 시작)
                 const sess = useSessionStore.getState();
                 let sessionId = sess.sessionId;
 
                 if (!sessionId) {
-                  await sess.start(s.fromUser.id, "MANAGE");
+                  await sess.start(actor.id, "MANAGE");
                   sessionId = useSessionStore.getState().sessionId;
                 }
                 if (!sessionId) throw new Error("session_id missing");
@@ -92,25 +97,53 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
 
                 const tagId = tagIdRaw ? String(tagIdRaw) : "";
 
-                // 3) store 기반 payload
+                // 3) confirm payload 구성
                 await confirmHandover({
                   session_id: sessionId,
                   actor_user_id: currentUserRef.current!.id,
                   from_user_id: s.fromUser!.id,
                   to_user_id: s.toUser!.id,
                   handover_id: s.handoverId,
-                  tag_id : tagId,
+                  tag_id: tagId,
+
                   scanned_barcode_ids: s.scannedBarcodeIds,
                   remaining_updates: s.remainingUpdates,
+
                   memo: s.memoText ?? null,
                   summary: s.reason ? `[담당자 변경] ${s.reason}` : null,
+
+                  adjust_inbound: (s.adjustInbound ?? [])
+                    .filter((x) => x.enabled)
+                    .map((x) => ({
+                      barcode_id: x.barcode_id,
+                      item_id: x.item_id,
+                      expires_at: x.expires_at ?? null,
+                      remaining_percent: Math.max(0, Math.min(100, Math.round(Number(x.remaining_percent ?? 100)))),
+                      note: x.note ?? null,
+                    })),
+
+                  adjust_outbound: (s.adjustOutbound ?? [])
+                    .filter((x) => x.enabled)
+                    .map((x) => ({
+                      instance_id: x.instance_id,
+                      quantity: Number(x.quantity ?? 1),
+                      note: x.note ?? null,
+                    })),
+
+                  adjust_disposal: (s.adjustDisposal ?? [])
+                    .filter((x) => x.enabled)
+                    .map((x) => ({
+                      instance_id: x.instance_id,
+                      note: x.note ?? "유효기간 경과",
+                    })),
                 });
 
-
-                // 세션 clear + responsible 최신화
                 useSessionStore.getState().clear();
+
                 await queryClient.invalidateQueries({ queryKey: ["responsible"] });
                 await queryClient.refetchQueries({ queryKey: ["responsible"], type: "active" });
+
+                await queryClient.invalidateQueries({ queryKey: ["handover"] });
               } catch (err) {
                 console.error("[handover] confirm failed:", err);
               } finally {
@@ -118,7 +151,6 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
               }
             }
 
-            // handover가 소비했으면 login 막기
             return;
           }
         }
@@ -207,7 +239,6 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
     es.addEventListener("error", onGenericErrorEvent as any);
 
     return () => {
-      // cleanup
       try {
         es?.removeEventListener("USER_TAGGED", onUserTagged as any);
         es?.removeEventListener("USER_UNTAGGED", onUserUntagged as any);

@@ -1,3 +1,4 @@
+// src/store/handoverStore.ts
 import { createStore } from "./createStore";
 import type { User } from "@/store/authStore";
 
@@ -6,12 +7,35 @@ export type HandoverStep =
   | "TAG_TO"
   | "MEMO"
   | "AUDIT"
+  | "RECONCILE"
   | "SUMMARY"
   | "DONE";
 
 export type RemainingUpdate = {
   barcode_id: string;
   remaining_percent: number; // 0~100
+};
+
+export type AdjustInbound = {
+  barcode_id: string;
+  item_id: number;
+  expires_at?: string | null;
+  remaining_percent: number; // 0~100
+  note?: string | null;
+  enabled: boolean; // UI 체크
+};
+
+export type AdjustOutbound = {
+  instance_id: number;
+  quantity: number; // 기본 1
+  note?: string | null;
+  enabled: boolean; // UI 체크
+};
+
+export type AdjustDisposal = {
+  instance_id: number;
+  note?: string | null;
+  enabled: boolean; // UI 체크
 };
 
 export interface HandoverStartParams {
@@ -22,9 +46,13 @@ export interface HandoverStartParams {
   totalCount: number;
   controlledCount: number;
 
-  handoverId?: number; 
+  handoverId?: number;
   scannedBarcodeIds?: string[];
   remainingUpdates?: RemainingUpdate[];
+
+  adjustInbound?: AdjustInbound[];
+  adjustOutbound?: AdjustOutbound[];
+  adjustDisposal?: AdjustDisposal[]; // ✅ 추가
 }
 
 interface HandoverState {
@@ -40,9 +68,13 @@ interface HandoverState {
   fromUser: User | null;
   toUser: User | null;
 
-  handoverId: number; // 없으면 0
+  handoverId: number;
   scannedBarcodeIds: string[];
   remainingUpdates: RemainingUpdate[];
+
+  adjustInbound: AdjustInbound[];
+  adjustOutbound: AdjustOutbound[];
+  adjustDisposal: AdjustDisposal[]; // ✅ 추가
 
   lastError: string | null;
   lastConsumedAt: number | null;
@@ -50,15 +82,27 @@ interface HandoverState {
   start: (params: HandoverStartParams) => void;
   setMemo: (memoText: string) => void;
 
-  setAuditResult: (params: { scannedBarcodeIds: string[]; remainingUpdates: RemainingUpdate[] }) => void;
+  setAuditResult: (params: {
+    scannedBarcodeIds: string[];
+    remainingUpdates: RemainingUpdate[];
+  }) => void;
+
+  setReconcileResult: (params: {
+    adjustInbound: AdjustInbound[];
+    adjustOutbound: AdjustOutbound[];
+    adjustDisposal: AdjustDisposal[];
+  }) => void;
+
   setHandoverId: (handoverId: number) => void;
 
-  goMemo: () => void;
   goAudit: () => void;
-  goSummary: () => void;
+  goReconcile: () => void;
   reset: () => void;
 
-  consumeTag: (taggedUser: User, currentUser: User | null) => { consumed: boolean; error?: string };
+  consumeTag: (
+    taggedUser: User,
+    currentUser: User | null
+  ) => { consumed: boolean; error?: string };
 }
 
 export const useHandoverStore = createStore<HandoverState>((set, get) => ({
@@ -78,6 +122,10 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
   scannedBarcodeIds: [],
   remainingUpdates: [],
 
+  adjustInbound: [],
+  adjustOutbound: [],
+  adjustDisposal: [],
+
   lastError: null,
   lastConsumedAt: null,
 
@@ -90,6 +138,9 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
     handoverId,
     scannedBarcodeIds,
     remainingUpdates,
+    adjustInbound,
+    adjustOutbound,
+    adjustDisposal,
   }: HandoverStartParams) =>
     set(
       {
@@ -108,6 +159,10 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
         scannedBarcodeIds: scannedBarcodeIds ?? [],
         remainingUpdates: remainingUpdates ?? [],
 
+        adjustInbound: adjustInbound ?? [],
+        adjustOutbound: adjustOutbound ?? [],
+        adjustDisposal: adjustDisposal ?? [],
+
         lastError: null,
         lastConsumedAt: null,
       },
@@ -115,17 +170,24 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
       "handover/start"
     ),
 
-  setMemo: (memoText: string) => set({ memoText }, false, "handover/setMemo"),
+  setMemo: (memoText: string) =>
+    set({ memoText }, false, "handover/setMemo"),
 
   setAuditResult: ({ scannedBarcodeIds, remainingUpdates }) =>
     set({ scannedBarcodeIds, remainingUpdates }, false, "handover/setAuditResult"),
 
+  setReconcileResult: ({ adjustInbound, adjustOutbound, adjustDisposal }) =>
+    set(
+      { adjustInbound, adjustOutbound, adjustDisposal },
+      false,
+      "handover/setReconcileResult"
+    ),
+
   setHandoverId: (handoverId: number) =>
     set({ handoverId: Number(handoverId) }, false, "handover/setHandoverId"),
 
-  goMemo: () => set({ step: "MEMO" }, false, "handover/goMemo"),
   goAudit: () => set({ step: "AUDIT" }, false, "handover/goAudit"),
-  goSummary: () => set({ step: "SUMMARY" }, false, "handover/goSummary"),
+  goReconcile: () => set({ step: "RECONCILE" }, false, "handover/goReconcile"),
 
   reset: () =>
     set(
@@ -146,6 +208,10 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
         scannedBarcodeIds: [],
         remainingUpdates: [],
 
+        adjustInbound: [],
+        adjustOutbound: [],
+        adjustDisposal: [],
+
         lastError: null,
         lastConsumedAt: null,
       },
@@ -163,24 +229,35 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
 
     const now = Date.now();
 
-    // TAG_FROM: 인계자(담당자) 카드 검증
     if (s.step === "TAG_FROM") {
       const expected = s.fromUser;
       if (!expected) {
         const error = "담당자(인계자) 정보가 없습니다. 다시 시작하세요.";
-        set({ lastError: error, lastConsumedAt: now }, false, "handover/tagFromNoExpected");
+        set(
+          { lastError: error, lastConsumedAt: now },
+          false,
+          "handover/tagFromNoExpected"
+        );
         return { consumed: true, error };
       }
 
       if (taggedUser.id !== expected.id) {
         const error = "인계자 카드가 아닙니다. 현재 담당자 카드로 태깅하세요.";
-        set({ lastError: error, lastConsumedAt: now }, false, "handover/tagFromMismatch");
+        set(
+          { lastError: error, lastConsumedAt: now },
+          false,
+          "handover/tagFromMismatch"
+        );
         return { consumed: true, error };
       }
 
       if ((taggedUser.role ?? "").toUpperCase() === "UNAUTHORIZED") {
         const error = "권한 없는 카드입니다.";
-        set({ lastError: error, lastConsumedAt: now }, false, "handover/tagFromUnauthorized");
+        set(
+          { lastError: error, lastConsumedAt: now },
+          false,
+          "handover/tagFromUnauthorized"
+        );
         return { consumed: true, error };
       }
 
@@ -192,27 +269,42 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
       return { consumed: true };
     }
 
-    // TAG_TO: 인수자 카드 검증
     const from = s.fromUser;
     if (!from) {
       const error = "인계자 정보가 없습니다. 다시 시작하세요.";
-      set({ lastError: error, lastConsumedAt: now }, false, "handover/tagToNoFrom");
+      set(
+        { lastError: error, lastConsumedAt: now },
+        false,
+        "handover/tagToNoFrom"
+      );
       return { consumed: true, error };
     }
 
     if (taggedUser.id === from.id) {
       const error = "인수자는 인계자와 다른 카드여야 합니다.";
-      set({ lastError: error, lastConsumedAt: now }, false, "handover/tagToSameAsFrom");
+      set(
+        { lastError: error, lastConsumedAt: now },
+        false,
+        "handover/tagToSameAsFrom"
+      );
       return { consumed: true, error };
     }
 
     if ((taggedUser.role ?? "").toUpperCase() === "UNAUTHORIZED") {
       const error = "권한 없는 카드입니다.";
-      set({ lastError: error, lastConsumedAt: now }, false, "handover/tagToUnauthorized");
+      set(
+        { lastError: error, lastConsumedAt: now },
+        false,
+        "handover/tagToUnauthorized"
+      );
       return { consumed: true, error };
     }
 
-    set({ toUser: taggedUser, step: "DONE", lastError: null, lastConsumedAt: now }, false, "handover/tagToOk");
+    set(
+      { toUser: taggedUser, step: "DONE", lastError: null, lastConsumedAt: now },
+      false,
+      "handover/tagToOk"
+    );
     return { consumed: true };
   },
 }));

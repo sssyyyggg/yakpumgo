@@ -109,3 +109,11 @@ class StocktakeCommitIn(BaseModel):
 
 class StocktakeCommitOut(BaseModel):
     check_id: int
+
+
+class InventoryExistenceIn(BaseModel):
+    raw_barcode: str
+
+
+class InventoryExistenceOut(BaseModel):
+    exists: bool

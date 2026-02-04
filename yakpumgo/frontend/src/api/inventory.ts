@@ -1,4 +1,23 @@
-import { patch } from "./client";
+import { patch, get } from "./client";
+
+export interface Inventory {
+  // From inventory table
+  instance_id: number;
+  item_id: number;
+  barcode_id: string | null;
+  expires_at: string;
+  remaining_value: number;
+  note: string | null;
+  is_opened: boolean;
+  opened_at: string | null;
+
+  // Joined from item_master table
+  item_name: string;
+  unit: string;
+  capacity: string;
+  method: string;
+  is_controlled: boolean;
+}
 
 export interface InventoryUpdateIn {
   remaining_value?: number;
@@ -30,4 +49,12 @@ const BASE_PATH = "/inventory";
 
 export const updateInventory = (instanceId: number, payload: InventoryUpdateIn): Promise<InventoryUpdateOut> => {
   return patch<InventoryUpdateOut>(`${BASE_PATH}/${instanceId}`, payload);
+};
+
+export const lookupInventory = (instanceId: number): Promise<Inventory> => {
+  return get<Inventory>(`${BASE_PATH}/instances/${instanceId}`);
+};
+
+export const lookupInventoryByBarcode = (barcode: string): Promise<Inventory> => {
+  return post<Inventory>(`${BASE_PATH}/lookup-by-barcode`, { barcode });
 };

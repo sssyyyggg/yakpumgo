@@ -154,6 +154,8 @@ export function DispensingScreen() {
 
       if (isExpired) {
         setActiveTab('disposal');
+      } else { 
+        setActiveTab('dispensing');
       }
 
     } catch (err: any) {

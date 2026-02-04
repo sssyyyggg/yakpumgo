@@ -77,3 +77,8 @@ class OutboundHistoryLine(BaseSchema):
 class OutboundHistoryDetailOut(BaseSchema):
     session_id: str
     items: List[OutboundHistoryLine]
+
+class AuditOutboundLineIn(BaseSchema):
+    instance_id: int
+    note: str | None = None
+

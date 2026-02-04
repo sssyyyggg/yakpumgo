@@ -216,3 +216,17 @@ def list_history_lines(db: Session, session_id: str, disposal_only: bool = False
     )
     rows = db.execute(q, {"session_id": session_id}).mappings().all()
     return [dict(row) for row in rows]
+
+
+def fetch_inventory_by_instance_ids(db: Session, ids: list[int]) -> dict[int, dict]:
+    if not ids:
+        return {}
+
+    stmt = text("""
+        SELECT instance_id, item_id, barcode_id, expires_at, remaining_value, note
+        FROM inventory
+        WHERE instance_id = ANY(:ids)
+    """)
+
+    rows = db.execute(stmt, {"ids": ids}).mappings().all()
+    return {int(r["instance_id"]): dict(r) for r in rows}

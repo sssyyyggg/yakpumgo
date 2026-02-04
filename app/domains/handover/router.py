@@ -46,6 +46,7 @@ def handover_confirm(payload: HandoverConfirmIn, db: Session = Depends(get_db)):
         summary=payload.summary,
         adjust_inbound=payload.adjust_inbound,
         adjust_outbound=payload.adjust_outbound,
+        adjust_disposal=payload.adjust_disposal,
     )
 
 @router.post("/audit/reconcile", response_model=HandoverReconcileOut)

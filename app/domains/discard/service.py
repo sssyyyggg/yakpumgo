@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 from app.domains.sessions import repository as sessions_repository
 from app.domains.discard import repository
 from app.domains.discard.schemas import ValidationMessage
+from app.domains.outbound import repository as outbound_repository
+
+AUDIT_DISPOSAL_PREFIX = "[전수조사 조정] "
 
 # 시간대 유틸 (KST 등 필요시 수정, 여기선 UTC/None 처리 유지)
 def _ensure_tz(dt: datetime | None, name: str) -> None:
@@ -135,3 +138,105 @@ def get_discard_history_detail(db: Session, session_id: str):
     _require_session_exists(db, session_id)
     lines = repository.list_history_lines(db, session_id)
     return {"session_id": session_id, "items": lines}
+
+
+def commit_audit_disposal_expired(
+    db: Session,
+    *,
+    session_id: str,
+    user_id: int,
+    lines: list[dict],
+) -> dict:
+
+    if not lines:
+        return {"ok": True, "discarded": 0}
+
+    _require_active_session(db, session_id, user_id)
+
+    try:
+        instance_ids = sorted({int(x["instance_id"]) for x in lines if x.get("instance_id") is not None})
+    except Exception:
+        raise HTTPException(status_code=400, detail={"code": "INVALID_INPUT", "msg": "instance_id 파싱 실패"})
+
+    if not instance_ids:
+        return {"ok": True, "discarded": 0}
+
+    note_map = {int(x["instance_id"]): (x.get("note") or "유효기간 경과") for x in lines if x.get("instance_id") is not None}
+
+    try:
+        inv_map = outbound_repository.fetch_inventory_by_ids(db, instance_ids)
+        missing = [iid for iid in instance_ids if iid not in inv_map]
+        if missing:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "DISPOSAL_INSTANCE_NOT_FOUND",
+                    "msg": "폐기 대상 instance_id가 inventory에 없습니다.",
+                    "data": {"instance_ids": missing},
+                },
+            )
+
+        now = datetime.now(timezone.utc)
+
+        not_expired = []
+        for iid in instance_ids:
+            row = inv_map[iid]
+            exp = row.get("expires_at")
+
+            if exp is None:
+                not_expired.append({"instance_id": iid, "reason": "expires_at is null"})
+                continue
+
+            if getattr(exp, "tzinfo", None) is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+
+            if exp >= now:
+                not_expired.append({"instance_id": iid, "expires_at": exp.isoformat()})
+
+        if not_expired:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "DISPOSAL_NOT_EXPIRED",
+                    "msg": "유효기간 경과가 아닌 재고가 폐기 목록에 포함되어 있습니다.",
+                    "data": {"items": not_expired},
+                },
+            )
+
+        for iid in instance_ids:
+            row = inv_map[iid]
+            qty = float(row.get("remaining_value") or 0.0)
+            note = (AUDIT_DISPOSAL_PREFIX + (note_map.get(iid) or "유효기간 경과")).strip()
+
+            outbound_repository.insert_outbound_history(
+                db=db,
+                instance_id=iid,
+                session_id=session_id,
+                item_id=int(row["item_id"]),
+                barcode_id=row.get("barcode_id"),
+                expires_at=row.get("expires_at"),
+                quantity=qty,
+                note=note,
+                disposal_reason="EXPIRED",
+                disposal_at=now,
+            )
+
+            updated = outbound_repository.decrement_inventory(db, instance_id=iid, quantity=qty)
+            if not updated:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "DISPOSAL_CONFLICT",
+                        "msg": "inventory 차감에 실패했습니다(동시성/잔량 부족).",
+                        "data": {"instance_id": iid},
+                    },
+                )
+
+            outbound_repository.delete_inventory(db, instance_id=iid)
+
+        return {"ok": True, "discarded": len(instance_ids)}
+
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to commit audit disposal: {exc}") from exc

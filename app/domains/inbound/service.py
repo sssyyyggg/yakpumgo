@@ -257,3 +257,78 @@ def get_inbound_history_detail(db: Session, session_id: str):
         "session_id": session_id,
         "items": lines,
     }
+
+
+def commit_inbound_audit_no_commit(
+    db: Session,
+    *,
+    session_id: str,
+    user_id: int,
+    items: Iterable[InboundItemIn],
+) -> dict[str, Any]:
+    _require_active_session(db, session_id, user_id)
+
+    errors, warnings, item_map = _validate_items(db, items)
+    if errors:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "VALIDATION_FAILED",
+                "errors": _dump_messages(errors),
+                "warnings": _dump_messages(warnings),
+            },
+        )
+
+    instances: list[dict[str, Any]] = []
+
+    try:
+        for item in items:
+            item_info = item_map.get(item.barcode)
+            if not item_info:
+                raise HTTPException(status_code=400, detail="Validation failed")
+
+            expires_at = _to_utc(item.expiry_date)
+
+            instance_id = repository.insert_inbound_history(
+                db,
+                session_id=session_id,
+                item_id=item_info["item_id"],
+                barcode_id=item.raw_barcode,
+                expires_at=expires_at,
+                remaining_value=item.quantity,
+                note=item.note,
+            )
+            if instance_id is None:
+                raise HTTPException(status_code=500, detail="Failed to create inbound history")
+
+            repository.insert_inventory(
+                db,
+                instance_id=instance_id,
+                item_id=item_info["item_id"],
+                barcode_id=item.raw_barcode,
+                expires_at=expires_at,
+                remaining_value=item.quantity,
+                note=item.note,
+                is_opened=item.is_opened,
+            )
+
+            instances.append(
+                {
+                    "instance_id": instance_id,
+                    "item_id": item_info["item_id"],
+                    "barcode": item.barcode,
+                    "expiry_date": item.expiry_date,
+                    "quantity": item.quantity,
+                }
+            )
+
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=500, detail="Failed to commit inbound (audit/no-commit)") from exc
+
+    return {
+        "session_id": session_id,
+        "created_count": len(instances),
+        "instances": instances,
+    }

@@ -6,12 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.domains.sessions import repository as sessions_repository
 from app.domains.outbound import repository
-from app.domains.outbound.schemas import ValidatedItemOut, ValidationMessage
-
-def _to_utc(dt: datetime) -> datetime:
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+from app.domains.outbound.schemas import ValidationMessage, ValidatedItemOut
 
 def _ensure_tz(dt: datetime | None, name: str) -> None:
     if dt is not None and dt.tzinfo is None:
@@ -28,7 +23,7 @@ def _resolve_range(from_dt: datetime | None, to_dt: datetime | None) -> tuple[da
         from_dt = to_dt - timedelta(hours=24)
     elif from_dt is not None and to_dt is None:
         to_dt = now
-    return _to_utc(from_dt), _to_utc(to_dt)
+    return from_dt, to_dt
 
 def _require_active_session(db: Session, session_id: str, user_id: int) -> None:
     session_row = sessions_repository.get_session_by_id(db, session_id)
@@ -44,7 +39,6 @@ def _require_session_exists(db: Session, session_id: str) -> None:
     if session_row is None:
         raise HTTPException(status_code=404, detail="Session not found")
 
-# [수정] 단순화된 검증 로직: 재고 존재 여부만 확인하고 정보 반환
 def validate_outbound(db: Session, lines):
     errors: list[ValidationMessage] = []
     warnings: list[ValidationMessage] = []
@@ -70,7 +64,8 @@ def validate_outbound(db: Session, lines):
             ValidatedItemOut(
                 raw_barcode=line.raw_barcode,
                 instance_id=inv["instance_id"],
-                remaining_value=inv["remaining_value"]
+                remaining_value=inv["remaining_value"],
+                expires_at=inv["expires_at"]  # ✅ 유효기간을 담아주는 부분
             )
         )
 
@@ -81,7 +76,6 @@ def validate_outbound(db: Session, lines):
         "validated_items": validated_items,
     }
 
-# [수정] 전량 출고 로직: 수량 무시하고 DB 잔량 전체 차감
 def commit_outbound(db: Session, session_id: str, user_id: int, lines):
     _require_active_session(db, session_id, user_id)
 
@@ -93,10 +87,8 @@ def commit_outbound(db: Session, session_id: str, user_id: int, lines):
         for line in lines:
             inv = inventory_map.get(line.raw_barcode)
             if not inv:
-                # 검증을 통과했더라도 그 사이에 삭제되었을 수 있음
                 raise HTTPException(status_code=404, detail=f"Inventory not found: {line.raw_barcode}")
 
-            # 전량 출고 (DB에 있는 만큼)
             qty_to_dispense = inv["remaining_value"]
             instance_id = inv["instance_id"]
 
@@ -104,7 +96,6 @@ def commit_outbound(db: Session, session_id: str, user_id: int, lines):
             if updated is None:
                 raise HTTPException(status_code=400, detail="Insufficient stock")
 
-            # 잔량이 0이 되었으므로 삭제
             if updated["remaining_value"] <= 0:
                 repository.delete_inventory(db, instance_id)
 

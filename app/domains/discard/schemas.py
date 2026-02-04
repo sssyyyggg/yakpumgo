@@ -1,38 +1,31 @@
 ﻿from __future__ import annotations
-
 from datetime import datetime
 from typing import List, Optional
-
 from app.core.schemas import BaseSchema
-
 
 class ValidationMessage(BaseSchema):
     code: str
     message: str
     index: int
 
-
 class ValidationResult(BaseSchema):
     ok: bool
     warnings: List[ValidationMessage]
     errors: List[ValidationMessage]
 
-
+# [수정] Commit 요청 시 바코드와 사유를 받음
 class DiscardLineIn(BaseSchema):
-    instance_id: int
-    quantity: int
-    reason: str
-
+    raw_barcode: str  # instance_id -> raw_barcode 변경
+    quantity: Optional[int] = None # 전량 폐기이므로 무시됨
+    reason: str       # 폐기 사유 필수
 
 class DiscardValidateIn(BaseSchema):
     lines: List[DiscardLineIn]
-
 
 class DiscardCommitIn(BaseSchema):
     session_id: str
     user_id: int
     lines: List[DiscardLineIn]
-
 
 class DiscardCommitLineOut(BaseSchema):
     instance_id: int
@@ -43,12 +36,10 @@ class DiscardCommitLineOut(BaseSchema):
     expires_at: Optional[datetime] = None
     barcode_id: Optional[str] = None
 
-
 class DiscardCommitOut(BaseSchema):
     session_id: str
     processed_count: int
     lines: List[DiscardCommitLineOut]
-
 
 class DiscardHistorySummaryItem(BaseSchema):
     session_id: str
@@ -59,13 +50,11 @@ class DiscardHistorySummaryItem(BaseSchema):
     total_quantity: float
     last_disposal_at: Optional[datetime] = None
 
-
 class DiscardHistoryListOut(BaseSchema):
     total: int
     page: int
     size: int
     items: List[DiscardHistorySummaryItem]
-
 
 class DiscardHistoryLine(BaseSchema):
     instance_id: int
@@ -79,7 +68,6 @@ class DiscardHistoryLine(BaseSchema):
     created_at: datetime
     disposal_reason: str
     disposal_at: datetime
-
 
 class DiscardHistoryDetailOut(BaseSchema):
     session_id: str

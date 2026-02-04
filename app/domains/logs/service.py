@@ -9,16 +9,16 @@ from app.domains.logs.schemas import (
     LogDetailOut,
     LogListItemOut,
     LogsListOut,
-    TimelineItemOut,
+    TimelineItemOut, IntegratedLogCategory,
 )
 
 
-TYPE_TO_CATEGORY = {
-    repository.TYPE_SESSION: LogCategory.SESSION,
-    repository.TYPE_TEMP_ACTION: LogCategory.TEMP_ACTION,
-    repository.TYPE_HANDOVER: LogCategory.HANDOVER,
-    repository.TYPE_INVENTORY_CHECK: LogCategory.INVENTORY_CHECK,
-}
+# TYPE_TO_CATEGORY = {
+#     repository.TYPE_SESSION: LogCategory.SESSION,
+#     repository.TYPE_TEMP_ACTION: LogCategory.TEMP_ACTION,
+#     repository.TYPE_HANDOVER: LogCategory.HANDOVER,
+#     repository.TYPE_INVENTORY_CHECK: LogCategory.INVENTORY_CHECK,
+# }
 
 
 def encode_log_id(type_code: int, source_pk: int) -> int:
@@ -42,66 +42,59 @@ def list_logs(
     limit = size
     offset = (page - 1) * size
 
-    total = repository.fetch_logs_total(db, days=days, mode=mode)
-    rows = repository.fetch_logs_page(db, days=days, mode=mode, limit=limit, offset=offset)
+    total, rows = repository.fetch_logs_with_total(
+        db, days=days, mode=mode,limit=limit, offset=offset
+    )
 
     items: list[LogListItemOut] = []
     for r in rows:
-        type_code = int(r["type_code"])
-        source_pk = int(r["source_pk"])
-        category = TYPE_TO_CATEGORY.get(type_code)
-        if not category:
-            continue
-
         items.append(
             LogListItemOut(
-                id=encode_log_id(type_code, source_pk),
-                category=category,
+                id = r.get("log_id"),
+                type = IntegratedLogCategory(r.get("log_type", '')),
                 occurred_at=r["occurred_at"].isoformat(),
-                title=r["title"],
-                badge=r.get("badge"),
-                msg=r["msg"],
-                user_id=r.get("user_id"),
-                user_name=r.get("user_name"),
-                session_id=r.get("session_id"),
-                mode=r.get("mode"),
+                title=r.get("title"),
+                user_name=r.get("actor_name"),
+                log_level=r.get("log_level"),
+                detail=r.get("detail"),
+                summary = str(r.get("summary", '')),
             )
         )
 
     return LogsListOut(total=total, logs=items)
 
-
-def get_log_detail(db: Session, *, log_id: int) -> LogDetailOut:
-    type_code, source_pk = decode_log_id(log_id)
-    category = TYPE_TO_CATEGORY.get(type_code)
-    if not category:
-        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
-
-    if type_code == repository.TYPE_SESSION:
-        session_id = repository.fetch_session_id_by_hash(db, hashed_pk=source_pk, days=30)
-        if not session_id:
-            raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
-        return _build_session_detail(db, log_id=log_id, session_id=session_id)
-
-    if type_code == repository.TYPE_TEMP_ACTION:
-        row = repository.fetch_temp_action_detail(db, action_id=source_pk)
-        if not row:
-            raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
-        return _build_temp_action_detail(log_id=log_id, row=row)
-
-    if type_code == repository.TYPE_HANDOVER:
-        row = repository.fetch_handover_detail(db, responsibility_id=source_pk)
-        if not row:
-            raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
-        return _build_handover_detail(log_id=log_id, row=row)
-
-    if type_code == repository.TYPE_INVENTORY_CHECK:
-        data = repository.fetch_inventory_check_detail(db, check_id=source_pk)
-        if not data:
-            raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
-        return _build_inventory_check_detail(log_id=log_id, data=data)
-
-    raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
+#
+# def get_log_detail(db: Session, *, log_id: int) -> LogDetailOut:
+#     type_code, source_pk = decode_log_id(log_id)
+#     category = TYPE_TO_CATEGORY.get(type_code)
+#     if not category:
+#         raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
+#
+#     if type_code == repository.TYPE_SESSION:
+#         session_id = repository.fetch_session_id_by_hash(db, hashed_pk=source_pk, days=30)
+#         if not session_id:
+#             raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
+#         return _build_session_detail(db, log_id=log_id, session_id=session_id)
+#
+#     if type_code == repository.TYPE_TEMP_ACTION:
+#         row = repository.fetch_temp_action_detail(db, action_id=source_pk)
+#         if not row:
+#             raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
+#         return _build_temp_action_detail(log_id=log_id, row=row)
+#
+#     if type_code == repository.TYPE_HANDOVER:
+#         row = repository.fetch_handover_detail(db, responsibility_id=source_pk)
+#         if not row:
+#             raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
+#         return _build_handover_detail(log_id=log_id, row=row)
+#
+#     if type_code == repository.TYPE_INVENTORY_CHECK:
+#         data = repository.fetch_inventory_check_detail(db, check_id=source_pk)
+#         if not data:
+#             raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
+#         return _build_inventory_check_detail(log_id=log_id, data=data)
+#
+#     raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "msg": "로그 없음"})
 
 
 def _build_session_detail(db: Session, *, log_id: int, session_id: str) -> LogDetailOut:

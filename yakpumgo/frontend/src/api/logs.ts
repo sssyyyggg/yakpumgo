@@ -1,6 +1,6 @@
 // frontend/src/api/logs.ts
 
-import { get } from "./client";
+import { get, buildQuery } from "./client";
 
 export interface UnifiedLogEntry {
   id?: string;
@@ -12,6 +12,13 @@ export interface UnifiedLogEntry {
   detail?: string;
   summary?: string;
 }
+
+export type FetchLogsOptions = {
+  range_days?: number;
+  mode?: string;
+  page?: number;
+  size?: number;
+};
 
 const toNumber = (value: unknown): number | undefined => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -56,17 +63,20 @@ const normalizeList = (raw: unknown): UnifiedLogEntry[] => {
   });
 };
 
-export const fetchLogs = async (): Promise<UnifiedLogEntry[]> => {
+export const fetchLogs = async (opts?: FetchLogsOptions): Promise<UnifiedLogEntry[]> => {
+  const params: Record<string, string | number | undefined> = {};
+  if (opts?.range_days !== undefined) params.range_days = opts.range_days;
+  if (opts?.mode !== undefined) params.mode = opts.mode;
+  if (opts?.page !== undefined) params.page = opts.page;
+  if (opts?.size !== undefined) params.size = opts.size;
+
+  const query = buildQuery(params);
+
   try {
-    const res = await get<unknown>("/api/logs");
-    return normalizeList(res);
-  } catch (err) {
-    try {
-      const res = await get<unknown>("/logs");
+      const res = await get<unknown>(`/logs${query}`);
       return normalizeList(res);
-    } catch (err2) {
+  } catch (err) {
       throw err;
-    }
   }
 };
 

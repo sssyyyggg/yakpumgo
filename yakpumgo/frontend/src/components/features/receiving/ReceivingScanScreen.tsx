@@ -10,12 +10,12 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { validateInbound, commitInbound } from "@/api/inbound";
 import { startSession, finishSession } from "@/api/sessions";
 import { fetchMediItemByBarcode } from "@/api/medi";
-import { updateInventory, type InventoryUpdateIn } from "@/api/inventory";
-import beepSound from "@/assets/sound/short-beep.mp3";
+import { checkInventoryExistence } from "@/api/inventory";
 
 const WS_ENV_URL = (import.meta.env.VITE_JETSON_WS_URL as string | undefined) || (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) || "";
 
 type LineErrorMap = Record<number, string>;
+
 
 const parseGs1Barcode = (raw: string) => {
   const trimmed = raw.trim();
@@ -61,6 +61,7 @@ export function ReceivingScanScreen() {
   const [lastValidatedAt, setLastValidatedAt] = useState<number>(0);
   const [lineErrors, setLineErrors] = useState<LineErrorMap>({});
   const [itemToEdit, setItemToEdit] = useState<string | null>(null);
+  const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -154,6 +155,20 @@ export function ReceivingScanScreen() {
     console.log('[입고-SCAN] 바코드 수신:', barcode);
     const cleaned = barcode.trim();
     if (!cleaned) return;
+
+    try {
+      const { exists } = await checkInventoryExistence(cleaned);
+      if (exists) {
+        await playBeep();
+        setIsDuplicateModalOpen(true);
+        return;
+      }
+    } catch (error) {
+      console.error("중복 확인 API 호출 실패:", error);
+      // 네트워크 오류 등의 경우, 일단 입고는 진행되도록 허용합니다.
+      // 필요시 여기에 오류 모달을 띄울 수 있습니다.
+    }
+
     const parsed = parseGs1Barcode(cleaned);
     const gtin = parsed.gtin;
     const isExpiryDateValid = parsed.expiryDate !== null;
@@ -687,6 +702,20 @@ export function ReceivingScanScreen() {
             >
               저장
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={isDuplicateModalOpen} onOpenChange={setIsDuplicateModalOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>중복된 약품</AlertDialogTitle>
+            <AlertDialogDescription>
+              이 약품은 이미 재고에 등록되어 있습니다. 입고 목록에 추가할 수 없습니다.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setIsDuplicateModalOpen(false)}>확인</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

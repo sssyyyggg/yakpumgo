@@ -1,4 +1,4 @@
-import { patch, get } from "./client";
+import { patch, get, post } from "./client";
 
 export interface Inventory {
   // From inventory table
@@ -45,6 +45,11 @@ export interface InventoryUpdateOut {
   is_disposal_pending?: boolean;
 }
 
+// 백엔드 /inventory/check-existence API의 응답 타입을 정의합니다.
+export interface InventoryExistenceOut {
+  exists: boolean;
+}
+
 const BASE_PATH = "/inventory";
 
 export const updateInventory = (instanceId: number, payload: InventoryUpdateIn): Promise<InventoryUpdateOut> => {
@@ -53,6 +58,11 @@ export const updateInventory = (instanceId: number, payload: InventoryUpdateIn):
 
 export const lookupInventory = (instanceId: number): Promise<Inventory> => {
   return get<Inventory>(`${BASE_PATH}/instances/${instanceId}`);
+};
+
+// API를 호출하는 함수입니다.
+export const checkInventoryExistence = (raw_barcode: string) => {
+  return post<InventoryExistenceOut>(`${BASE_PATH}/check-existence`, { raw_barcode });
 };
 
 export const lookupInventoryByBarcode = (barcode: string): Promise<Inventory> => {

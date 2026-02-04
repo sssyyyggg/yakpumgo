@@ -214,11 +214,6 @@ export function DispensingScreen() {
           lines: itemsToCommit 
       });
     },
-    onSuccess: () => {
-      alert("출고가 성공적으로 확정되었습니다.");
-      resetSession();
-      navigate('/');
-    },
     onError: (err: any) => alert(`출고 확정 오류: ${err.message}`)
   });
 
@@ -238,24 +233,45 @@ export function DispensingScreen() {
           lines: itemsToDiscard 
       });
     },
-    onSuccess: () => {
-      alert("폐기가 성공적으로 확정되었습니다.");
-      resetSession();
-      navigate('/');
-    },
     onError: (err: any) => alert(`폐기 확정 오류: ${err.message}`)
   });
   
   const handleFinalConfirm = () => {
-    if (activeTab === 'dispensing') {
-      commitOutboundMutation.mutate();
-    } else {
-      if (disposalItems.some(item => !item.disposalReason)) {
-        alert("폐기 사유가 선택되지 않은 항목이 있습니다.");
-        return;
-      }
-      commitDiscardMutation.mutate();
+    // A. 폐기 목록에 사유가 없는 아이템이 있는지 먼저 확인
+    if (disposalItems.some(item => !item.disposalReason)) {
+      alert("폐기 사유가 선택되지 않은 항목이 있습니다.");
+      setActiveTab('disposal'); // 사용자가 오류를 쉽게 찾도록 폐기 탭으로 전환
+      setShowSummary(false);    // 요약 화면을 닫고 문제가 있는 목록을 보여줌
+      return;
     }
+
+    // B. 출고와 폐기 API를 호출할 Promise 배열 생성
+    const promises = [];
+    if (dispensingItems.length > 0) {
+      promises.push(commitOutboundMutation.mutateAsync());
+    }
+    if (disposalItems.length > 0) {
+      promises.push(commitDiscardMutation.mutateAsync());
+    }
+
+    // C. 처리할 항목이 없으면 함수 종료
+    if (promises.length === 0) {
+      alert("처리할 항목이 없습니다.");
+      return;
+    }
+
+    // D. Promise.all을 사용하여 모든 API 호출을 동시에 실행하고 모두 성공하기를 기다림
+    Promise.all(promises)
+      .then(() => {
+        // E. 모든 작업이 성공했을 때만 성공 알림 및 세션 초기화
+        alert("출고 및 폐기 처리가 성공적으로 완료되었습니다.");
+        resetSession();
+        navigate('/');
+      })
+      .catch((err) => {
+        // F. 작업 중 하나라도 실패하면 오류 알림
+        alert(`처리 중 오류가 발생했습니다: ${err.message}`);
+      });
   };
 
   const handleBack = () => {

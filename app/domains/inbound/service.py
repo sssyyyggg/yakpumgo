@@ -200,6 +200,7 @@ def commit_inbound(db: Session, session_id: str, user_id: int, items):
                 expires_at=expires_at,
                 remaining_value=item.quantity,
                 note=item.note,
+                is_opened=item.is_opened,
             )
 
             instances.append(

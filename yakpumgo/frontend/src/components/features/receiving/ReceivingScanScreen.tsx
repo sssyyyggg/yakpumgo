@@ -87,6 +87,7 @@ export function ReceivingScanScreen() {
         expiry_date: `${item.expiryDate}T23:59:59+09:00`,
         quantity: item.quantity,
         note: item.note ?? null,
+        is_opened: item.is_opened ?? false,
     }));
     
     // 이제 commitItems와 scannedItems는 1:1 매칭되므로, 인덱스 맵도 단순화

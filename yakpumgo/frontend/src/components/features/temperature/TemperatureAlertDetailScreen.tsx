@@ -1,16 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  Thermometer,
-  Clock,
-  CheckCircle,
-  CreditCard,
-} from "lucide-react";
+import { AlertTriangle, Thermometer, Clock, CheckCircle } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -69,7 +64,7 @@ export function TemperatureAlertDetailScreen() {
   const { eventId } = useParams();
   const eid = Number(eventId);
 
-  const { currentUser, isTagged } = useAuth();
+  const { currentUser } = useAuth();
   const userId = currentUser?.id ?? null;
 
   const sessionId = useSessionStore((s) => s.sessionId);
@@ -86,9 +81,13 @@ export function TemperatureAlertDetailScreen() {
   const [checkedItems, setCheckedItems] = useState<string[]>([]);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [isConfirmed, setIsConfirmed] = useState(false);
-  const [isTaggingOverlay, setIsTaggingOverlay] = useState(false);
+
+  // 알림(에러/안내) 다이얼로그
   const [modalAlert, setModalAlert] = useState<string | null>(null);
-  const pendingCommitRef = useRef(false);
+
+  // "확정하시겠습니까?" 확인 다이얼로그
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const causes = ["문 열림", "정전", "장비 이상", "외부 온도 영향", "기타"];
   const actions = [
@@ -113,19 +112,20 @@ export function TemperatureAlertDetailScreen() {
     enabled: Number.isFinite(eid) && eid > 0,
   });
 
+  // 태깅 없이도 조치 입력은 "MANAGE" 세션이 필요하다고 가정
   useEffect(() => {
     if (!userId) return;
-    if (!isTagged) return;
     void startSession(userId, "MANAGE");
-  }, [userId, isTagged, startSession]);
+  }, [userId, startSession]);
 
+  // 페이지 이탈/언마운트 안전장치: 완료 안 했으면 세션 강제 종료
   useEffect(() => {
     return () => {
       if (finishedRef.current) return;
-      if (!userId) return;
-      void forceFinish(userId);
+      void forceFinish();
+      clearSession();
     };
-  }, [userId, forceFinish]);
+  }, [forceFinish, clearSession]);
 
   const ui = useMemo(() => {
     const d = detailQuery.data;
@@ -198,13 +198,13 @@ export function TemperatureAlertDetailScreen() {
   };
 
   const handleCancel = async () => {
-    if (userId) await forceFinish(userId);
+    await forceFinish();
+    clearSession();
     navigate(-1);
   };
 
   const doCommit = async () => {
     if (!userId) return;
-    if (!isTagged) return;
     if (!sessionId) return;
     if (!Number.isFinite(eid) || eid <= 0) return;
 
@@ -225,65 +225,15 @@ export function TemperatureAlertDetailScreen() {
     clearSession();
 
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["temperature", "eventDetail", eid] }),
+      queryClient.invalidateQueries({
+        queryKey: ["temperature", "eventDetail", eid],
+      }),
       queryClient.invalidateQueries({ queryKey: ["temperature", "events"] }),
       queryClient.invalidateQueries({ queryKey: ["alerts"] }),
       queryClient.invalidateQueries({ queryKey: ["alerts", "unresolved-count"] }),
     ]);
 
     navigate("/temperature-dashboard", { replace: true });
-  };
-
-  // - summary에서 버튼 누르면 overlay 켜고 pendingCommitRef=true
-  // - 이후 SSE로 태깅되면 isTagged/sessionId가 준비됨 → 여기서 자동 커밋
-  useEffect(() => {
-    if (!pendingCommitRef.current) return;
-    if (!isTaggingOverlay) return;
-
-    // 태깅 완료 조건: isTagged && sessionId
-    if (!isTagged) return;
-    if (!sessionId) return;
-
-    (async () => {
-      try {
-        await doCommit();
-      } catch (e) {
-        console.error(e);
-        setModalAlert("조치 확정 중 오류가 발생했습니다.");
-      } finally {
-        pendingCommitRef.current = false;
-        setIsTaggingOverlay(false);
-      }
-    })();
-  }, [isTagged, sessionId, isTaggingOverlay]);
-
-  const handleConfirmWithTagging = async () => {
-    if (!validate()) {
-      setScreenState("input");
-      return;
-    }
-    if (!isConfirmed) {
-      setModalAlert("요약 로그 확인 체크박스를 선택해주세요.");
-      return;
-    }
-
-    // 이미 태깅되어 있고 세션도 있으면 즉시 커밋
-    if (isTagged && sessionId) {
-      setIsTaggingOverlay(true);
-      try {
-        await doCommit();
-      } catch (e) {
-        console.error(e);
-        setModalAlert("조치 확정 중 오류가 발생했습니다.");
-      } finally {
-        setIsTaggingOverlay(false);
-      }
-      return;
-    }
-
-    // 태깅이 아직이면 overlay 켜고, 태깅 이벤트 기다렸다가 자동 커밋
-    pendingCommitRef.current = true;
-    setIsTaggingOverlay(true);
   };
 
   if (detailQuery.isLoading) return <div className="p-6">로딩중...</div>;
@@ -302,26 +252,18 @@ export function TemperatureAlertDetailScreen() {
     return (
       <>
         <div className="flex flex-col h-[calc(100vh-180px)]">
-          {isTaggingOverlay && (
-            <div className="fixed inset-0 bg-white bg-opacity-95 flex items-center justify-center z-50">
-              <div className="text-center">
-                <CreditCard className="w-16 h-16 mx-auto mb-4 text-blue-600 animate-pulse" />
-                <p className="text-xl font-bold mb-2">카드를 태깅해주세요</p>
-                <p className="text-gray-600">
-                  조치 기록 확정을 위해 RFID 카드를 태깅하세요
-                </p>
-              </div>
-            </div>
-          )}
-
-          <div className={`${colors.bg} border-2 ${colors.border} rounded-lg p-6 mb-6`}>
+          <div
+            className={`${colors.bg} border-2 ${colors.border} rounded-lg p-6 mb-6`}
+          >
             <div className="flex items-center gap-4">
               <div className={`p-3 ${colors.iconBg} rounded-lg`}>
                 <Thermometer className="w-8 h-8 text-white" />
               </div>
               <div>
                 <h2 className="text-2xl font-bold">조치 요약</h2>
-                <p className="text-sm text-gray-600">입력하신 조치 내역을 확인하세요</p>
+                <p className="text-sm text-gray-600">
+                  입력하신 조치 내역을 확인하세요
+                </p>
               </div>
             </div>
           </div>
@@ -394,7 +336,9 @@ export function TemperatureAlertDetailScreen() {
             <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
               <label
                 className={`flex items-start gap-3 cursor-pointer p-4 border-2 rounded-lg ${
-                  !isConfirmed ? "border-blue-300 bg-blue-50" : "border-green-300 bg-green-50"
+                  !isConfirmed
+                    ? "border-blue-300 bg-blue-50"
+                    : "border-green-300 bg-green-50"
                 }`}
               >
                 <input
@@ -404,7 +348,9 @@ export function TemperatureAlertDetailScreen() {
                   className="w-6 h-6 rounded border-2 border-gray-300 mt-0.5 flex-shrink-0"
                 />
                 <div>
-                  <span className="font-bold text-lg block mb-1">요약 로그 확인 완료</span>
+                  <span className="font-bold text-lg block mb-1">
+                    요약 로그 확인 완료
+                  </span>
                   <span className="text-sm text-gray-600">
                     원인, 조치, 점검 항목을 모두 확인했습니다.
                   </span>
@@ -416,22 +362,66 @@ export function TemperatureAlertDetailScreen() {
           <div className="bg-white border-t-2 border-gray-200 pt-4 mt-6 flex gap-4">
             <button
               onClick={() => setScreenState("input")}
-              disabled={isTaggingOverlay}
+              disabled={confirming}
               className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100 disabled:bg-gray-200 disabled:cursor-not-allowed"
             >
               이전
             </button>
 
             <button
-              onClick={handleConfirmWithTagging}
-              disabled={!isConfirmed || isTaggingOverlay}
+              onClick={() => {
+                if (!validate()) {
+                  setScreenState("input");
+                  return;
+                }
+                if (!isConfirmed) {
+                  setModalAlert("요약 로그 확인 체크박스를 선택해주세요.");
+                  return;
+                }
+                setConfirmOpen(true);
+              }}
+              disabled={!isConfirmed || confirming}
               className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
             >
-              <CreditCard className="w-6 h-6" />
-              카드 태깅하고 확정
+              <CheckCircle className="w-6 h-6" />
+              확정
             </button>
           </div>
         </div>
+
+        {/* 확정 확인 다이얼로그 */}
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>확정</AlertDialogTitle>
+              <AlertDialogDescription>
+                입력한 조치 내역을 확정하시겠습니까?
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={confirming}>취소</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={confirming}
+                onClick={async () => {
+                  setConfirming(true);
+                  try {
+                    await doCommit();
+                  } catch (e) {
+                    console.error(e);
+                    setModalAlert("조치 확정 중 오류가 발생했습니다.");
+                  } finally {
+                    setConfirming(false);
+                    setConfirmOpen(false);
+                  }
+                }}
+              >
+                확정
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* 에러/안내 다이얼로그 */}
         <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -439,7 +429,9 @@ export function TemperatureAlertDetailScreen() {
               <AlertDialogDescription>{modalAlert}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogAction onClick={() => setModalAlert(null)}>확인</AlertDialogAction>
+              <AlertDialogAction onClick={() => setModalAlert(null)}>
+                확인
+              </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
@@ -467,12 +459,16 @@ export function TemperatureAlertDetailScreen() {
             <div className="flex items-center gap-6">
               <div className="text-center">
                 <p className="text-xs text-gray-600 mb-1">현재 온도</p>
-                <p className={`text-xl font-bold ${colors.text}`}>{ui.currentTemp.toFixed(1)}°C</p>
+                <p className={`text-xl font-bold ${colors.text}`}>
+                  {ui.currentTemp.toFixed(1)}°C
+                </p>
               </div>
               <div className="h-10 w-px bg-gray-400 opacity-50" />
               <div className="text-center">
                 <p className="text-xs text-gray-600 mb-1">임계치</p>
-                <p className="text-xl font-bold text-gray-700">{ui.threshold.toFixed(1)}°C</p>
+                <p className="text-xl font-bold text-gray-700">
+                  {ui.threshold.toFixed(1)}°C
+                </p>
               </div>
               <div className="h-10 w-px bg-gray-400 opacity-50" />
               <div className="text-center">
@@ -570,8 +566,13 @@ export function TemperatureAlertDetailScreen() {
                   </label>
                 ))}
               </div>
-              {errors.checklist && <p className="mt-2 text-sm text-red-600">{errors.checklist}</p>}
+              {errors.checklist && (
+                <p className="mt-2 text-sm text-red-600">{errors.checklist}</p>
+              )}
             </div>
+
+            {/* 메모 입력 UI가 원래 있었는데, 기존 코드에 없어서 생략되어 있었음.
+                필요하면 여기 아래에 텍스트에어리어 추가해줘도 됨. */}
           </div>
         </div>
 
@@ -591,6 +592,8 @@ export function TemperatureAlertDetailScreen() {
           </button>
         </div>
       </div>
+
+      {/* 에러/안내 다이얼로그 */}
       <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

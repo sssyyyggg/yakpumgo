@@ -1,7 +1,7 @@
 from typing import Set
 import zxingcpp
 from utils.qr_parser import is_valid
-
+from utils.img_proc import apply_clahe_color, adjust_gamma, to_grayscale, binarize_adaptive
 
 class ScannerLogic:
     def __init__(self):
@@ -19,8 +19,14 @@ class ScannerLogic:
         if code in self.seen_codes:
             self.seen_codes.remove(code)
 
+    def preproces(self, frame):
+        frame = apply_clahe_color(frame, clip_limit=2, tile_size=(10, 10))
+        frame = adjust_gamma(frame, gamma=0.7)
+        frame = to_grayscale(frame)
+        frame = binarize_adaptive(frame, block_size=23, c=9)
+        return frame
+
     def process(self, frame):
-        # gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) # 흑백 변환 필요 시
         decoded_objects = zxingcpp.read_barcodes(frame)
 
         results = []

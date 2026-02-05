@@ -17,9 +17,6 @@ logger = logging.getLogger(__name__)
 # 전역 인스턴스 생성
 camera_stream = CameraStream()
 
-# 사용자별 상태 관리가 필요하다면 웹소켓 안에서 인스턴스 생성, 일단 전역으로 구현
-scanner_logic = ScannerLogic()
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # -----------------------------------------------------
@@ -48,10 +45,13 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
 
     receive_task = None
+    # 사용자별 상태 관리
+    scanner_logic = ScannerLogic()
 
     try:
         # 수신 태스크 생성
-        receive_task = asyncio.create_task(handle_receive(websocket))
+        receive_task = asyncio.create_task(handle_receive(websocket, scanner_logic))
+
 
         # 송신 루프 (Main Loop: 카메라 → 프론트)
         while True:
@@ -93,7 +93,7 @@ async def websocket_endpoint(websocket: WebSocket):
         logger.info("[WS] Clean up finished")
 
 
-async def handle_receive(websocket: WebSocket):
+async def handle_receive(websocket: WebSocket, scanner: ScannerLogic):
     """클라이언트로부터 명령을 수신하는 전용 태스크"""
     try:
         while True:
@@ -112,7 +112,7 @@ async def handle_receive(websocket: WebSocket):
 
             command = msg.get("action", '')
             if command == "START":
-                scanner_logic.start_scan()
+                scanner.start_scan()
                 await websocket.send_json({
                     "type": "STATUS_CHANGE",
                     "data": "started"
@@ -120,7 +120,7 @@ async def handle_receive(websocket: WebSocket):
                 logger.info("[WS] 스캔 시작 명령 수신")
 
             elif command == "STOP":
-                scanner_logic.stop_scan()
+                scanner.stop_scan()
                 await websocket.send_json({
                     "type": "STATUS_CHANGE",
                     "data": "stopped"
@@ -129,7 +129,7 @@ async def handle_receive(websocket: WebSocket):
 
             elif command == "FORGET":
                 code = msg.get("data", '')
-                scanner_logic.forget_scan(code)
+                scanner.forget_scan(code)
                 logger.info(f"[WS] 스캔 내역 삭제 명령 수신 {code}")
 
 

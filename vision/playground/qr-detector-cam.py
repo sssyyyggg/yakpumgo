@@ -1,6 +1,6 @@
-import cv2
 import zxingcpp
 from vision.utils.qr_parser import is_valid
+from vision.utils.img_proc import *
 
 # FFMPEG 백엔드를 명시적으로 사용
 cap = cv2.VideoCapture(0)
@@ -21,7 +21,15 @@ while True:
         break
 
     # GS1 데이터매트릭스 판독 (zxing-cpp)
+    orig_frame = frame.copy()
+
+    frame = apply_clahe_color(frame, clip_limit=2, tile_size=(10, 10))
+    frame = adjust_gamma(frame, gamma=0.7)
+    frame = to_grayscale(frame)
+    frame = binarize_adaptive(frame, block_size=23, c=9)
+
     results = zxingcpp.read_barcodes(frame)
+    frame = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR)
 
     for result in results:
         if is_valid(result.text):

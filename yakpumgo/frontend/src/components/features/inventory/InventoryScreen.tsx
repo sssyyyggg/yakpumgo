@@ -51,6 +51,7 @@ const formatNumber = (value?: number | null) => {
 export function InventoryScreen() {
   const navigate = useNavigate();
   const listRef = useRef<HTMLDivElement | null>(null);
+  const didResetRef = useRef(false);
 
   const [searchValue, setSearchValue] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -88,6 +89,10 @@ export function InventoryScreen() {
   }, [listQuery.data, page, size, total]);
 
   useEffect(() => {
+    if (!didResetRef.current) {
+      didResetRef.current = true;
+      return;
+    }
     setPage(0);
     setItems([]);
     setHasMore(true);

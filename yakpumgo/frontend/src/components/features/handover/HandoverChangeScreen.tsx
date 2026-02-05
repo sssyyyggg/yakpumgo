@@ -16,6 +16,7 @@ import {
   CheckCircle,
   AlertTriangle,
   Package,
+  Trash2,
   Shield,
   ArrowLeft,
   QrCode,
@@ -36,6 +37,7 @@ import {
 } from "@/api/handover";
 
 import beepSound from "@/assets/sound/short-beep.mp3";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/common/ui/alert-dialog';
 
 const WS_ENV_URL =
   (import.meta.env.VITE_JETSON_WS_URL as string | undefined) ||
@@ -343,6 +345,34 @@ export function HandoverChangeScreen() {
   // WebSocket
   const wsRef = useRef<WebSocket | null>(null);
 
+  const sendForget = useCallback((rawBarcode: string | string[]) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+
+    try {
+      const barcodes = Array.isArray(rawBarcode) ? rawBarcode : [rawBarcode];
+      barcodes.forEach((barcode) => {
+        const payload = JSON.stringify({ action: "FORGET", data: barcode });
+        wsRef.current?.send(payload);
+      });
+    } catch (err) {
+      console.error("[audit-FORGET] ❌ 전송 실패:", err);
+    }
+  }, []);
+
+  const removeAuditItem = useCallback(
+    (barcodeId: string) => {
+      sendForget(barcodeId);
+      setAuditItems((prev) => prev.filter((x) => x.barcode_id !== barcodeId));
+
+      recentScanRef.current.delete(barcodeId);
+      inflightRef.current.delete(barcodeId);
+
+      pushAlert(`삭제됨: ${barcodeId}`);
+    },
+    [sendForget, pushAlert]
+  );
+
+
   const parseBarcodePayload = useCallback((data: string) => {
     const trimmed = data.trim();
     if (!trimmed) return null;
@@ -356,6 +386,24 @@ export function HandoverChangeScreen() {
     }
     return trimmed;
   }, []);
+
+  const [isBackConfirmModalOpen, setIsBackConfirmModalOpen] = useState(false);
+
+  const handleResetAndForget = useCallback(() => {
+    const ids = auditItems.map((x) => x.barcode_id);
+    if (ids.length > 0) sendForget(ids);
+
+    setAuditItems([]);
+    setAuditTotalCount(0);
+    setAlerts([]);
+    setReconcile(null);
+
+    recentScanRef.current.clear();
+    inflightRef.current.clear();
+
+    auditSessionStartedRef.current = false;
+    auditStartRequestedRef.current = false;
+  }, [auditItems, sendForget]);
 
   const auditStartRequestedRef = useRef(false);
   const auditSessionStartedRef = useRef(false);
@@ -917,18 +965,6 @@ export function HandoverChangeScreen() {
       setIsTagging(false);
       consumeMarkRef.current = null;
 
-      reset();
-
-      if (sessionId && userId) {
-        try {
-          (forceFinish as any)(userId);
-        } catch {}
-        clearSession();
-      }
-
-      auditSessionStartedRef.current = false;
-      auditStartRequestedRef.current = false;
-
       setScreenState("reconcile");
       return;
     }
@@ -1002,8 +1038,7 @@ export function HandoverChangeScreen() {
 
           <div className="flex-1" />
 
-          {/* ✅ badges bottom-fixed */}
-          <div className="mt-2 flex flex-wrap gap-1">
+          <div className="mt-2 flex flex-wrap gap-1 pr-10">
             {item.is_controlled && (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
                 <Shield className="w-2.5 h-2.5" />
@@ -1032,6 +1067,16 @@ export function HandoverChangeScreen() {
               </span>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => removeAuditItem(item.barcode_id)}
+            className="absolute right-2 bottom-2 h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-red-600 active:scale-[0.98] transition"
+            aria-label="remove scanned item"
+            title="삭제"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
         </div>
       </div>
     );
@@ -1237,7 +1282,7 @@ export function HandoverChangeScreen() {
                 </div>
                 <div className="text-center">
                   <div className="text-xl font-bold text-gray-700">{unknownCount}</div>
-                  <div className="text-[11px] text-gray-600">UNKNOWN</div>
+                  <div className="text-[11px] text-gray-600">알수없음</div>
                 </div>
 
                 {totalDb ? (
@@ -1245,7 +1290,7 @@ export function HandoverChangeScreen() {
                     <div className="h-9 w-px bg-gray-300" />
                     <div className="text-center">
                       <div className="text-xl font-bold text-gray-600">{totalDb}</div>
-                      <div className="text-[11px] text-gray-600">전체(DB)</div>
+                      <div className="text-[11px] text-gray-600">재고수량</div>
                     </div>
                   </>
                 ) : null}
@@ -1285,7 +1330,10 @@ export function HandoverChangeScreen() {
 
           <div className="bg-white border-t border-gray-200 pt-3 grid grid-cols-2 gap-3">
             <button
-              onClick={goPrevStep}
+              onClick={() => {
+                if (auditItems.length > 0) setIsBackConfirmModalOpen(true);
+                else goPrevStep();
+              }}
               className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -1302,6 +1350,38 @@ export function HandoverChangeScreen() {
             </button>
           </div>
         </div>
+        <AlertDialog open={isBackConfirmModalOpen} onOpenChange={setIsBackConfirmModalOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 p-3 bg-red-100 rounded-full">
+                  <AlertTriangle className="w-6 h-6 text-red-600" />
+                </div>
+                <div className="flex-1">
+                  <AlertDialogTitle className="text-xl font-bold">업무를 중단하시겠습니까?</AlertDialogTitle>
+                  <AlertDialogDescription className="mt-2 text-base text-gray-600">
+                    현재 스캔한 목록이 모두 삭제됩니다. 정말로 뒤로 가시겠습니까?
+                  </AlertDialogDescription>
+                </div>
+              </div>
+            </AlertDialogHeader>
+
+            <AlertDialogFooter className="mt-6 sm:justify-end gap-3">
+              <AlertDialogCancel className="w-full sm:w-auto px-8 py-3 text-lg">취소</AlertDialogCancel>
+
+              <AlertDialogAction
+                onClick={() => {
+                  handleResetAndForget();
+                  setIsBackConfirmModalOpen(false);
+                  goPrevStep();
+                }}
+                className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800"
+              >
+                확인
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </FullWidth>
     );
   }

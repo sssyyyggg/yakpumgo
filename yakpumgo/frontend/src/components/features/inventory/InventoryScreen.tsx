@@ -9,15 +9,31 @@ type FilterKey = "disposalPending" | "narcotic" | "opened";
 
 type MethodLabelMap = Record<string, string>;
 
-const METHOD_LABELS: MethodLabelMap = {
-  shading: "����",
+const FILTER_LABELS: Record<FilterKey, string> = {
+  disposalPending: "폐기 대기",
+  narcotic: "특별관리",
+  opened: "개봉됨",
 };
 
-const resolveMethodLabel = (method?: string | null) => {
-  if (!method) return null;
-  const key = method.trim();
-  if (!key) return null;
-  return METHOD_LABELS[key] ?? method;
+const METHOD_LABELS: MethodLabelMap = {
+  SHADING: "차광 보관",
+  PSYCHOTROPIC: "정신성 약물",
+  FREEZING: "냉동 보관",
+};
+
+const normalizeMethodToken = (value: string) => value.trim().replace(/^['"]|['"]$/g, "");
+
+const parseMethodLabels = (raw?: string | null) => {
+  if (!raw) return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  const stripped = trimmed.replace(/^\{|\}$/g, "");
+  const tokens = stripped.split(",").map(normalizeMethodToken).filter(Boolean);
+
+  return tokens
+    .filter((token) => token.toLowerCase() !== "none" && token.toLowerCase() !== "null")
+    .map((token) => METHOD_LABELS[token] ?? METHOD_LABELS[token.toUpperCase()] ?? token);
 };
 
 const formatDate = (value?: string | null) => {
@@ -135,8 +151,7 @@ export function InventoryScreen() {
             <ArrowLeft className="w-6 h-6 text-gray-700" />
           </button>
           <div className="flex-1">
-            <h2 className="font-bold text-xl mb-1">Inventory</h2>
-            <p className="text-sm text-gray-600">Search and filter inventory items from the live API.</p>
+            <h2 className="font-bold text-xl mb-1">재고 현황</h2>
           </div>
         </div>
       </div>
@@ -151,7 +166,7 @@ export function InventoryScreen() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleApply();
                 }}
-                placeholder="Search by item name"
+                placeholder="약품명으로 검색하세요"
                 className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
               />
             </div>
@@ -161,19 +176,19 @@ export function InventoryScreen() {
                 className="flex items-center gap-2 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
               >
                 <Search className="w-4 h-4" />
-                Search
+                검색
               </button>
               <button
                 onClick={handleShowAll}
                 className="px-4 py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200"
               >
-                Show All
+                전체 보기
               </button>
               <button
                 onClick={handleClear}
                 className="px-4 py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200"
               >
-                Clear
+                초기화
               </button>
             </div>
           </div>
@@ -186,7 +201,7 @@ export function InventoryScreen() {
                   : "bg-white border-gray-300 text-gray-700 hover:border-red-300"
               }`}
             >
-              Disposal Pending
+              {FILTER_LABELS.disposalPending}
             </button>
             <button
               onClick={() => toggleFilter("narcotic")}
@@ -196,7 +211,7 @@ export function InventoryScreen() {
                   : "bg-white border-gray-300 text-gray-700 hover:border-red-300"
               }`}
             >
-              Controlled
+              {FILTER_LABELS.narcotic}
             </button>
             <button
               onClick={() => toggleFilter("opened")}
@@ -206,7 +221,7 @@ export function InventoryScreen() {
                   : "bg-white border-gray-300 text-gray-700 hover:border-yellow-300"
               }`}
             >
-              Opened
+              {FILTER_LABELS.opened}
             </button>
           </div>
         </div>
@@ -216,22 +231,22 @@ export function InventoryScreen() {
         {listState === "loading" && (
           <div className="flex flex-col items-center justify-center text-center text-gray-400 py-16">
             <Package className="w-16 h-16 mb-4 animate-pulse" />
-            <p className="text-lg font-semibold">Loading inventory...</p>
+            <p className="text-lg font-semibold">재고를 불러오는 중입니다...</p>
           </div>
         )}
 
         {listState === "error" && (
           <div className="bg-red-50 border-2 border-red-200 rounded-lg p-6 text-red-700">
-            <p className="font-bold mb-2">Failed to load inventory.</p>
-            <p className="text-sm">Please try again later.</p>
+            <p className="font-bold mb-2">재고 정보를 불러올 수 없습니다.</p>
+            <p className="text-sm">잠시 후 다시 시도해주세요.</p>
           </div>
         )}
 
         {listState === "empty" && (
           <div className="flex flex-col items-center justify-center text-center text-gray-400 py-16">
             <ClipboardList className="w-16 h-16 mb-4" />
-            <p className="text-lg font-semibold">No items found.</p>
-            <p className="text-sm">Adjust your filters or search query.</p>
+            <p className="text-lg font-semibold">검색 결과가 없습니다.</p>
+            <p className="text-sm">필터를 조정하거나 검색어를 변경해주세요.</p>
           </div>
         )}
 
@@ -239,7 +254,7 @@ export function InventoryScreen() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {items.map((item) => {
               const remaining = item.remaining_value ?? null;
-              const methodLabel = resolveMethodLabel(item.method);
+              const methodLabels = parseMethodLabels(item.method);
               return (
                 <div
                   key={`${item.item_id}-${item.expires_at ?? "none"}-${item.remaining_value ?? "na"}`}
@@ -248,33 +263,38 @@ export function InventoryScreen() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-semibold text-sm line-clamp-2">{item.item_name}</p>
-                      <p className="text-xs text-gray-500 mt-1">Unit: {item.unit ?? "-"}</p>
+                      <p className="text-xs text-gray-500 mt-1">단위: {item.unit ?? "-"}</p>
                     </div>
                     {item.is_controlled && (
                       <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-[10px] font-bold rounded">
                         <Shield className="w-3 h-3" />
-                        Ctrl
+                        특별관리
                       </span>
                     )}
                   </div>
 
-                  {methodLabel && (
+                  {methodLabels.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
-                      <span className="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-700 text-[10px] font-bold rounded">
-                        {methodLabel}
-                      </span>
+                      {methodLabels.map((label) => (
+                        <span
+                          key={label}
+                          className="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-700 text-[10px] font-bold rounded"
+                        >
+                          {label}
+                        </span>
+                      ))}
                     </div>
                   )}
 
                   <div className="mt-3 text-xs text-gray-700 space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-gray-500">Remaining</span>
+                      <span className="text-gray-500">잔여량</span>
                       <span className="font-semibold">{remaining === null ? "-" : `${formatNumber(remaining)}%`}</span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-gray-500 flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
-                        Expiry
+                        만료일
                       </span>
                       <span className="font-semibold">{formatDate(item.expires_at)}</span>
                     </div>
@@ -287,7 +307,7 @@ export function InventoryScreen() {
 
         {listQuery.isLoading && items.length > 0 && (
           <div className="flex items-center justify-center text-sm text-gray-500 py-4">
-            Loading more...
+            더 불러오는 중...
           </div>
         )}
       </div>

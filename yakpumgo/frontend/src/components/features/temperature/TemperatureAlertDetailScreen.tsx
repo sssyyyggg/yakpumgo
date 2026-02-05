@@ -8,6 +8,15 @@ import {
   CheckCircle,
   CreditCard,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/common/ui/alert-dialog";
 
 import { useAuth } from "@/providers/AuthProvider";
 import { useSessionStore } from "@/store/sessionStore";
@@ -78,6 +87,7 @@ export function TemperatureAlertDetailScreen() {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [isTaggingOverlay, setIsTaggingOverlay] = useState(false);
+  const [modalAlert, setModalAlert] = useState<string | null>(null);
   const pendingCommitRef = useRef(false);
 
   const causes = ["문 열림", "정전", "장비 이상", "외부 온도 영향", "기타"];
@@ -239,7 +249,7 @@ export function TemperatureAlertDetailScreen() {
         await doCommit();
       } catch (e) {
         console.error(e);
-        alert("조치 확정 중 오류가 발생했습니다.");
+        setModalAlert("조치 확정 중 오류가 발생했습니다.");
       } finally {
         pendingCommitRef.current = false;
         setIsTaggingOverlay(false);
@@ -253,7 +263,7 @@ export function TemperatureAlertDetailScreen() {
       return;
     }
     if (!isConfirmed) {
-      alert("요약 로그 확인 체크박스를 선택해주세요.");
+      setModalAlert("요약 로그 확인 체크박스를 선택해주세요.");
       return;
     }
 
@@ -264,7 +274,7 @@ export function TemperatureAlertDetailScreen() {
         await doCommit();
       } catch (e) {
         console.error(e);
-        alert("조치 확정 중 오류가 발생했습니다.");
+        setModalAlert("조치 확정 중 오류가 발생했습니다.");
       } finally {
         setIsTaggingOverlay(false);
       }
@@ -290,282 +300,308 @@ export function TemperatureAlertDetailScreen() {
 
   if (screenState === "summary") {
     return (
-      <div className="flex flex-col h-[calc(100vh-180px)]">
-        {isTaggingOverlay && (
-          <div className="fixed inset-0 bg-white bg-opacity-95 flex items-center justify-center z-50">
-            <div className="text-center">
-              <CreditCard className="w-16 h-16 mx-auto mb-4 text-blue-600 animate-pulse" />
-              <p className="text-xl font-bold mb-2">카드를 태깅해주세요</p>
-              <p className="text-gray-600">
-                조치 기록 확정을 위해 RFID 카드를 태깅하세요
-              </p>
-            </div>
-          </div>
-        )}
-
-        <div className={`${colors.bg} border-2 ${colors.border} rounded-lg p-6 mb-6`}>
-          <div className="flex items-center gap-4">
-            <div className={`p-3 ${colors.iconBg} rounded-lg`}>
-              <Thermometer className="w-8 h-8 text-white" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-bold">조치 요약</h2>
-              <p className="text-sm text-gray-600">입력하신 조치 내역을 확인하세요</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto space-y-6">
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <h3 className="font-bold text-lg mb-4">온도 이상 정보</h3>
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <span className="text-gray-600">현재 온도:</span>
-                <span className={`font-bold ml-2 text-lg ${colors.text}`}>
-                  {ui.currentTemp.toFixed(1)}°C
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-600">임계치:</span>
-                <span className="font-bold ml-2 text-lg">
-                  {ui.threshold.toFixed(1)}°C
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-600">발생 시각:</span>
-                <span className="font-bold ml-2">{ui.startTime}</span>
-              </div>
-              <div>
-                <span className="text-gray-600">이탈 지속:</span>
-                <span className="font-bold ml-2">{ui.duration}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <h3 className="font-bold text-lg mb-3">원인</h3>
-            <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
-              <p className="font-bold text-xl text-blue-800">{cause}</p>
-            </div>
-          </div>
-
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <h3 className="font-bold text-lg mb-3">조치 내용</h3>
-            <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4">
-              <p className="font-bold text-xl text-green-800">{action}</p>
-            </div>
-          </div>
-
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <h3 className="font-bold text-lg mb-3">점검 완료 항목</h3>
-            <div className="space-y-2">
-              {checkedItems.map((item) => (
-                <div
-                  key={item}
-                  className="flex items-start gap-2 p-3 bg-green-50 border-2 border-green-200 rounded-lg"
-                >
-                  <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
-                  <span className="font-semibold">{item}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {memo && (
-            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-              <h3 className="font-bold text-lg mb-3">추가 메모</h3>
-              <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4">
-                <p className="whitespace-pre-wrap">{memo}</p>
+      <>
+        <div className="flex flex-col h-[calc(100vh-180px)]">
+          {isTaggingOverlay && (
+            <div className="fixed inset-0 bg-white bg-opacity-95 flex items-center justify-center z-50">
+              <div className="text-center">
+                <CreditCard className="w-16 h-16 mx-auto mb-4 text-blue-600 animate-pulse" />
+                <p className="text-xl font-bold mb-2">카드를 태깅해주세요</p>
+                <p className="text-gray-600">
+                  조치 기록 확정을 위해 RFID 카드를 태깅하세요
+                </p>
               </div>
             </div>
           )}
 
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <label
-              className={`flex items-start gap-3 cursor-pointer p-4 border-2 rounded-lg ${
-                !isConfirmed ? "border-blue-300 bg-blue-50" : "border-green-300 bg-green-50"
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={isConfirmed}
-                onChange={(e) => setIsConfirmed(e.target.checked)}
-                className="w-6 h-6 rounded border-2 border-gray-300 mt-0.5 flex-shrink-0"
-              />
-              <div>
-                <span className="font-bold text-lg block mb-1">요약 로그 확인 완료</span>
-                <span className="text-sm text-gray-600">
-                  원인, 조치, 점검 항목을 모두 확인했습니다.
-                </span>
+          <div className={`${colors.bg} border-2 ${colors.border} rounded-lg p-6 mb-6`}>
+            <div className="flex items-center gap-4">
+              <div className={`p-3 ${colors.iconBg} rounded-lg`}>
+                <Thermometer className="w-8 h-8 text-white" />
               </div>
-            </label>
+              <div>
+                <h2 className="text-2xl font-bold">조치 요약</h2>
+                <p className="text-sm text-gray-600">입력하신 조치 내역을 확인하세요</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-6">
+            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+              <h3 className="font-bold text-lg mb-4">온도 이상 정보</h3>
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <span className="text-gray-600">현재 온도:</span>
+                  <span className={`font-bold ml-2 text-lg ${colors.text}`}>
+                    {ui.currentTemp.toFixed(1)}°C
+                  </span>
+                </div>
+                <div>
+                  <span className="text-gray-600">임계치:</span>
+                  <span className="font-bold ml-2 text-lg">
+                    {ui.threshold.toFixed(1)}°C
+                  </span>
+                </div>
+                <div>
+                  <span className="text-gray-600">발생 시각:</span>
+                  <span className="font-bold ml-2">{ui.startTime}</span>
+                </div>
+                <div>
+                  <span className="text-gray-600">이탈 지속:</span>
+                  <span className="font-bold ml-2">{ui.duration}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+              <h3 className="font-bold text-lg mb-3">원인</h3>
+              <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+                <p className="font-bold text-xl text-blue-800">{cause}</p>
+              </div>
+            </div>
+
+            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+              <h3 className="font-bold text-lg mb-3">조치 내용</h3>
+              <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4">
+                <p className="font-bold text-xl text-green-800">{action}</p>
+              </div>
+            </div>
+
+            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+              <h3 className="font-bold text-lg mb-3">점검 완료 항목</h3>
+              <div className="space-y-2">
+                {checkedItems.map((item) => (
+                  <div
+                    key={item}
+                    className="flex items-start gap-2 p-3 bg-green-50 border-2 border-green-200 rounded-lg"
+                  >
+                    <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+                    <span className="font-semibold">{item}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {memo && (
+              <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+                <h3 className="font-bold text-lg mb-3">추가 메모</h3>
+                <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4">
+                  <p className="whitespace-pre-wrap">{memo}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+              <label
+                className={`flex items-start gap-3 cursor-pointer p-4 border-2 rounded-lg ${
+                  !isConfirmed ? "border-blue-300 bg-blue-50" : "border-green-300 bg-green-50"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={isConfirmed}
+                  onChange={(e) => setIsConfirmed(e.target.checked)}
+                  className="w-6 h-6 rounded border-2 border-gray-300 mt-0.5 flex-shrink-0"
+                />
+                <div>
+                  <span className="font-bold text-lg block mb-1">요약 로그 확인 완료</span>
+                  <span className="text-sm text-gray-600">
+                    원인, 조치, 점검 항목을 모두 확인했습니다.
+                  </span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div className="bg-white border-t-2 border-gray-200 pt-4 mt-6 flex gap-4">
+            <button
+              onClick={() => setScreenState("input")}
+              disabled={isTaggingOverlay}
+              className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100 disabled:bg-gray-200 disabled:cursor-not-allowed"
+            >
+              이전
+            </button>
+
+            <button
+              onClick={handleConfirmWithTagging}
+              disabled={!isConfirmed || isTaggingOverlay}
+              className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+            >
+              <CreditCard className="w-6 h-6" />
+              카드 태깅하고 확정
+            </button>
+          </div>
+        </div>
+        <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>알림</AlertDialogTitle>
+              <AlertDialogDescription>{modalAlert}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogAction onClick={() => setModalAlert(null)}>확인</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="flex flex-col h-[calc(100vh-180px)]">
+        <div className={`${colors.bg} border-2 ${colors.border} rounded-lg p-6 mb-6`}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className={`p-3 ${colors.iconBg} rounded-lg`}>
+                <Thermometer className="w-8 h-8 text-white" />
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold">온도 이상 조치 입력</h2>
+                <p className="text-sm text-gray-600 mt-1">
+                  발생한 온도 이상에 대한 원인과 조치를 기록합니다
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-6">
+              <div className="text-center">
+                <p className="text-xs text-gray-600 mb-1">현재 온도</p>
+                <p className={`text-xl font-bold ${colors.text}`}>{ui.currentTemp.toFixed(1)}°C</p>
+              </div>
+              <div className="h-10 w-px bg-gray-400 opacity-50" />
+              <div className="text-center">
+                <p className="text-xs text-gray-600 mb-1">임계치</p>
+                <p className="text-xl font-bold text-gray-700">{ui.threshold.toFixed(1)}°C</p>
+              </div>
+              <div className="h-10 w-px bg-gray-400 opacity-50" />
+              <div className="text-center">
+                <p className="text-xs text-gray-600 mb-1">발생 시각</p>
+                <p className="text-base font-bold text-gray-900">{ui.startTime}</p>
+              </div>
+              <div className="h-10 w-px bg-gray-400 opacity-50" />
+              <div className="text-center">
+                <p className="text-xs text-gray-600 mb-1">이탈 지속</p>
+                <p className="text-base font-bold text-gray-900">{ui.duration}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          <div className="space-y-6">
+            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5" />
+                원인 선택 <span className="text-red-600">*</span>
+              </h3>
+              <div className="grid grid-cols-3 gap-3">
+                {causes.map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => {
+                      setCause(c);
+                      if (errors.cause) setErrors({ ...errors, cause: "" });
+                    }}
+                    className={`px-4 py-3 rounded-lg font-semibold text-lg transition-all ${
+                      cause === c
+                        ? "bg-blue-600 text-white border-2 border-blue-600"
+                        : "bg-white border-2 border-gray-300 hover:border-blue-400"
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+              {errors.cause && <p className="mt-2 text-sm text-red-600">{errors.cause}</p>}
+            </div>
+
+            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                <CheckCircle className="w-5 h-5" />
+                조치 내용 <span className="text-red-600">*</span>
+              </h3>
+              <div className="grid grid-cols-3 gap-3">
+                {actions.map((a) => (
+                  <button
+                    key={a}
+                    onClick={() => {
+                      setAction(a);
+                      if (errors.action) setErrors({ ...errors, action: "" });
+                    }}
+                    className={`px-4 py-3 rounded-lg font-semibold text-lg transition-all ${
+                      action === a
+                        ? "bg-green-600 text-white border-2 border-green-600"
+                        : "bg-white border-2 border-gray-300 hover:border-green-400"
+                    }`}
+                  >
+                    {a}
+                  </button>
+                ))}
+              </div>
+              {errors.action && <p className="mt-2 text-sm text-red-600">{errors.action}</p>}
+            </div>
+
+            <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
+              <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                <Clock className="w-5 h-5" />
+                점검 체크리스트 <span className="text-red-600">*</span>
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {checklistItems.map((item) => (
+                  <label
+                    key={item}
+                    className={`flex items-start gap-3 p-3 border-2 rounded-lg cursor-pointer transition-all h-full ${
+                      checkedItems.includes(item)
+                        ? "border-green-500 bg-green-50"
+                        : "border-gray-300 hover:border-gray-400"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checkedItems.includes(item)}
+                      onChange={() => {
+                        handleCheckItem(item);
+                        if (errors.checklist) setErrors({ ...errors, checklist: "" });
+                      }}
+                      className="w-5 h-5 rounded border-2 border-gray-300 mt-0.5 flex-shrink-0"
+                    />
+                    <span className="font-semibold">{item}</span>
+                  </label>
+                ))}
+              </div>
+              {errors.checklist && <p className="mt-2 text-sm text-red-600">{errors.checklist}</p>}
+            </div>
           </div>
         </div>
 
         <div className="bg-white border-t-2 border-gray-200 pt-4 mt-6 flex gap-4">
           <button
-            onClick={() => setScreenState("input")}
-            disabled={isTaggingOverlay}
-            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100 disabled:bg-gray-200 disabled:cursor-not-allowed"
+            onClick={handleCancel}
+            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
           >
-            이전
+            취소
           </button>
-
           <button
-            onClick={handleConfirmWithTagging}
-            disabled={!isConfirmed || isTaggingOverlay}
-            className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+            onClick={handleNext}
+            className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
           >
-            <CreditCard className="w-6 h-6" />
-            카드 태깅하고 확정
+            <CheckCircle className="w-6 h-6" />
+            다음
           </button>
         </div>
       </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col h-[calc(100vh-180px)]">
-      <div className={`${colors.bg} border-2 ${colors.border} rounded-lg p-6 mb-6`}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className={`p-3 ${colors.iconBg} rounded-lg`}>
-              <Thermometer className="w-8 h-8 text-white" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-bold">온도 이상 조치 입력</h2>
-              <p className="text-sm text-gray-600 mt-1">
-                발생한 온도 이상에 대한 원인과 조치를 기록합니다
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-6">
-            <div className="text-center">
-              <p className="text-xs text-gray-600 mb-1">현재 온도</p>
-              <p className={`text-xl font-bold ${colors.text}`}>{ui.currentTemp.toFixed(1)}°C</p>
-            </div>
-            <div className="h-10 w-px bg-gray-400 opacity-50" />
-            <div className="text-center">
-              <p className="text-xs text-gray-600 mb-1">임계치</p>
-              <p className="text-xl font-bold text-gray-700">{ui.threshold.toFixed(1)}°C</p>
-            </div>
-            <div className="h-10 w-px bg-gray-400 opacity-50" />
-            <div className="text-center">
-              <p className="text-xs text-gray-600 mb-1">발생 시각</p>
-              <p className="text-base font-bold text-gray-900">{ui.startTime}</p>
-            </div>
-            <div className="h-10 w-px bg-gray-400 opacity-50" />
-            <div className="text-center">
-              <p className="text-xs text-gray-600 mb-1">이탈 지속</p>
-              <p className="text-base font-bold text-gray-900">{ui.duration}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto">
-        <div className="space-y-6">
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5" />
-              원인 선택 <span className="text-red-600">*</span>
-            </h3>
-            <div className="grid grid-cols-3 gap-3">
-              {causes.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => {
-                    setCause(c);
-                    if (errors.cause) setErrors({ ...errors, cause: "" });
-                  }}
-                  className={`px-4 py-3 rounded-lg font-semibold text-lg transition-all ${
-                    cause === c
-                      ? "bg-blue-600 text-white border-2 border-blue-600"
-                      : "bg-white border-2 border-gray-300 hover:border-blue-400"
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-            {errors.cause && <p className="mt-2 text-sm text-red-600">{errors.cause}</p>}
-          </div>
-
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <CheckCircle className="w-5 h-5" />
-              조치 내용 <span className="text-red-600">*</span>
-            </h3>
-            <div className="grid grid-cols-3 gap-3">
-              {actions.map((a) => (
-                <button
-                  key={a}
-                  onClick={() => {
-                    setAction(a);
-                    if (errors.action) setErrors({ ...errors, action: "" });
-                  }}
-                  className={`px-4 py-3 rounded-lg font-semibold text-lg transition-all ${
-                    action === a
-                      ? "bg-green-600 text-white border-2 border-green-600"
-                      : "bg-white border-2 border-gray-300 hover:border-green-400"
-                  }`}
-                >
-                  {a}
-                </button>
-              ))}
-            </div>
-            {errors.action && <p className="mt-2 text-sm text-red-600">{errors.action}</p>}
-          </div>
-
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <Clock className="w-5 h-5" />
-              점검 체크리스트 <span className="text-red-600">*</span>
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {checklistItems.map((item) => (
-                <label
-                  key={item}
-                  className={`flex items-start gap-3 p-3 border-2 rounded-lg cursor-pointer transition-all h-full ${
-                    checkedItems.includes(item)
-                      ? "border-green-500 bg-green-50"
-                      : "border-gray-300 hover:border-gray-400"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checkedItems.includes(item)}
-                    onChange={() => {
-                      handleCheckItem(item);
-                      if (errors.checklist) setErrors({ ...errors, checklist: "" });
-                    }}
-                    className="w-5 h-5 rounded border-2 border-gray-300 mt-0.5 flex-shrink-0"
-                  />
-                  <span className="font-semibold">{item}</span>
-                </label>
-              ))}
-            </div>
-            {errors.checklist && <p className="mt-2 text-sm text-red-600">{errors.checklist}</p>}
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-white border-t-2 border-gray-200 pt-4 mt-6 flex gap-4">
-        <button
-          onClick={handleCancel}
-          className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
-        >
-          취소
-        </button>
-        <button
-          onClick={handleNext}
-          className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
-        >
-          <CheckCircle className="w-6 h-6" />
-          다음
-        </button>
-      </div>
-    </div>
+      <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>알림</AlertDialogTitle>
+            <AlertDialogDescription>{modalAlert}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setModalAlert(null)}>확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

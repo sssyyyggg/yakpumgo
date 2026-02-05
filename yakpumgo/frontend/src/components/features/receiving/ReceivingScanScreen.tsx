@@ -66,6 +66,8 @@ export function ReceivingScanScreen() {
   const [itemToEdit, setItemToEdit] = useState<string | null>(null);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
   const [isAlreadyInListModalOpen, setIsAlreadyInListModalOpen] = useState(false); // Added for items already in current scan list
+  const [modalAlert, setModalAlert] = useState<string | null>(null);
+
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -124,7 +126,7 @@ export function ReceivingScanScreen() {
         devLog("기존 세션에 연결:", active.session_id);
         return;
       }
-      alert(`세션 시작 중 오류: ${err.message ?? '알 수 없는 오류'}`);
+      setModalAlert(`세션 시작 중 오류: ${err.message ?? '알 수 없는 오류'}`);
       navigate(-1);
     }
   });
@@ -349,50 +351,35 @@ export function ReceivingScanScreen() {
   
   const handleValidate = async () => {
     setLineErrors({});
-    if (validateItems.length === 0) return alert("검증할 항목이 없습니다.");
-    
-    // [수정됨] 프론트엔드 유효기간 검증 (시간 무시, 날짜만 비교)
+    if (validateItems.length === 0) return setModalAlert("검증할 항목이 없습니다.");
     const preErrors: LineErrorMap = {};
-    const today = new Date();
-    today.setHours(0, 0, 0, 0); // 시간 초기화
-    
+    const today = new Date(); today.setHours(0, 0, 0, 0);
     scannedItems.forEach((item, index) => {
-      const expiryDate = new Date(item.expiryDate);
-      expiryDate.setHours(0, 0, 0, 0); // 시간 초기화
-      
-      if (expiryDate < today) {
-        preErrors[index] = "유효기간이 만료된 약품입니다.";
-        return;
-      }
-      
-      if (item.masterStatus === 'missing') {
-        preErrors[index] = "마스터에 등록되지 않은 약품입니다.";
-      }
+      const expiryDate = new Date(item.expiryDate); expiryDate.setHours(0, 0, 0, 0);
+      if (expiryDate < today) preErrors[index] = "유효기간이 만료된 약품입니다.";
+      if (item.masterStatus === 'missing') preErrors[index] = "마스터에 등록되지 않은 약품입니다.";
     });
-    
     if (Object.keys(preErrors).length > 0) {
       setLineErrors(preErrors);
-      alert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
+      setModalAlert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
       return;
     }
-    
     try {
       const result = await validateMutation.mutateAsync({ items: validateItems });
       if (result.errors?.length) {
         const newErrors: LineErrorMap = {};
         result.errors.forEach((e: any) => {
           const itemIndex = commitIndexMap[e.index];
-          if (itemIndex === undefined) return;
-          newErrors[itemIndex] = e.message;
+          if (itemIndex !== undefined) newErrors[itemIndex] = e.message;
         });
         setLineErrors(newErrors);
-        alert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
+        setModalAlert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
         setLastValidatedAt(0);
       } else {
-        alert("모든 항목이 성공적으로 검증되었습니다.");
+        setModalAlert("모든 항목이 성공적으로 검증되었습니다.");
         setLastValidatedAt(Date.now());
       }
-    } catch (err: any) { alert(`검증 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`) }
+    } catch (err: any) { setModalAlert(`검증 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`) }
   };
 
   const handleSaveItemEdit = async () => {
@@ -414,7 +401,7 @@ export function ReceivingScanScreen() {
           }
           return item;
         }));
-        alert("임시 수정되었습니다.");
+        setModalAlert("임시 수정되었습니다.");
       } else {
         const payload: InventoryUpdateIn = {
           remaining_value: editFormData.remaining_value,
@@ -441,7 +428,7 @@ export function ReceivingScanScreen() {
           }));
           setLastScanUpdate(Date.now());
         }
-        alert("정보가 성공적으로 업데이트되었습니다.");
+        setModalAlert("정보가 성공적으로 업데이트되었습니다.");
       }
 
       if (editingItemIndex !== null && lineErrors[editingItemIndex]) {
@@ -451,7 +438,7 @@ export function ReceivingScanScreen() {
       setEditingItemIndex(null);
       setEditingInstanceId(null);
     } catch (err: any) {
-      alert(`업데이트 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
+      setModalAlert(`업데이트 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
     }
   };
 
@@ -470,8 +457,8 @@ export function ReceivingScanScreen() {
   }, [scannedItems, resetSession, sendForget]);
 
   const handleConfirm = () => {
-    if (errorCount > 0) return alert('오류가 있는 항목을 먼저 해결해주세요.');
-    if (scannedItems.length === 0) return alert('입고할 항목이 없습니다.');
+    if (errorCount > 0) return setModalAlert('오류가 있는 항목을 먼저 해결해주세요.');
+    if (scannedItems.length === 0) return setModalAlert('입고할 항목이 없습니다.');
     setShowSummary(true);
   };
 
@@ -479,7 +466,7 @@ export function ReceivingScanScreen() {
 
   const handleFinalConfirm = async () => {
     if (!sessionId || !currentUser?.id) {
-      alert("세션이 만료되었거나 사용자를 찾을 수 없습니다. 다시 시도해주세요.");
+      setModalAlert("세션이 만료되었거나 사용자를 찾을 수 없습니다. 다시 시도해주세요.");
       return;
     }
     try {
@@ -543,12 +530,12 @@ export function ReceivingScanScreen() {
       setScannedItems(itemsToUpdate);
       await finishMutation.mutateAsync({ sessionId, userId: currentUser.id });
       
-      alert("입고 처리가 성공적으로 완료되었습니다.");
+      setModalAlert("입고 처리가 성공적으로 완료되었습니다.");
       setShowSummary(false);
       handleResetAndForget();
       navigate('/');
     } catch (err: any) {
-      alert(`최종 확정 처리 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
+      setModalAlert(`최종 확정 처리 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
       setShowSummary(false);
     }
   };
@@ -748,6 +735,25 @@ export function ReceivingScanScreen() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => setIsAlreadyInListModalOpen(false)}>확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>알림</AlertDialogTitle>
+            <AlertDialogDescription>{modalAlert}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => {
+              if (modalAlert === "입고 처리가 성공적으로 완료되었습니다.") {
+                setShowSummary(false);
+                handleResetAndForget();
+                navigate('/');
+              }
+              setModalAlert(null);
+            }}>확인</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { QrCode, Trash2, AlertTriangle, Shield, Calendar, Check, ArrowLeft, RefreshCw, XCircle, Loader2 } from 'lucide-react';
+import beepSound from "@/assets/sound/short-beep.mp3"; // Added import for beep sound
 import { useAuth } from "@/providers/AuthProvider";
 import { useReceivingStore, type ScannedItem } from "@/store/receivingStore";
 import { ReceivingSummaryScreen } from '@/components/features/receiving/ReceivingSummaryScreen';
@@ -62,6 +63,7 @@ export function ReceivingScanScreen() {
   const [lineErrors, setLineErrors] = useState<LineErrorMap>({});
   const [itemToEdit, setItemToEdit] = useState<string | null>(null);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
+  const [isAlreadyInListModalOpen, setIsAlreadyInListModalOpen] = useState(false); // Added for items already in current scan list
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -157,17 +159,17 @@ export function ReceivingScanScreen() {
     const cleaned = barcode.trim();
     if (!cleaned) return;
 
+    // 1. Check for inventory existence (backend DB check)
     try {
       const { exists } = await checkInventoryExistence(cleaned);
       if (exists) {
         await playBeep();
-        setIsDuplicateModalOpen(true);
+        setIsDuplicateModalOpen(true); // This modal is for items already in the main inventory
         return;
       }
     } catch (error) {
       console.error("중복 확인 API 호출 실패:", error);
-      // 네트워크 오류 등의 경우, 일단 입고는 진행되도록 허용합니다.
-      // 필요시 여기에 오류 모달을 띄울 수 있습니다.
+      // Network errors etc. Allow processing for now.
     }
 
     const parsed = parseGs1Barcode(cleaned);
@@ -176,42 +178,40 @@ export function ReceivingScanScreen() {
     const expiryDate = parsed.expiryDate ?? format(new Date(), "yyyy-MM-dd");
     console.log('[입고-SCAN] 파싱 결과:', { gtin, expiryDate, isExpiryDateValid });
     await playBeep();
+
+    // 2. Check for duplicate in current scanned list (frontend check)
+    const existingItemIndex = scannedItems.findIndex(item => item.id === parsed.raw);
+    if (existingItemIndex >= 0) {
+      setIsAlreadyInListModalOpen(true); // This modal is for items already scanned in this session
+      return;
+    }
+
+    // 3. If not duplicate, add new item to scannedItems
     let shouldFetchMaster = false;
     setScannedItems(prev => {
-      const index = prev.findIndex(item => item.barcode === gtin && item.expiryDate === expiryDate);
-      if (index >= 0) {
-        const next = [...prev];
-        const currentRawList = next[index].rawBarcodes ?? (next[index].rawBarcode ? [next[index].rawBarcode] : []);
-        next[index] = {
-          ...next[index],
-          quantity: next[index].quantity + 1,
-          rawBarcode: parsed.raw,
-          rawBarcodes: [...currentRawList, parsed.raw],
-        };
-        return next;
-      }
-      shouldFetchMaster = true;
+      shouldFetchMaster = true; // Always fetch master info for a truly new item
       const note = isExpiryDateValid ? null : "잘못된 유효기간 바코드입니다. 확인 후 수정해주세요.";
-                return [
-                  ...prev,
-                  {
-                    id: parsed.raw,
-                    barcode: gtin,
-                    rawBarcode: parsed.raw,
-                    rawBarcodes: [parsed.raw],
-                    name: "로딩 중...",
-                    expiryDate,
-                    quantity: 100,
-                    note,
-                    masterStatus: "loading",
-                  },
-                ];    });
+      return [
+        ...prev,
+        {
+          id: parsed.raw,
+          barcode: gtin,
+          rawBarcode: parsed.raw,
+          rawBarcodes: [parsed.raw],
+          name: "로딩 중...",
+          expiryDate,
+          quantity: 100,
+          note,
+          masterStatus: "loading",
+        },
+      ];
+    });
     if (shouldFetchMaster) await fetchMasterInfo(gtin);
 
     if (!isExpiryDateValid) {
         setItemToEdit(parsed.raw);
     }
-  }, [fetchMasterInfo, playBeep, setScannedItems, setItemToEdit]);
+  }, [fetchMasterInfo, playBeep, setScannedItems, setItemToEdit, scannedItems, setIsAlreadyInListModalOpen]); // Add scannedItems to dependency array
   
   const parseBarcodePayload = (data: string) => {
     const trimmed = data.trim();
@@ -717,6 +717,20 @@ export function ReceivingScanScreen() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => setIsDuplicateModalOpen(false)}>확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={isAlreadyInListModalOpen} onOpenChange={setIsAlreadyInListModalOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>이미 스캔된 약품</AlertDialogTitle>
+            <AlertDialogDescription>
+              이 약품은 현재 입고 목록에 이미 등록되어 있습니다.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setIsAlreadyInListModalOpen(false)}>확인</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

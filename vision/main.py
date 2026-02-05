@@ -5,10 +5,10 @@ from contextlib import asynccontextmanager
 from utils.camera import CameraStream
 from utils.scanner import ScannerLogic
 import logging
-# from fastapi.responses import StreamingResponse
-# import time
-# import io
-# import cv2
+from fastapi.responses import StreamingResponse
+import time
+import io
+import cv2
 
 # 로깅 설정 (에러 추적용)
 logging.basicConfig(level=logging.INFO)
@@ -138,19 +138,19 @@ async def handle_receive(websocket: WebSocket, scanner: ScannerLogic):
         logger.info("[WS] 수신 루프 종료")
 
 # 카메라 영상 확인용 엔드포인트
-# def generate_frames():
-#     while True:
-#         frame = camera_stream.get_frame()
-#         if frame is not None:
-#             # 이미지를 jpg로 인코딩
-#             _, buffer = cv2.imencode('.jpg', frame)
-#             frame_bytes = buffer.tobytes()
-#             # MJPEG 포맷으로 전송
-#             yield (b'--frame\r\n'
-#                    b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-#         time.sleep(0.05)
-#
-#
-# @app.get("/video")
-# async def video_feed():
-#     return StreamingResponse(generate_frames(), media_type="multipart/x-mixed-replace; boundary=frame")
+def generate_frames():
+    while True:
+        frame = camera_stream.get_frame()
+        if frame is not None:
+            # 이미지를 jpg로 인코딩
+            _, buffer = cv2.imencode('.jpg', frame)
+            frame_bytes = buffer.tobytes()
+            # MJPEG 포맷으로 전송
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+        time.sleep(0.05)
+
+
+@app.get("/video")
+async def video_feed():
+    return StreamingResponse(generate_frames(), media_type="multipart/x-mixed-replace; boundary=frame")

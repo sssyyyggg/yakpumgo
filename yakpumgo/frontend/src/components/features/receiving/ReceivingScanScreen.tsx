@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
-import { QrCode, Trash2, AlertTriangle, Shield, Calendar as CalendarIcon, Check, ArrowLeft, RefreshCw, XCircle, Loader2 } from 'lucide-react'; // Calendar icon aliased
+import { QrCode, Trash2, AlertTriangle, Shield, Calendar as CalendarIcon, Check, ArrowLeft, RefreshCw, XCircle, Loader2, ChevronUp, ChevronDown } from 'lucide-react'; // Added ChevronUp, ChevronDown
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/common/ui/popover"; // Popover components
 import { Calendar as UiCalendar } from "@/components/common/ui/calendar"; // UI Calendar component
 import beepSound from "@/assets/sound/short-beep.mp3"; // Added import for beep sound
@@ -636,19 +636,44 @@ export function ReceivingScanScreen() {
           <div className="space-y-6 my-6"> {/* Increased vertical spacing between fields */}
             <div>
               <label className="block text-lg font-semibold mb-2">잔량 (%)</label> {/* Larger label */}
-              <input
-                type="number"
-                value={editFormData.remaining_value}
-                onChange={(e) => setEditFormData({ ...editFormData, remaining_value: parseInt(e.target.value, 10) || 0 })}
-                className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500" // Larger input field
-              />
+              <div className="flex items-center gap-2"> {/* Flex container for buttons and input */}
+                <button
+                  type="button"
+                  onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: Math.max(0, prev.remaining_value - 1) }))}
+                  className="p-3 bg-gray-200 hover:bg-gray-300 rounded-lg text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors w-1/4 h-14 flex items-center justify-center" // Larger button
+                >
+                  <ChevronDown className="w-8 h-8" />
+                </button>
+                <input
+                  type="number" // Keep type number for native validation/keyboard, but remove default arrows
+                  value={editFormData.remaining_value}
+                  onChange={(e) => setEditFormData({ ...editFormData, remaining_value: parseInt(e.target.value, 10) || 0 })}
+                  className="flex-1 px-4 py-3 border-3 border-gray-300 rounded-lg text-2xl text-center focus:outline-none focus:border-blue-500 appearance-none [-moz-appearance:textfield] [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none" // Larger, centered text, hide native arrows
+                />
+                <button
+                  type="button"
+                  onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: Math.min(100, prev.remaining_value + 1) }))} // Max 100%
+                  className="p-3 bg-gray-200 hover:bg-gray-300 rounded-lg text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors w-1/4 h-14 flex items-center justify-center" // Larger button
+                >
+                  <ChevronUp className="w-8 h-8" />
+                </button>
+              </div>
             </div>
             <div className="flex items-center space-x-3"> {/* Checkbox row */}
               <input
                 type="checkbox"
                 id="is_opened_checkbox"
                 checked={editFormData.is_opened}
-                onChange={(e) => setEditFormData({ ...editFormData, is_opened: e.target.checked })}
+                onChange={(e) => {
+                  const isChecked = e.target.checked;
+                  let openedAtValue = editFormData.opened_at;
+                  if (isChecked && !openedAtValue) {
+                    openedAtValue = new Date().toISOString().slice(0, 16); // Set to current time if checked and empty
+                  } else if (!isChecked) {
+                    openedAtValue = ""; // Clear if unchecked
+                  }
+                  setEditFormData(prev => ({ ...prev, is_opened: isChecked, opened_at: openedAtValue }));
+                }}
                 className="h-6 w-6 rounded text-blue-600 focus:ring-blue-500" // Larger checkbox
               />
               <label htmlFor="is_opened_checkbox" className="text-lg font-semibold cursor-pointer">개봉 여부</label> {/* Larger clickable label */}
@@ -662,6 +687,7 @@ export function ReceivingScanScreen() {
                 onChange={(e) => setEditFormData({ ...editFormData, opened_at: e.target.value })}
                 className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500" // Larger input field
                 disabled={!editFormData.is_opened}
+                max={new Date().toISOString().slice(0, 16)} // Added max attribute
               />
             </div>
             {/* Popover Calendar for "유효기한" (with opaque background) */}
@@ -687,15 +713,6 @@ export function ReceivingScanScreen() {
                   />
                 </PopoverContent>
               </Popover>
-            </div>
-            <div>
-              <label className="block text-lg font-semibold mb-2">메모</label> {/* Larger label */}
-              <textarea
-                value={editFormData.note}
-                onChange={(e) => setEditFormData({ ...editFormData, note: e.target.value })}
-                className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500" // Larger textarea
-                rows={3} // Increased rows
-              />
             </div>
           </div>
           <AlertDialogFooter className="mt-8 flex-col sm:flex-row sm:justify-end gap-4"> {/* Larger gap and stacked on small screens */}

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/providers/AuthProvider";
-import tagSound from "@/assets/sound/applepay.mp3";
-import untagSound from "@/assets/sound/ios-nfc-sound.mp3";
+import tagSound from "@/assets/sound/tagged_voice.mp3";
+import untagSound from "@/assets/sound/untagged_voice.mp3";
 
 export function AuthSoundEffects() {
   const { isTagged } = useAuth();

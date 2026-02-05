@@ -15,7 +15,16 @@ class SensorBridge:
         self.ser.flush()
 
     def send_unlock(self) -> None:
+        self.send_unlock_all()
+
+    def send_unlock_all(self) -> None:
         self.write_line("UNLOCK")
+
+    def send_unlock_servo0(self) -> None:
+        self.write_line("UNLOCK0")
+
+    def send_unlock_servo1(self) -> None:
+        self.write_line("UNLOCK1")
 
     def read_line(self) -> str | None:
         line = self.ser.readline()

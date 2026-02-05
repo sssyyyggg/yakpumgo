@@ -23,6 +23,7 @@ BAUD = 9600
 ABNORMAL_LOW = 12.0 # 온도이상 최저기준
 ABNORMAL_HIGH = 28.0 # 온도이상 최고기준
 EVENT_THRESHOLD_S = 0.0 # 이벤트 전송 임계값(초)
+DEFAULT_TEMP_RECOVERY_S = 0.0
 UNLOCK_COOLDOWN_S = 2.0
 LED_BCM_PIN = 18
 LED_ACTIVE_HIGH = True
@@ -34,6 +35,18 @@ RFID_USER_IDS = {
     "9DB8D22D": "2",
     "00029A7C": "3",
     "62F6162B": "4",
+}
+
+POLICY_LOCK = threading.Lock()
+POLICY_STATE = {
+    "policy_id": None,
+    "created_at": None,
+    "is_active": True,
+    "temp_min": ABNORMAL_LOW,
+    "temp_max": ABNORMAL_HIGH,
+    "temp_wait_s": EVENT_THRESHOLD_S,
+    "temp_recovery_s": DEFAULT_TEMP_RECOVERY_S,
+    "last_fetched_at": None,
 }
 
 
@@ -101,12 +114,27 @@ def _get_cached_info(uid: str, cache: dict, lock: threading.Lock) -> dict | None
 def _is_authorized(info: dict | None) -> bool:
     if not info:
         return False
-    role = info.get("role")
+    role = _normalize_role(info.get("role"))
     if role in ("UNAUTHORIZED", "LOOKUP_FAILED"):
         return False
-    if role is None and not info.get("name"):
-        return False
-    return True
+    return role in ("NURSE", "HEAD_NURSE")
+
+
+def _normalize_role(role) -> str | None:
+    if role is None:
+        return None
+    if isinstance(role, str):
+        return role.strip().upper()
+    return None
+
+
+def _unlock_mode_for_role(role: str | None) -> str | None:
+    role = _normalize_role(role)
+    if role == "HEAD_NURSE":
+        return "all"
+    if role == "NURSE":
+        return "servo1"
+    return None
 
 
 def _timestamp_utc() -> str:
@@ -142,6 +170,104 @@ def _coerce_bool(value) -> bool | None:
     return None
 
 
+def _coerce_number(value) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _get_policy_snapshot() -> dict:
+    with POLICY_LOCK:
+        return dict(POLICY_STATE)
+
+
+def _apply_policy(payload: dict) -> bool:
+    if not isinstance(payload, dict):
+        return False
+
+    policy_id = payload.get("policyId")
+    created_at = payload.get("createdAt")
+    is_active = _coerce_bool(payload.get("isActive"))
+    temp_min = _coerce_number(payload.get("tempMin"))
+    temp_max = _coerce_number(payload.get("tempMax"))
+    temp_wait_s = _coerce_number(payload.get("tempWaitingSeconds"))
+    temp_recovery_s = _coerce_number(payload.get("tempRecoverySeconds"))
+
+    if temp_min is not None and temp_max is not None and temp_min >= temp_max:
+        print(
+            "[WARN] Policy ignored (tempMin >= tempMax): "
+            f"tempMin={temp_min} tempMax={temp_max}"
+        )
+        temp_min = None
+        temp_max = None
+
+    changed = False
+    now = time.time()
+    with POLICY_LOCK:
+        if policy_id is not None and POLICY_STATE.get("policy_id") != policy_id:
+            POLICY_STATE["policy_id"] = policy_id
+            changed = True
+        if created_at is not None and POLICY_STATE.get("created_at") != created_at:
+            POLICY_STATE["created_at"] = created_at
+            changed = True
+        if is_active is not None and POLICY_STATE.get("is_active") != is_active:
+            POLICY_STATE["is_active"] = is_active
+            changed = True
+        if temp_min is not None and POLICY_STATE.get("temp_min") != temp_min:
+            POLICY_STATE["temp_min"] = temp_min
+            changed = True
+        if temp_max is not None and POLICY_STATE.get("temp_max") != temp_max:
+            POLICY_STATE["temp_max"] = temp_max
+            changed = True
+        if temp_wait_s is not None:
+            temp_wait_s = max(0.0, temp_wait_s)
+            if POLICY_STATE.get("temp_wait_s") != temp_wait_s:
+                POLICY_STATE["temp_wait_s"] = temp_wait_s
+                changed = True
+        if temp_recovery_s is not None:
+            temp_recovery_s = max(0.0, temp_recovery_s)
+            if POLICY_STATE.get("temp_recovery_s") != temp_recovery_s:
+                POLICY_STATE["temp_recovery_s"] = temp_recovery_s
+                changed = True
+        POLICY_STATE["last_fetched_at"] = now
+    return changed
+
+
+def _start_policy_poll_worker(api: BackendApiClient, interval_s: float = 60.0) -> None:
+    def worker() -> None:
+        while True:
+            try:
+                payload = api.get_admin_policies_latest()
+                if not payload:
+                    print("[WARN] Policy poll returned empty response.")
+                else:
+                    changed = _apply_policy(payload)
+                    if changed:
+                        snapshot = _get_policy_snapshot()
+                        print(
+                            "[OK] Policy updated: "
+                            f"id={snapshot.get('policy_id')} "
+                            f"active={snapshot.get('is_active')} "
+                            f"tempMin={snapshot.get('temp_min')} "
+                            f"tempMax={snapshot.get('temp_max')} "
+                            f"wait_s={snapshot.get('temp_wait_s')} "
+                            f"recovery_s={snapshot.get('temp_recovery_s')}"
+                        )
+            except Exception as exc:
+                print(f"[WARN] Policy poll failed: {exc}")
+            time.sleep(interval_s)
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+
+
 def _avg_first_four_temps(dht: list[dict]) -> float | None:
     temps = [x.get("t") for x in dht if isinstance(x.get("t"), (int, float))]
     if len(temps) < 4:
@@ -155,6 +281,7 @@ def run() -> None:
     bridge = SensorBridge(PORT, BAUD, timeout=1.0)
     print(f"[OK] Listening on {PORT} @ {BAUD} bps")
     api = BackendApiClient()
+    _start_policy_poll_worker(api, interval_s=60.0)
     if GPIO is None:
         print("[WARN] RPi.GPIO not available; trying gpiozero/lgpio.")
     else:
@@ -186,6 +313,7 @@ def run() -> None:
     abnormal_start_ts: float | None = None
     abnormal_start_log_id: int | None = None
     abnormal_event_sent = False
+    normal_start_ts: float | None = None
     last_unlock_uid: str | None = None
     last_unlock_ts = 0.0
 
@@ -213,16 +341,22 @@ def run() -> None:
                 print(f"RFID EVENT: uid={uid} user_id={user_id} lookup=FAILED")
             else:
                 print(f"RFID EVENT: uid={uid} user_id={user_id} name={name} role={role}")
-                if _is_authorized(info):
+                unlock_mode = _unlock_mode_for_role(role)
+                if unlock_mode:
                     now = time.time()
                     if uid != last_unlock_uid or (now - last_unlock_ts) >= UNLOCK_COOLDOWN_S:
                         try:
-                            bridge.send_unlock()
+                            if unlock_mode == "all":
+                                bridge.send_unlock_all()
+                            elif unlock_mode == "servo1":
+                                bridge.send_unlock_servo1()
                             last_unlock_uid = uid
                             last_unlock_ts = now
-                            print(f"[OK] Door unlock requested: uid={uid}")
+                            print(f"[OK] Door unlock requested: uid={uid} mode={unlock_mode}")
                         except Exception as exc:
-                            print(f"[WARN] Door unlock failed: uid={uid} err={exc}")
+                            print(
+                                f"[WARN] Door unlock failed: uid={uid} mode={unlock_mode} err={exc}"
+                            )
             continue
 
         if obj.get("type") == "telemetry":
@@ -242,16 +376,25 @@ def run() -> None:
             if uid is not None:
                 _request_lookup(uid, work_q, user_cache, inflight, cache_lock)
                 info = _get_cached_info(uid, user_cache, cache_lock)
-                if _is_authorized(info):
+                unlock_mode = _unlock_mode_for_role(info.get("role") if info else None)
+                if unlock_mode:
                     now = time.time()
                     if uid != last_unlock_uid or (now - last_unlock_ts) >= UNLOCK_COOLDOWN_S:
                         try:
-                            bridge.send_unlock()
+                            if unlock_mode == "all":
+                                bridge.send_unlock_all()
+                            elif unlock_mode == "servo1":
+                                bridge.send_unlock_servo1()
                             last_unlock_uid = uid
                             last_unlock_ts = now
-                            print(f"[OK] Door unlock requested (telemetry): uid={uid}")
+                            print(
+                                f"[OK] Door unlock requested (telemetry): uid={uid} mode={unlock_mode}"
+                            )
                         except Exception as exc:
-                            print(f"[WARN] Door unlock failed (telemetry): uid={uid} err={exc}")
+                            print(
+                                f"[WARN] Door unlock failed (telemetry): uid={uid} "
+                                f"mode={unlock_mode} err={exc}"
+                            )
 
             print("=== TELEMETRY ===")
             print(f"ms: {ms}")
@@ -287,10 +430,22 @@ def run() -> None:
                 print("[WARN] Temperature device post skipped (need 4 sensor values).")
                 continue
 
+            policy = _get_policy_snapshot()
+            temp_min = policy.get("temp_min", ABNORMAL_LOW)
+            temp_max = policy.get("temp_max", ABNORMAL_HIGH)
+            temp_wait_s = policy.get("temp_wait_s", EVENT_THRESHOLD_S)
+            policy_active = policy.get("is_active", True)
+            print(
+                "[DEBUG] Temperature policy thresholds: "
+                f"active={policy_active} min={temp_min} max={temp_max}"
+            )
+
             payload = {
                 "temperature": t_avg_4,
                 "recorded_at": _timestamp_utc(),
-                "is_abnormal": t_avg_4 <= ABNORMAL_LOW or t_avg_4 >= ABNORMAL_HIGH,
+                "is_abnormal": False
+                if not policy_active
+                else (t_avg_4 <= temp_min or t_avg_4 >= temp_max),
             }
             try:
                 print(f"[DEBUG] Temperature device post payload: {payload}")
@@ -302,7 +457,28 @@ def run() -> None:
                 continue
 
             is_abnormal = payload["is_abnormal"]
+            now = time.time()
             if not is_abnormal:
+                temp_recovery_s = 0.0 if not policy_active else policy.get(
+                    "temp_recovery_s",
+                    DEFAULT_TEMP_RECOVERY_S,
+                )
+                if abnormal_start_ts is not None and temp_recovery_s > 0.0:
+                    if normal_start_ts is None:
+                        normal_start_ts = now
+                        print(
+                            "[INFO] Temperature normal; starting recovery timer. "
+                            f"recovery_s={temp_recovery_s:.1f}"
+                        )
+                        continue
+                    elapsed_normal = now - normal_start_ts
+                    if elapsed_normal < temp_recovery_s:
+                        remaining = temp_recovery_s - elapsed_normal
+                        print(
+                            "[DEBUG] Temperature normal; waiting recovery window. "
+                            f"remaining={remaining:.1f}s"
+                        )
+                        continue
                 if abnormal_start_ts is not None:
                     print(
                         "[INFO] Temperature back to normal. "
@@ -311,9 +487,10 @@ def run() -> None:
                 abnormal_start_ts = None
                 abnormal_start_log_id = None
                 abnormal_event_sent = False
+                normal_start_ts = None
                 continue
 
-            now = time.time()
+            normal_start_ts = None
             temp_log_id = resp.get("temp_log_id")
             if abnormal_start_ts is None:
                 abnormal_start_ts = now
@@ -335,8 +512,8 @@ def run() -> None:
                     f"start_log_id={abnormal_start_log_id}"
                 )
                 continue
-            if elapsed < EVENT_THRESHOLD_S:
-                remaining = EVENT_THRESHOLD_S - elapsed
+            if elapsed < temp_wait_s:
+                remaining = temp_wait_s - elapsed
                 print(
                     "[DEBUG] Abnormal ongoing; waiting before alert. "
                     f"remaining={remaining:.1f}s start_log_id={abnormal_start_log_id}"
@@ -347,7 +524,7 @@ def run() -> None:
                 print("[WARN] Temperature alert skipped (missing temp_log_id).")
                 continue
 
-            event_type = "TEMP_LOW" if t_avg_4 <= ABNORMAL_LOW else "TEMP_HIGH"
+            event_type = "TEMP_LOW" if t_avg_4 <= temp_min else "TEMP_HIGH"
             alert_payload = {
                 "event_type": event_type,
                 "start_log_id": abnormal_start_log_id,

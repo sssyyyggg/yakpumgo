@@ -50,7 +50,8 @@ unsigned long lastUidEventMs = 0;
 const unsigned long UID_EVENT_COOLDOWN_MS = 800;
 
 bool uartSending = false;
-bool servosOpen = false;
+bool servo0Open = false;
+bool servo1Open = false;
 unsigned long servoOpenedAtMs = 0;
 bool relockArmed = false;
 
@@ -67,35 +68,78 @@ static uint16_t angleToPulse(uint8_t deg) {
   return SERVO_MIN_TICK + ((uint32_t)(SERVO_MAX_TICK - SERVO_MIN_TICK) * deg) / 180;
 }
 
-static void moveBothServos(uint8_t angle) {
+static void moveServo(uint8_t channel, uint8_t angle) {
   uint16_t pulse = angleToPulse(angle);
-  pwm.setPWM(SERVO_CH_1, 0, pulse);
-  pwm.setPWM(SERVO_CH_2, 0, pulse);
+  pwm.setPWM(channel, 0, pulse);
+}
+
+static void moveBothServos(uint8_t angle) {
+  moveServo(SERVO_CH_1, angle);
+  moveServo(SERVO_CH_2, angle);
 }
 
 static bool isDoorClosed() {
   return digitalRead(REED_PIN) == LOW;
 }
 
-static void openServos(unsigned long now) {
-  moveBothServos(SERVO_OPEN_ANGLE);
-  servosOpen = true;
+static void openServo(uint8_t channel, unsigned long now) {
+  moveServo(channel, SERVO_OPEN_ANGLE);
+  if (channel == SERVO_CH_1) servo0Open = true;
+  if (channel == SERVO_CH_2) servo1Open = true;
   servoOpenedAtMs = now;
   relockArmed = false;
-  Serial.println("SERVO OPEN (90deg)");
+  Serial.print("SERVO OPEN CH=");
+  Serial.println(channel);
+}
+
+static bool anyServoOpen() {
+  return servo0Open || servo1Open;
+}
+
+static void closeAllServos() {
+  moveBothServos(SERVO_HOME_ANGLE);
+  servo0Open = false;
+  servo1Open = false;
+  relockArmed = false;
+  Serial.println("SERVO HOME (door closed)");
 }
 
 static void handlePiCommand(const char *cmd, unsigned long now, bool doorClosed) {
   if (strcmp(cmd, "UNLOCK") == 0) {
-    if (servosOpen) {
-      Serial.println("UNLOCK SKIPPED (already open)");
-      return;
-    }
     if (!doorClosed) {
       Serial.println("UNLOCK SKIPPED (door already open)");
       return;
     }
-    openServos(now);
+    if (servo0Open && servo1Open) {
+      Serial.println("UNLOCK SKIPPED (already open)");
+      return;
+    }
+    if (!servo0Open) openServo(SERVO_CH_1, now);
+    if (!servo1Open) openServo(SERVO_CH_2, now);
+    return;
+  }
+  if (strcmp(cmd, "UNLOCK0") == 0) {
+    if (!doorClosed) {
+      Serial.println("UNLOCK0 SKIPPED (door already open)");
+      return;
+    }
+    if (servo0Open) {
+      Serial.println("UNLOCK0 SKIPPED (already open)");
+      return;
+    }
+    openServo(SERVO_CH_1, now);
+    return;
+  }
+  if (strcmp(cmd, "UNLOCK1") == 0) {
+    if (!doorClosed) {
+      Serial.println("UNLOCK1 SKIPPED (door already open)");
+      return;
+    }
+    if (servo1Open) {
+      Serial.println("UNLOCK1 SKIPPED (already open)");
+      return;
+    }
+    openServo(SERVO_CH_2, now);
     return;
   }
   Serial.print("PI CMD UNKNOWN: ");
@@ -198,17 +242,14 @@ void loop() {
 
   pollPiCommands(now, doorClosed);
 
-  if (servosOpen) {
+  if (anyServoOpen()) {
     if (!relockArmed && (now - servoOpenedAtMs >= RELOCK_DELAY_MS)) {
       relockArmed = true;
       Serial.println("RELOCK ARMED (waiting door closed)");
     }
 
     if (relockArmed && doorClosed) {
-      moveBothServos(SERVO_HOME_ANGLE);
-      servosOpen = false;
-      relockArmed = false;
-      Serial.println("SERVO HOME (door closed)");
+      closeAllServos();
     }
   }
 

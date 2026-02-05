@@ -16,6 +16,7 @@ ENDPOINTS = {
     "temperature_action": "/temperature/events/{event_id}/actions",
     "temperature_device": "/temperature/device",
     "temperature_alert_device": "/alert/device",
+    "admin_policies_latest": "/admin/policies/latest",
     "inventory_list": "/inventory",
     "inventory_update": "/inventory/{instance_id}",
     "inventory_timeline": "/inventory/{instance_id}/timeline",
@@ -36,6 +37,23 @@ class BackendApiClient:
     def __init__(self, timeout_s: float = 5.0) -> None:
         self.timeout_s = timeout_s
 
+    def _read_http_error_body(self, exc: error.HTTPError) -> str:
+        try:
+            body = exc.read()
+        except Exception:
+            return ""
+        if not body:
+            return ""
+        if isinstance(body, bytes):
+            return body.decode("utf-8", errors="replace")
+        return str(body)
+
+    def _format_http_error(self, exc: error.HTTPError, url: str) -> str:
+        body = self._read_http_error_body(exc)
+        if body:
+            return f"HTTP {exc.code} for {url} body={body}"
+        return f"HTTP {exc.code} for {url}"
+
     def get(self, endpoint: str) -> Dict[str, Any]:
         url = build_url(endpoint)
         req = request.Request(url, method="GET")
@@ -44,7 +62,7 @@ class BackendApiClient:
                 body = resp.read().decode("utf-8", errors="replace")
                 return json.loads(body) if body else {}
         except error.HTTPError as exc:
-            raise RuntimeError(f"HTTP {exc.code} for {url}") from exc
+            raise RuntimeError(self._format_http_error(exc, url)) from exc
 
     def post_json(self, endpoint: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         url = build_url(endpoint)
@@ -60,7 +78,7 @@ class BackendApiClient:
                 body = resp.read().decode("utf-8", errors="replace")
                 return json.loads(body) if body else {}
         except error.HTTPError as exc:
-            raise RuntimeError(f"HTTP {exc.code} for {url}") from exc
+            raise RuntimeError(self._format_http_error(exc, url)) from exc
 
     def health_check(self) -> Dict[str, Any]:
         return self.get(ENDPOINTS["health"])
@@ -81,6 +99,9 @@ class BackendApiClient:
     def post_temperature_alert_device(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         return self.post_json(ENDPOINTS["temperature_alert_device"], payload)
 
+    def get_admin_policies_latest(self) -> Dict[str, Any]:
+        return self.get(ENDPOINTS["admin_policies_latest"])
+
     def get_inventory_list(self) -> Dict[str, Any]:
         return self.get(ENDPOINTS["inventory_list"])
 
@@ -98,7 +119,7 @@ class BackendApiClient:
                 body = resp.read().decode("utf-8", errors="replace")
                 return json.loads(body) if body else {}
         except error.HTTPError as exc:
-            raise RuntimeError(f"HTTP {exc.code} for {url}") from exc
+            raise RuntimeError(self._format_http_error(exc, url)) from exc
 
     def patch_inventory(self, instance_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         endpoint = ENDPOINTS["inventory_update"].format(instance_id=instance_id)

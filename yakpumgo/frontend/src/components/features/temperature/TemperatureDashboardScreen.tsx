@@ -142,7 +142,7 @@ export function TemperatureDashboardScreen() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh)] bg-white">
+    <div className="flex flex-col h-[calc(100vh-100px)] bg-white">
       
       {/* Header */}
       <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4 mb-6">

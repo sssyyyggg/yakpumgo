@@ -162,7 +162,7 @@ export function TemperatureDashboardScreen() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-6">
+      <div className="flex-1 overflow-y-auto space-y-6 bg-white rounded-lg p-6">
         {/* Current Temp and Stats */}
         <div className="flex items-center gap-6">
           <div className={`border-2 rounded-lg p-4 flex-1 ${getStatusBg(tempStatus)}`}>

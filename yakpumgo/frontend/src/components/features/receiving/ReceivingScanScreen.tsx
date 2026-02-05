@@ -67,6 +67,7 @@ export function ReceivingScanScreen() {
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
   const [isAlreadyInListModalOpen, setIsAlreadyInListModalOpen] = useState(false); // Added for items already in current scan list
   const [modalAlert, setModalAlert] = useState<string | null>(null);
+  const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
 
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -530,10 +531,9 @@ export function ReceivingScanScreen() {
       setScannedItems(itemsToUpdate);
       await finishMutation.mutateAsync({ sessionId, userId: currentUser.id });
       
-      setModalAlert("입고 처리가 성공적으로 완료되었습니다.");
+      setIsSuccessModalOpen(true);
       setShowSummary(false);
-      handleResetAndForget();
-      navigate('/');
+
     } catch (err: any) {
       setModalAlert(`최종 확정 처리 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
       setShowSummary(false);
@@ -757,6 +757,24 @@ export function ReceivingScanScreen() {
                 navigate('/');
               }
               setModalAlert(null);
+            }}>확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Success Modal */}
+      <AlertDialog open={isSuccessModalOpen} onOpenChange={setIsSuccessModalOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>성공</AlertDialogTitle>
+            <AlertDialogDescription>
+              입고 처리가 성공적으로 완료되었습니다.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => {
+              handleResetAndForget();
+              navigate('/');
             }}>확인</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

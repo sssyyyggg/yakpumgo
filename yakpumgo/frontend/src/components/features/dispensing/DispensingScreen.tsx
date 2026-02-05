@@ -276,7 +276,7 @@ export function DispensingScreen() {
           lines: itemsToCommit 
       });
     },
-    onError: (err: any) => setModalAlert(`출고 확정 오류: ${err.message}`)
+    onError: (err: any) => setApiError(`출고 확정 오류: ${err.message}`)
   });
 
   const commitDiscardMutation = useMutation({
@@ -295,7 +295,7 @@ export function DispensingScreen() {
           lines: itemsToDiscard 
       });
     },
-    onError: (err: any) => setModalAlert(`폐기 확정 오류: ${err.message}`)
+    onError: (err: any) => setApiError(`폐기 확정 오류: ${err.message}`)
   });
   
   const handleFinalConfirm = () => {
@@ -326,13 +326,13 @@ export function DispensingScreen() {
     Promise.all(promises)
       .then(() => {
         // E. 모든 작업이 성공했을 때만 성공 알림 및 세션 초기화
-        setModalAlert("출고 및 폐기 처리가 성공적으로 완료되었습니다.");
+        setApiError("출고 및 폐기 처리가 성공적으로 완료되었습니다.");
         // resetSession();
         // navigate('/');
       })
       .catch((err) => {
         // F. 작업 중 하나라도 실패하면 오류 알림
-        setModalAlert(`처리 중 오류가 발생했습니다: ${err.message}`);
+        setApiError(`처리 중 오류가 발생했습니다: ${err.message}`);
       });
   };
 
@@ -548,11 +548,17 @@ export function DispensingScreen() {
       <AlertDialog open={!!apiError} onOpenChange={() => setApiError(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>오류</AlertDialogTitle>
+            <AlertDialogTitle>{apiError === "출고 및 폐기 처리가 성공적으로 완료되었습니다." ? "성공" : "오류"}</AlertDialogTitle>
             <AlertDialogDescription>{apiError}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogAction onClick={() => setApiError(null)}>확인</AlertDialogAction>
+            <AlertDialogAction onClick={() => {
+              if (apiError === "출고 및 폐기 처리가 성공적으로 완료되었습니다.") {
+                resetSession();
+                navigate('/');
+              }
+              setApiError(null);
+            }}>확인</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

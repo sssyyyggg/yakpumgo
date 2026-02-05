@@ -210,7 +210,6 @@ def validate_scan(db: Session, barcode_id: str, scanned_barcode_ids: list[str]) 
             scanned_count=len(scanned) + 1,
             total_count=total_count,
         )
-        # ✅ 핵심: enrichment 적용
         return _apply_scan_enrichment(db, out=base)
 
     # 2) inventory에 없으면 GS1 파싱 + master 조회
@@ -267,7 +266,9 @@ def confirm_handover(
     adjust_outbound: list[HandoverAdjustOutboundIn],
     adjust_disposal: list[HandoverAdjustDisposalIn] | None = None,
 ) -> HandoverConfirmOut:
-    scanned_uniq = _dedupe_keep_order([(x or "").strip() for x in (scanned_barcode_ids or []) if (x or "").strip()])
+    scanned_uniq = _dedupe_keep_order(
+        [(x or "").strip() for x in (scanned_barcode_ids or []) if (x or "").strip()]
+    )
     if not scanned_uniq:
         raise HTTPException(status_code=400, detail="No scanned barcodes")
 
@@ -283,87 +284,21 @@ def confirm_handover(
         adjust_outbound = [x for x in adjust_outbound if int(x.instance_id) not in disposal_ids]
 
     try:
-        # 0) 세션 검증
+        # 0) 세션 검증만 (나머지 mismatch 강제 검증 제거)
         sess = repository.get_session_for_confirm(db, session_id=session_id, user_id=actor_user_id)
         if sess is None:
             raise HTTPException(status_code=400, detail="Session not found / not MANAGE / already ended")
 
-        # 1) 현재 inventory 기준 not_found / missing 계산
-        all_barcodes = repository.get_inventory_all_barcodes(db)
-        all_set = set(all_barcodes)
         scanned_set = set(scanned_uniq)
 
-        # 냉장고엔 있는데 DB(inventory) 없음
-        not_found = [b for b in scanned_uniq if b not in all_set]
-        # DB(inventory)엔 있는데 냉장고(스캔) 없음
-        missing = [b for b in all_barcodes if b not in scanned_set]
-
-        adj_in_barcodes = [x.barcode_id for x in adjust_inbound]
-        adj_out_instance_ids = [int(x.instance_id) for x in adjust_outbound]
-
-        # 1-1) inbound adjust는 반드시 not_found에서만 와야 함
-        invalid_in = [b for b in adj_in_barcodes if b not in set(not_found)]
-        if invalid_in:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "code": "ADJUST_INBOUND_INVALID",
-                    "msg": "입고 조정에 not_found(재고에 없는 바코드)가 아닌 값이 포함됨",
-                    "data": {"barcodes": invalid_in},
-                },
-            )
-
-        # missing -> instance_id 집합으로 변환(검증/해결 판단을 위해)
-        missing_instances = repository.fetch_instances_by_barcodes(db, missing)
-        missing_instance_set = {int(r["instance_id"]) for r in (missing_instances or [])}
-
-        # 1-2) outbound adjust는 missing instance_id만 가능(이건 유지)
-        invalid_out = [iid for iid in adj_out_instance_ids if int(iid) not in missing_instance_set]
-        if invalid_out:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "code": "ADJUST_OUTBOUND_INVALID",
-                    "msg": "출고 조정에 missing(냉장고에 없는 재고)의 instance_id가 아닌 값이 포함됨",
-                    "data": {"instance_ids": invalid_out},
-                },
-            )
-
-        # ✅ 1-3) disposal은 missing 여부로 제한하지 않음
-        # - 유효기한 경과 검증은 commit_audit_disposal_expired()가 책임짐
-        # - inventory에 존재하지 않으면 거기서 DISPOSAL_INSTANCE_NOT_FOUND로 떨어짐
-
-        # 2) not_found / missing 조정이 전부 해결됐는지 확인
-        remaining_not_found = [b for b in not_found if b not in set(adj_in_barcodes)]
-
-        # ✅ missing 해결은 outbound + disposal 둘 다 인정
-        resolved_missing_ids = set(adj_out_instance_ids) | set(disposal_ids)
-        remaining_missing_instances = [
-            r for r in (missing_instances or [])
-            if int(r["instance_id"]) not in resolved_missing_ids
-        ]
-
-        if remaining_not_found or remaining_missing_instances:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "code": "AUDIT_MISMATCH_UNRESOLVED",
-                    "msg": "전수조사 불일치가 조정/해결되지 않았습니다.",
-                    "data": {
-                        "not_found_unresolved_barcodes": remaining_not_found,
-                        "missing_unresolved_instances": [
-                            {"instance_id": int(r["instance_id"]), "barcode_id": r.get("barcode_id")}
-                            for r in remaining_missing_instances
-                        ],
-                    },
-                },
-            )
-
-        # 3) 재고 조정 커밋 - inbound
+        # 3) 재고 조정 커밋 - inbound (사용자 선택 그대로 반영)
         if adjust_inbound:
             inbound_items: list[InboundItemIn] = []
             for it in adjust_inbound:
-                raw = it.barcode_id
+                raw = (it.barcode_id or "").strip()
+                if not raw:
+                    raise HTTPException(status_code=400, detail="barcode_id is required for inbound adjust")
+
                 p = parse_gs1(raw)
 
                 master = repository.get_master_by_gtin(db, p["gtin"])
@@ -377,7 +312,7 @@ def confirm_handover(
                         },
                     )
 
-                note = (AUDIT_PREFIX + (it.note or "냉장고 존재/DB 없음")).strip()
+                note = (AUDIT_PREFIX + (it.note or "입고 조정")).strip()
 
                 exp = it.expires_at or p["expires_at"]
                 if exp is None:
@@ -448,10 +383,9 @@ def confirm_handover(
                         "remaining_value": max(0.0, min(100.0, float(percent))),
                     }
                 )
-
             repository.bulk_update_inventory_remaining_values(db, updates)
 
-        # 6) ✅ 전수조사 폐기 커밋 (유효기한 경과면 무조건 폐기)
+        # 6) 전수조사 폐기 커밋
         if adjust_disposal:
             commit_audit_disposal_expired(
                 db,
@@ -501,6 +435,7 @@ def confirm_handover(
                 )
 
         repository.create_inventory_check_lines(db, check_id=check_id, lines=lines)
+
 
         # 8) 책임 인계 + 세션 종료
         ended = repository.end_current_responsibility_if_matches(db, from_user_id=from_user_id)
@@ -552,6 +487,7 @@ def confirm_handover(
         check_id=check_id,
         diff_items=diff_items,
     )
+
 
 
 def get_handover_list(db: Session, *, page: int, size: int) -> HandoverListOut:

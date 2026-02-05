@@ -57,9 +57,20 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
         const taggedUser = payload?.user as any;
         if (!taggedUser) return;
 
-        const hs = useHandoverStore.getState();
-        if (hs.active) {
-          const { consumed, error } = hs.consumeTag(taggedUser, currentUserRef.current);
+        const hs0 = useHandoverStore.getState();
+
+        if (hs0.active) {
+          if (!hs0.taggingArmed) {
+            console.debug("[handover] USER_TAGGED ignored (not armed)");
+            return;
+          }
+
+          const { consumed, error } = hs0.consumeTag(taggedUser, currentUserRef.current);
+
+          try {
+            useHandoverStore.getState().disarmTagging();
+          } catch {}
+
           if (error) console.warn("[handover] tag error:", error);
 
           if (consumed) {
@@ -118,7 +129,10 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
                       barcode_id: x.barcode_id,
                       item_id: x.item_id,
                       expires_at: x.expires_at ?? null,
-                      remaining_percent: Math.max(0, Math.min(100, Math.round(Number(x.remaining_percent ?? 100)))),
+                      remaining_percent: Math.max(
+                        0,
+                        Math.min(100, Math.round(Number(x.remaining_percent ?? 100)))
+                      ),
                       note: x.note ?? null,
                     })),
 
@@ -138,6 +152,7 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
                     })),
                 });
 
+                // confirm 성공 후 세션/쿼리 정리
                 useSessionStore.getState().clear();
 
                 await queryClient.invalidateQueries({ queryKey: ["responsible"] });
@@ -147,6 +162,9 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
               } catch (err) {
                 console.error("[handover] confirm failed:", err);
               } finally {
+                try {
+                  useHandoverStore.getState().disarmTagging();
+                } catch {}
                 confirmingRef.current = false;
               }
             }

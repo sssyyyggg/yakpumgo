@@ -1125,8 +1125,24 @@ export function HandoverChangeScreen() {
     setScreenState("handover-tag");
   };
 
-  const handleHandoverTag = () => openTaggingOverlay();
-  const handleTakeoverTag = () => openTaggingOverlay();
+  const armTagging = useHandoverStore((s) => s.armTagging);
+  const disarmTagging = useHandoverStore((s) => s.disarmTagging);
+
+  const handleHandoverTag = () => {
+    armTagging();
+    openTaggingOverlay();
+  };
+
+  const handleTakeoverTag = () => {
+    armTagging();
+    openTaggingOverlay();
+  };
+
+  useEffect(() => {
+    if (!isTagging) {
+      disarmTagging();
+    }
+  }, [isTagging, disarmTagging]);
 
   const goPrevStep = () => {
     if (screenState === "audit") {
@@ -1185,8 +1201,6 @@ export function HandoverChangeScreen() {
     auditStartRequestedRef.current = false;
     navigate("/", { replace: true });
   };
-  
-  // ... (rest of component, renderAuditCard, etc)
 
   const renderAuditCard = useCallback(
     (item: AuditItem) => {
@@ -2171,20 +2185,86 @@ export function HandoverChangeScreen() {
 
   // ========= STEP: complete =========
   return (
-    <>
-      {/* ... The entire component's JSX based on screenState ... */}
-      <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>알림</AlertDialogTitle>
-            <AlertDialogDescription>{modalAlert}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction onClick={() => setModalAlert(null)}>확인</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <div className="w-full -mx-6">
+      <div className="px-6">
+        <div className="flex flex-col h-[calc(100vh-180px)]">
+          <div className="bg-green-50 border border-green-200 rounded-lg p-5 mb-4">
+            <div className="flex items-center gap-3">
+              <CheckCircle className="w-9 h-9 text-green-600" />
+              <div>
+                <h2 className="font-bold text-xl mb-0.5">담당자 변경 완료</h2>
+                <p className="text-gray-600 text-sm">인수인계가 완료되었습니다</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto">
+            <div className="bg-white border border-gray-200 rounded-lg p-6 mb-4">
+              <div className="text-center mb-5">
+                <CheckCircle className="w-14 h-14 mx-auto mb-3 text-green-600" />
+                <h3 className="text-xl font-bold mb-1">인수인계가 완료되었습니다</h3>
+                <p className="text-gray-600 text-sm">{newWorker?.name ?? toUser?.name ?? "인수자"}님이 담당자로 지정됩니다</p>
+              </div>
+
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-4">
+                <h4 className="font-bold text-sm mb-3">인수인계 요약</h4>
+
+                <div className="grid grid-cols-2 gap-3 text-xs mb-3">
+                  <div>
+                    <span className="text-gray-600">인계자:</span>
+                    <span className="font-semibold ml-1">{fromUser?.name ?? responsibleUser?.user_name ?? "-"}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">인수자:</span>
+                    <span className="font-semibold ml-1">{newWorker?.name ?? toUser?.name ?? "-"}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">변경 사유:</span>
+                    <span className="font-semibold ml-1">{changeReason}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">인계 시간:</span>
+                    <span className="font-semibold ml-1">{new Date().toLocaleString("ko-KR")}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">스캔:</span>
+                    <span className="font-semibold ml-1">{auditItems.length}개</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">향정:</span>
+                    <span className="font-semibold ml-1 text-red-600">{auditItems.filter((x) => x.is_controlled).length}개</span>
+                  </div>
+                </div>
+
+                {memoText && (
+                  <div className="pt-3 border-t border-gray-200">
+                    <div className="text-gray-600 text-xs mb-1">특이사항:</div>
+                    <div className="text-xs italic text-gray-700">"{memoText}"</div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={goPrevStep}
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
+              >
+                <ArrowLeft className="w-5 h-5" />
+                이전
+              </button>
+
+              <button
+                onClick={handleFinish}
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700"
+              >
+                완료 - 홈으로
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

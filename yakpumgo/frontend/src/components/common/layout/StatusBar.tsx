@@ -9,7 +9,7 @@ interface StatusBarProps {
   manager: string;
   currentWorker: User | null;
   temperature: number | null;
-  temperatureStatus: "normal" | "warning" | "danger";
+  temperatureStatus: "normal" | "danger";
   lastCollectedAt: Date;
   pendingTasksCount: number;
   onLogout: () => void;
@@ -33,7 +33,6 @@ export function StatusBar({
 }: StatusBarProps) {
   const tempColors = {
     normal: "bg-green-500",
-    warning: "bg-yellow-500",
     danger: "bg-red-500",
   };
 
@@ -140,7 +139,7 @@ export function StatusBar({
               className={`flex items-center gap-2 px-3 py-2 rounded transition-colors duration-200 cursor-pointer ${ // Added cursor-pointer
                 pendingTasksCount > 0
                   ? "bg-red-500 animate-pulse-custom"
-                  : "bg-green-300" // Temporary: animate when 0 for testing. Remove ' animate-pulse-custom' to revert.
+                  : "bg-gray-100" // Temporary: animate when 0 for testing. Remove ' animate-pulse-custom' to revert.
               }`}
               onClick={onAlertClick} // Added onClick handler
             >

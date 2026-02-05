@@ -43,10 +43,6 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
               <div className="text-sm text-gray-600 mb-1">총 품목 수</div>
               <div className="text-3xl font-bold text-blue-600">{totalItems}</div>
             </div>
-            <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4">
-              <div className="text-sm text-gray-600 mb-1">총 수량</div>
-              <div className="text-3xl font-bold text-green-600">{totalQuantity}</div>
-            </div>
           </div>
 
           <div className="space-y-2 max-h-64 overflow-y-auto">

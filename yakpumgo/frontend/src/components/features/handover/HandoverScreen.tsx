@@ -105,7 +105,7 @@ export function HandoverScreen() {
           setSelectedHandoverId(record.handover_id);
           setExpandedItemId(null);
         }}
-        className="w-full bg-white border-2 border-gray-200 rounded-lg p-3 flex flex-col h-52 hover:border-blue-400 hover:shadow-md transition-all text-left"
+        className="w-full bg-white border-2 border-gray-200 rounded-lg p-3 flex flex-col h-52   transition-all text-left"
       >
         <div className="flex-1 min-h-0 flex flex-col">
           {/* 상단 정보 */}
@@ -142,14 +142,14 @@ export function HandoverScreen() {
               </span>
 
               {record.controlled_count > 0 && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                   <Shield className="w-2.5 h-2.5" />
                   향정 {record.controlled_count}건
                 </span>
               )}
 
               {record.pending_count > 0 && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-600 text-white text-xs font-bold rounded">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-yellow text-xs font-bold rounded">
                   <AlertTriangle className="w-2.5 h-2.5" />
                   미완료 {record.pending_count}건
                 </span>
@@ -158,9 +158,9 @@ export function HandoverScreen() {
           </div>
 
           <div className="mt-2">
-            <div className="bg-blue-50 rounded px-2 py-1 h-[44px]">
+            <div className="mac-tint-blue rounded px-2 py-1 h-[44px]">
               {record.memo_preview ? (
-                <p className="text-blue-700 text-xs font-semibold line-clamp-2 break-words leading-snug">
+                <p className="mac-text-blue text-xs font-semibold line-clamp-2 break-words leading-snug">
                   {record.memo_preview}
                 </p>
               ) : (
@@ -171,7 +171,7 @@ export function HandoverScreen() {
         </div>
 
         <div className="flex items-center justify-end gap-2 pt-2 mt-2">
-          <CheckCircle className="w-4 h-4 text-green-600 shrink-0" />
+          <CheckCircle className="w-4 h-4 mac-text-green shrink-0" />
           <ChevronRight className="w-5 h-5 text-gray-400 shrink-0" />
         </div>
       </button>
@@ -189,13 +189,13 @@ export function HandoverScreen() {
         type="button"
         onClick={() => setExpandedItemId((prev) => (prev === item.item_id ? null : item.item_id))}
         className={`w-full border-2 rounded-lg p-3 text-left shadow-sm transition-all ${
-          item.is_controlled ? "border-red-300 bg-red-50" : "border-gray-200 bg-white"
-        } ${isSelected ? "ring-2 ring-blue-400" : "hover:border-blue-300"}`}
+          item.is_controlled ? "mac-border-red mac-tint-red" : "border-gray-200 bg-white"
+        } ${isSelected ? "ring-2 ring-blue-400" : ""}`}
       >
         <div className="flex items-start justify-between gap-2">
           <h4 className="font-bold text-base leading-snug line-clamp-2">{item.item_name}</h4>
           {item.is_controlled && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-600 text-white text-xs font-bold rounded shrink-0">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 mac-solid-red text-white text-xs font-bold rounded shrink-0">
               <Shield className="w-3 h-3" />
               향정
             </span>
@@ -222,7 +222,7 @@ export function HandoverScreen() {
           )}
         </div>
 
-        <div className="mt-3 text-xs font-semibold text-blue-700">
+        <div className="mt-3 text-xs font-semibold mac-text-blue">
           {isSelected ? "상세 닫기" : "상세 보기"}
         </div>
       </button>
@@ -245,7 +245,7 @@ export function HandoverScreen() {
             </div>
             <button
               onClick={() => setExpandedItemId(null)}
-              className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white hover:border-blue-400"
+              className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white "
             >
               닫기
             </button>
@@ -290,11 +290,11 @@ export function HandoverScreen() {
                       <td className="p-2 align-top whitespace-nowrap">
                         {exp ? (
                           <div className="flex items-center gap-2">
-                            <span className={`font-semibold ${isExpired ? "text-red-600" : ""}`}>
+                            <span className={`font-semibold ${isExpired ? "mac-text-red" : ""}`}>
                               {exp.toLocaleString("ko-KR")}
                             </span>
                             {isExpired && (
-                              <span className="inline-flex px-2 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                              <span className="inline-flex px-2 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                                 만료
                               </span>
                             )}
@@ -307,7 +307,7 @@ export function HandoverScreen() {
                       <td className="p-2 align-top whitespace-nowrap">
                         {ins.is_opened ? (
                           <div>
-                            <span className="inline-flex px-2 py-0.5 bg-yellow-100 text-yellow-800 text-xs font-bold rounded">
+                            <span className="inline-flex px-2 py-0.5 mac-tint-yellow text-yellow-800 text-xs font-bold rounded">
                               개봉
                             </span>
                             <div className="text-xs text-gray-600 mt-1">
@@ -315,7 +315,7 @@ export function HandoverScreen() {
                             </div>
                           </div>
                         ) : (
-                          <span className="inline-flex px-2 py-0.5 bg-green-100 text-green-800 text-xs font-bold rounded">
+                          <span className="inline-flex px-2 py-0.5 mac-tint-green text-green-800 text-xs font-bold rounded">
                             미개봉
                           </span>
                         )}
@@ -357,7 +357,7 @@ export function HandoverScreen() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
+            className="p-2 bg-white border-2 border-gray-300 rounded-lg   transition-colors"
           >
             <ArrowLeft className="w-6 h-6 text-gray-700" />
           </button>
@@ -409,7 +409,7 @@ export function HandoverScreen() {
                   <button
                     onClick={() => canPrev && setPage(page - 1)}
                     disabled={!canPrev || listQuery.isFetching}
-                    className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white disabled:opacity-50 disabled:cursor-not-allowed hover:border-blue-400"
+                    className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white disabled:opacity-50 disabled:cursor-not-allowed "
                   >
                     이전
                   </button>
@@ -421,7 +421,7 @@ export function HandoverScreen() {
                   <button
                     onClick={() => canNext && setPage(page + 1)}
                     disabled={!canNext || listQuery.isFetching}
-                    className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white disabled:opacity-50 disabled:cursor-not-allowed hover:border-blue-400"
+                    className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white disabled:opacity-50 disabled:cursor-not-allowed "
                   >
                     다음
                   </button>
@@ -430,7 +430,7 @@ export function HandoverScreen() {
             })()}
 
             {listQuery.isLoading && <span className="text-sm text-gray-500 ml-2">불러오는 중…</span>}
-            {listQuery.isError && <span className="text-sm text-red-600 ml-2">리스트 조회 실패</span>}
+            {listQuery.isError && <span className="text-sm mac-text-red ml-2">리스트 조회 실패</span>}
           </div>
         </div>
 
@@ -460,7 +460,7 @@ export function HandoverScreen() {
                   </div>
                 </div>
 
-                <button onClick={closeModal} className="p-2 hover:bg-gray-100 rounded">
+                <button onClick={closeModal} className="p-2  rounded">
                   <X className="w-6 h-6" />
                 </button>
               </div>
@@ -471,7 +471,7 @@ export function HandoverScreen() {
               {detailQuery.isLoading && (
                 <div className="text-center text-gray-600">상세 정보를 불러오는 중…</div>
               )}
-              {detailQuery.isError && <div className="text-center text-red-600">상세 조회 실패</div>}
+              {detailQuery.isError && <div className="text-center mac-text-red">상세 조회 실패</div>}
 
               {selectedDetail && (
                 <>
@@ -495,12 +495,12 @@ export function HandoverScreen() {
 
                       <div className="flex items-center gap-2">
                         <span className="text-gray-600">향정</span>
-                        <span className="font-semibold text-red-600">{selectedDetail.controlled_count}개</span>
+                        <span className="font-semibold mac-text-red">{selectedDetail.controlled_count}개</span>
                       </div>
 
                       <div className="flex items-center gap-2">
                         <span className="text-gray-600">온도</span>
-                        <span className="font-semibold text-green-700">
+                        <span className="font-semibold mac-text-green">
                           {selectedDetail.temperature !== null && selectedDetail.temperature !== undefined
                             ? `${selectedDetail.temperature}°C`
                             : "-"}
@@ -509,7 +509,7 @@ export function HandoverScreen() {
 
                       <div className="flex items-center gap-2 ml-auto">
                         <span className="text-gray-600">상태</span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-800 text-xs font-bold rounded">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 mac-tint-green text-green-800 text-xs font-bold rounded">
                           완료
                         </span>
                       </div>
@@ -521,14 +521,14 @@ export function HandoverScreen() {
                   {(selectedDetail.pending_tasks?.length > 0) || selectedDetail.memo || selectedDetail.summary ? (
                     <div className="flex flex-wrap gap-4">
                       {selectedDetail.pending_tasks?.length > 0 && (
-                        <div className="flex-1 bg-orange-50 border-2 border-orange-300 rounded-lg p-4">
+                        <div className="flex-1 mac-tint-yellow border-2 mac-border-yellow rounded-lg p-4">
                           <div className="flex items-center gap-2 mb-3">
-                            <AlertTriangle className="w-5 h-5 text-orange-600" />
+                            <AlertTriangle className="w-5 h-5 mac-text-yellow" />
                             <h3 className="font-bold text-orange-800">미완료 업무</h3>
                           </div>
                           <ul className="space-y-2">
                             {selectedDetail.pending_tasks.map((task, index) => (
-                              <li key={index} className="flex items-start gap-2 text-sm text-orange-700">
+                              <li key={index} className="flex items-start gap-2 text-sm mac-text-yellow">
                                 <span className="mt-1">•</span>
                                 <span>{task}</span>
                               </li>
@@ -538,9 +538,9 @@ export function HandoverScreen() {
                       )}
 
                       {selectedDetail.memo && (
-                        <div className="flex-1 bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+                        <div className="flex-1 mac-tint-blue border-2 mac-border-blue rounded-lg p-4">
                           <h3 className="font-bold text-blue-800 mb-2">특이사항</h3>
-                          <p className="text-sm text-blue-700 whitespace-pre-wrap">{selectedDetail.memo}</p>
+                          <p className="text-sm mac-text-blue whitespace-pre-wrap">{selectedDetail.memo}</p>
                         </div>
                       )}
 
@@ -581,7 +581,7 @@ export function HandoverScreen() {
             <div className="p-6 border-t-2 border-gray-200 bg-gray-50">
               <button
                 onClick={closeModal}
-                className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700"
+                className="w-full px-6 py-3 mac-solid-blue text-white rounded-lg font-bold "
               >
                 닫기
               </button>

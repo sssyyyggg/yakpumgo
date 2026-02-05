@@ -32,8 +32,8 @@ export function StatusBar({
   onAlertClick, // Added for modal opening
 }: StatusBarProps) {
   const tempColors = {
-    normal: "bg-green-500",
-    danger: "bg-red-500",
+    normal: "mac-solid-green",
+    danger: "mac-solid-red",
   };
 
   const formatTime = (date: Date) => {
@@ -52,7 +52,7 @@ export function StatusBar({
   };
 
   return (
-    <header className="bg-white border-b-2 border-gray-200 shadow-sm">
+    <header className="mac-panel shadow-sm">
       <div className="px-6 py-4">
                                                 <div className="flex items-center justify-between">
                                                   <div className="flex items-center gap-6">
@@ -76,7 +76,7 @@ export function StatusBar({
                                                                           {isTagged && (
                                                                             <button
                                                                               onClick={handleLogout}
-                                                                              className="ml-2 px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded flex items-center gap-1"
+                                                                              className="ml-2 px-4 py-2 text-sm bg-gray-100  rounded flex items-center gap-1"
                                                                             >
                                                                               <LogOut className="w-4 h-4" />
                                                                               태깅 해제
@@ -84,7 +84,7 @@ export function StatusBar({
                                                                           )}
                                                                         </span>
                                                                       ) : (
-                                                                        <span className="text-red-600 text-lg">미태깅</span> // Increased size for "미태깅"
+                                                                        <span className="mac-text-red text-lg">미태깅</span> // Increased size for "미태깅"
                                                                       )}
                                                                     </div>
                                                                   </div>                                      
@@ -95,8 +95,8 @@ export function StatusBar({
                                                       <div
                                                         className={`font-semibold ${
                                                           temperatureStatus === "normal"
-                                                            ? "text-green-600"
-                                                            : "text-red-600"
+                                                            ? "mac-text-green"
+                                                            : "mac-text-red"
                                                         }`}
                                                       >
                                                         {temperatureStatus === "normal" ? "정상" : "주의"}
@@ -135,7 +135,7 @@ export function StatusBar({
             <div
               className={`flex items-center gap-2 px-3 py-2 rounded transition-colors duration-200 cursor-pointer ${ // Added cursor-pointer
                 pendingTasksCount > 0
-                  ? "bg-red-500 animate-pulse-custom"
+                  ? "mac-solid-red animate-pulse-custom"
                   : "bg-gray-100" // Temporary: animate when 0 for testing. Remove ' animate-pulse-custom' to revert.
               }`}
               onClick={onAlertClick} // Added onClick handler

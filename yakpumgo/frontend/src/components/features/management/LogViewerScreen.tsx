@@ -101,44 +101,37 @@ export function LogViewerScreen() {
 
   const filteredLogs = filterLogs();
 
-  const getSeverityColor = (severity: 'info' | 'warning' | 'error') => {
-
+  const getSeverityTone = (severity: 'info' | 'warning' | 'error') => {
     switch (severity) {
-
       case 'info':
-
-        return 'text-blue-600 bg-blue-50 border-blue-300';
-
+        return {
+          tint: 'mac-tint-blue',
+          border: 'mac-border-blue',
+          text: 'mac-text-blue',
+          title: 'mac-title-blue',
+        };
       case 'warning':
-
-        return 'text-yellow-600 bg-yellow-50 border-yellow-400';
-
+        return {
+          tint: 'mac-tint-yellow',
+          border: 'mac-border-yellow',
+          text: 'mac-text-yellow',
+          title: 'mac-title-yellow',
+        };
       case 'error':
-
-        return 'text-red-600 bg-red-50 border-red-400';
-
+        return {
+          tint: 'mac-tint-red',
+          border: 'mac-border-red',
+          text: 'mac-text-red',
+          title: 'mac-title-red',
+        };
+      default:
+        return {
+          tint: 'mac-tint-blue',
+          border: 'mac-border-blue',
+          text: 'mac-text-blue',
+          title: 'mac-title-blue',
+        };
     }
-
-  };
-
-  const getSeverityIcon = (severity: 'info' | 'warning' | 'error') => {
-
-    switch (severity) {
-
-      case 'info':
-
-        return <CheckCircle className="w-5 h-5" />;
-
-      case 'warning':
-
-        return <AlertTriangle className="w-5 h-5" />;
-
-      case 'error':
-
-        return <AlertTriangle className="w-5 h-5" />;
-
-    }
-
   };
 
   const handleLogClick = (log: LogEntry) => {
@@ -148,75 +141,46 @@ export function LogViewerScreen() {
   const renderLogCard = (log: LogEntry) => (
 
     <button
-
       key={log.id}
-
       onClick={() => handleLogClick(log)}
-
-      className={`w-full text-left rounded-lg p-3 flex flex-col justify-between shadow-md hover:shadow-lg transition-all border-2 ${
-
-        getSeverityColor(log.severity)
-
-      }`}
-
+      className={`w-full text-left mac-card border-2 ${getSeverityTone(log.severity).border} overflow-hidden`}
     >
+      <div className={`px-3 py-2 ${getSeverityTone(log.severity).tint} border-b border-gray-200 flex items-center gap-2`}>
+        {log.severity === 'info' ? (
+          <CheckCircle className={`w-5 h-5 ${getSeverityTone(log.severity).text}`} />
+        ) : (
+          <AlertTriangle className={`w-5 h-5 ${getSeverityTone(log.severity).text}`} />
+        )}
+        <h4 className={`font-extrabold text-base truncate ${getSeverityTone(log.severity).title}`}>
+          {log.title} 세션
+        </h4>
+      </div>
 
-      <div>
-
-        <div className="flex items-center gap-2 mb-2">
-
-          {getSeverityIcon(log.severity)}
-
-          <h4 className="font-bold text-lg truncate">{log.title} 세션</h4>
-
-        </div>
-
+      <div className="p-3 bg-white">
         <div className="mb-2">
-
-            <span className={`inline-block px-2 py-1 bg-white border border-gray-300 rounded text-xs font-semibold`}>
-
-                {log.type}
-
-            </span>
-
+          <span className="inline-block px-2 py-1 bg-white border border-gray-300 rounded text-xs font-semibold">
+            {log.type}
+          </span>
         </div>
-
-        <div className="space-y-1 text-sm">
-
-            <div className="flex items-center gap-1">
-
-                <Clock className="w-3 h-3 text-gray-500" />
-
-                <span className="text-gray-600">시간:</span>
-
-                <span className="font-semibold">{formatTimestamp(log.timestamp)}</span>
-
-            </div>
-
-            <div className="flex items-center gap-1">
-
-                <User className="w-3 h-3 text-gray-500" />
-
-                <span className="text-gray-600">사용자:</span>
-
-                <span className="font-semibold">{log.user}</span>
-
-            </div>
-
+        <div className="space-y-1 text-sm text-gray-700">
+          <div className="flex items-center gap-1">
+            <Clock className="w-3 h-3 text-gray-500" />
+            <span className="text-gray-600">시간:</span>
+            <span className="font-semibold">{formatTimestamp(log.timestamp)}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <User className="w-3 h-3 text-gray-500" />
+            <span className="text-gray-600">사용자:</span>
+            <span className="font-semibold">{log.user}</span>
+          </div>
         </div>
-
         <p className="text-xs text-gray-700 mt-2 line-clamp-2">
           {log.summary || '상세 내용 없음'}
         </p>
-
-      </div>
-
-        <div className="flex items-center justify-end gap-2 mt-auto pt-2">
-
-            <ChevronRight className="w-5 h-5 text-gray-400" />
-
+        <div className="flex items-center justify-end gap-2 mt-3">
+          <ChevronRight className="w-5 h-5 text-gray-400" />
         </div>
-
+      </div>
     </button>
 
   );
@@ -237,7 +201,7 @@ export function LogViewerScreen() {
 
             onClick={() => navigate(-1)}
 
-            className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
+            className="p-2 bg-white border-2 border-gray-300 rounded-lg   transition-colors"
 
           >
 
@@ -271,7 +235,7 @@ export function LogViewerScreen() {
 
               onClick={() => setShowFilters(!showFilters)}
 
-              className="flex items-center gap-2 px-4 py-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-50 font-semibold"
+              className="flex items-center gap-2 px-4 py-2 bg-white border-2 border-gray-300 rounded-lg  font-semibold"
 
             >
 
@@ -428,7 +392,7 @@ export function LogViewerScreen() {
             <p className="text-lg">로그를 불러오는 중...</p>
           </div>
         ) : logsQuery.isError ? (
-          <div className="text-center py-12 text-red-500">
+          <div className="text-center py-12 mac-text-red">
             <p className="text-lg">로그를 불러오지 못했습니다.</p>
           </div>
         ) : filteredLogs.length === 0 ? (
@@ -460,7 +424,7 @@ export function LogViewerScreen() {
                 </div>
                 <button
                   onClick={() => setSelectedLog(null)}
-                  className="p-2 hover:bg-gray-100 rounded"
+                  className="p-2  rounded"
                 >
                   <X className="w-6 h-6" />
                 </button>
@@ -507,7 +471,7 @@ export function LogViewerScreen() {
             <div className="p-6 border-t-2 border-gray-200 bg-gray-50">
               <button
                 onClick={() => setSelectedLog(null)}
-                className="w-full px-6 py-3 bg-gray-600 text-white rounded-lg font-bold hover:bg-gray-700"
+                className="w-full px-6 py-3 bg-gray-600 text-white rounded-lg font-bold "
               >
                 닫기
               </button>
@@ -521,5 +485,3 @@ export function LogViewerScreen() {
   );
 
 }
-
-

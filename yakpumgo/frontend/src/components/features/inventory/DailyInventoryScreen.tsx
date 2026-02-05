@@ -201,9 +201,9 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
   if (screenState === 'start') {
     return (
       <div className="flex flex-col h-[calc(100vh-180px)]">
-        <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-8 mb-6">
+        <div className="mac-tint-blue border-2 mac-border-blue rounded-lg p-8 mb-6">
           <div className="flex items-center gap-4 mb-4">
-            <div className="p-3 bg-blue-600 rounded-lg">
+            <div className="p-3 mac-solid-blue rounded-lg">
               <ClipboardCheck className="w-12 h-12 text-white" />
             </div>
             <div>
@@ -219,7 +219,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
               <h3 className="text-xl font-bold mb-4">실사 진행 안내</h3>
               <div className="space-y-4 mb-6">
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 font-bold flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full mac-tint-blue mac-text-blue font-bold flex items-center justify-center flex-shrink-0">
                     1
                   </div>
                   <div>
@@ -230,7 +230,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 font-bold flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full mac-tint-blue mac-text-blue font-bold flex items-center justify-center flex-shrink-0">
                     2
                   </div>
                   <div>
@@ -241,7 +241,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 font-bold flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 rounded-full mac-tint-blue mac-text-blue font-bold flex items-center justify-center flex-shrink-0">
                     3
                   </div>
                   <div>
@@ -253,19 +253,19 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                 </div>
               </div>
 
-              <div className="p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg mb-6">
+              <div className="p-4 mac-tint-yellow border-2 mac-border-yellow rounded-lg mb-6">
                 <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-5 h-5 mac-text-yellow flex-shrink-0 mt-0.5" />
                   <div>
                     <p className="font-bold text-yellow-800 mb-1">중요 안내</p>
-                    <p className="text-sm text-yellow-700">
+                    <p className="text-sm mac-text-yellow">
                       실사 세션은 한 번 시작하면 중단할 수 없습니다. 실사 확정을 위해 사후 카드 태깅이 필요합니다.
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+              <div className="p-4 mac-tint-blue border-2 mac-border-blue rounded-lg">
                 <div className="text-sm text-blue-800">
                   <strong>예상 소요 시간:</strong> 약 10-15분
                   <br />
@@ -276,7 +276,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
 
             <button
               onClick={handleStartAudit}
-              className="w-full flex items-center justify-center gap-3 px-8 py-5 bg-blue-600 text-white rounded-lg font-bold text-xl hover:bg-blue-700"
+              className="w-full flex items-center justify-center gap-3 px-8 py-5 mac-solid-blue text-white rounded-lg font-bold text-xl "
             >
               <ClipboardCheck className="w-8 h-8" />
               실사 시작
@@ -292,7 +292,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
     return (
       <div className="flex flex-col h-[calc(100vh-180px)]">
         {/* 세션 정보 */}
-        <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
+        <div className="mac-tint-blue border-2 mac-border-blue rounded-lg p-4 mb-6">
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-gray-600 mb-1">진행 중 세션</div>
@@ -300,7 +300,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
             </div>
             <div className="flex items-center gap-6">
               <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">{scannedItems.length}</div>
+                <div className="text-2xl font-bold mac-text-blue">{scannedItems.length}</div>
                 <div className="text-xs text-gray-600">스캔 완료</div>
               </div>
               <div className="h-10 w-px bg-gray-300" />
@@ -341,7 +341,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
               <button
                 onClick={handleScan}
                 disabled={isScanning}
-                className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300"
+                className="flex items-center gap-2 px-6 py-3 mac-solid-blue text-white rounded-lg font-semibold  disabled:bg-gray-300"
               >
                 <Plus className="w-5 h-5" />
                 스캔
@@ -368,8 +368,8 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                     key={item.id}
                     className={`bg-white border-2 rounded-lg p-4 ${
                       isUnauthorized
-                        ? 'border-orange-300 bg-orange-50'
-                        : 'border-green-300 bg-green-50'
+                        ? 'mac-border-yellow mac-tint-yellow'
+                        : 'mac-border-green mac-tint-green'
                     }`}
                   >
                     <div className="flex items-start justify-between">
@@ -379,20 +379,20 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                           {isUnauthorized ? (
                             <>
                               {item.shouldNotExist && (
-                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
+                                <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-xs font-bold rounded">
                                   <AlertTriangle className="w-3 h-3" />
                                   출고된 약품
                                 </span>
                               )}
                               {!item.isInSystem && !item.shouldNotExist && (
-                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-600 text-white text-xs font-bold rounded">
+                                <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-yellow text-xs font-bold rounded">
                                   <AlertTriangle className="w-3 h-3" />
                                   미등록
                                 </span>
                               )}
                             </>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-600 text-white text-xs font-bold rounded">
+                            <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-green text-white text-xs font-bold rounded">
                               <CheckCircle className="w-3 h-3" />
                               정상
                             </span>
@@ -426,7 +426,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                             />
                             <span className="text-sm text-gray-600">%</span>
                             {item.systemRemaining !== currentRemaining && (
-                              <span className="text-xs text-blue-600">(시스템: {item.systemRemaining}%)</span>
+                              <span className="text-xs mac-text-blue">(시스템: {item.systemRemaining}%)</span>
                             )}
                           </div>
                         )}
@@ -444,7 +444,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
           <button
             onClick={handleCompleteAudit}
             disabled={scannedItems.length === 0}
-            className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+            className="w-full flex items-center justify-center gap-2 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg  disabled:bg-gray-300 disabled:cursor-not-allowed"
           >
             <ClipboardCheck className="w-6 h-6" />
             실사 완료 ({scannedItems.length}건 스캔)
@@ -461,7 +461,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
       {isTagging && (
         <div className="fixed inset-0 bg-white bg-opacity-95 flex items-center justify-center z-50">
           <div className="text-center">
-            <CreditCard className="w-20 h-20 mx-auto mb-4 text-blue-600 animate-pulse" />
+            <CreditCard className="w-20 h-20 mx-auto mb-4 mac-text-blue animate-pulse" />
             <p className="text-2xl font-bold mb-2">카드를 태깅해주세요</p>
             <p className="text-gray-600 text-lg">실사 확정을 위해 RFID 카드를 태깅하세요</p>
           </div>
@@ -469,7 +469,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
       )}
 
       {/* 상단 헤더 */}
-      <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
+      <div className="mac-tint-blue border-2 mac-border-blue rounded-lg p-4 mb-6">
         <div className="flex items-center gap-3">
           <div>
             <div className="text-sm text-gray-600 mb-1">전수 조사 세션</div>
@@ -484,27 +484,27 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
           <h3 className="font-bold text-xl mb-4">실사 결과 요약</h3>
 
           <div className="grid grid-cols-3 gap-4 mb-6">
-            <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4">
+            <div className="mac-tint-green border-2 mac-border-green rounded-lg p-4">
               <div className="text-sm text-gray-600 mb-1">스캔 완료</div>
-              <div className="text-3xl font-bold text-green-600">{scannedItems.filter(item => item.isInSystem && !item.shouldNotExist).length}건</div>
+              <div className="text-3xl font-bold mac-text-green">{scannedItems.filter(item => item.isInSystem && !item.shouldNotExist).length}건</div>
             </div>
-            <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4">
+            <div className="mac-tint-red border-2 mac-border-red rounded-lg p-4">
               <div className="text-sm text-gray-600 mb-1">불일치 항목</div>
-              <div className="text-3xl font-bold text-red-600">{mismatchCount}건</div>
+              <div className="text-3xl font-bold mac-text-red">{mismatchCount}건</div>
             </div>
-            <div className="bg-orange-50 border-2 border-orange-200 rounded-lg p-4">
+            <div className="mac-tint-yellow border-2 mac-border-yellow rounded-lg p-4">
               <div className="text-sm text-gray-600 mb-1">비정상 스캔</div>
-              <div className="text-3xl font-bold text-orange-600">{unauthorizedItems.length}건</div>
+              <div className="text-3xl font-bold mac-text-yellow">{unauthorizedItems.length}건</div>
             </div>
           </div>
 
           {mismatchCount > 0 && (
-            <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+            <div className="p-4 mac-tint-blue border-2 mac-border-blue rounded-lg">
               <div className="flex items-start gap-3">
-                <AlertTriangle className="w-6 h-6 text-blue-600 flex-shrink-0 mt-0.5" />
+                <AlertTriangle className="w-6 h-6 mac-text-blue flex-shrink-0 mt-0.5" />
                 <div className="flex-1">
                   <p className="font-bold text-blue-800 mb-2">불일치 항목 발견</p>
-                  <p className="text-sm text-blue-700">
+                  <p className="text-sm mac-text-blue">
                     {mismatchCount}건의 불일치가 발견되었습니다. 각 항목을 조정하여 재고를 정확하게 맞추세요.
                   </p>
                 </div>
@@ -515,7 +515,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
 
         {/* 미스캔 항목 (있어야 하는데 없음) */}
         {unscannedSystemItems.length > 0 && (
-          <div className="bg-white border-2 border-red-300 rounded-lg p-6">
+          <div className="bg-white border-2 mac-border-red rounded-lg p-6">
             <h3 className="font-bold text-xl mb-4">미스캔 항목 (있어야 하는데 없음)</h3>
             <div className="space-y-3">
               {unscannedSystemItems.map((item) => {
@@ -525,8 +525,8 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                     key={item.id} 
                     className={`border-2 rounded-lg p-4 ${
                       isAdjusted
-                        ? 'bg-green-50 border-green-300'
-                        : 'bg-red-50 border-red-300'
+                        ? 'mac-tint-green mac-border-green'
+                        : 'mac-tint-red mac-border-red'
                     }`}
                   >
                     <div className="flex items-start justify-between mb-2">
@@ -537,18 +537,18 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                         </div>
                       </div>
                       {isAdjusted ? (
-                        <span className="px-3 py-1 bg-green-600 text-white text-xs font-bold rounded flex items-center gap-1">
+                        <span className="px-3 py-1 mac-solid-green text-white text-xs font-bold rounded flex items-center gap-1">
                           <CheckCircle className="w-3 h-3" />
                           조정 완료
                         </span>
                       ) : (
-                        <span className="px-3 py-1 bg-red-600 text-white text-xs font-bold rounded">
+                        <span className="px-3 py-1 mac-solid-red text-white text-xs font-bold rounded">
                           미스캔
                         </span>
                       )}
                     </div>
                     <div className="space-y-3">
-                      <div className="p-3 bg-white border border-red-300 rounded text-sm">
+                      <div className="p-3 bg-white border mac-border-red rounded text-sm">
                         <p className="text-red-800">
                           <strong>상황:</strong> 시스템에 등록되어 있으나 실사 중 스캔되지 않았습니다.
                         </p>
@@ -556,7 +556,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                       {!isAdjusted && (
                         <button
                           onClick={() => handleOpenAdjustment(item, 'dispensing')}
-                          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
+                          className="w-full flex items-center justify-center gap-2 px-4 py-3 mac-solid-blue text-white rounded-lg font-semibold "
                         >
                           <PackageMinus className="w-5 h-5" />
                           출고로 처리
@@ -572,7 +572,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
 
         {/* 비정상 스캔 항목 (없어야 하는데 있음) */}
         {unauthorizedItems.length > 0 && (
-          <div className="bg-white border-2 border-orange-300 rounded-lg p-6">
+          <div className="bg-white border-2 mac-border-yellow rounded-lg p-6">
             <h3 className="font-bold text-xl mb-4">비정상 스캔 항목 (없어야 하는데 있음)</h3>
             <div className="space-y-3">
               {unauthorizedItems.map((item) => {
@@ -582,8 +582,8 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                     key={item.id} 
                     className={`border-2 rounded-lg p-4 ${
                       isAdjusted
-                        ? 'bg-green-50 border-green-300'
-                        : 'bg-orange-50 border-orange-300'
+                        ? 'mac-tint-green mac-border-green'
+                        : 'mac-tint-yellow mac-border-yellow'
                     }`}
                   >
                     <div className="flex items-start justify-between mb-2">
@@ -594,18 +594,18 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                         </div>
                       </div>
                       {isAdjusted ? (
-                        <span className="px-3 py-1 bg-green-600 text-white text-xs font-bold rounded flex items-center gap-1">
+                        <span className="px-3 py-1 mac-solid-green text-white text-xs font-bold rounded flex items-center gap-1">
                           <CheckCircle className="w-3 h-3" />
                           조정 완료
                         </span>
                       ) : (
-                        <span className="px-3 py-1 bg-orange-600 text-white text-xs font-bold rounded">
+                        <span className="px-3 py-1 mac-solid-yellow text-xs font-bold rounded">
                           {item.shouldNotExist ? '출고됨' : '미등록'}
                         </span>
                       )}
                     </div>
                     <div className="space-y-3">
-                      <div className="p-3 bg-white border border-orange-300 rounded text-sm">
+                      <div className="p-3 bg-white border mac-border-yellow rounded text-sm">
                         <p className="text-orange-800">
                           <strong>상황:</strong> {item.shouldNotExist 
                             ? '이미 출고된 약품이 냉장고에서 발견되었습니다.' 
@@ -615,7 +615,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                       {!isAdjusted && (
                         <button
                           onClick={() => handleOpenAdjustment(item, 'receiving')}
-                          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
+                          className="w-full flex items-center justify-center gap-2 px-4 py-3 mac-solid-blue text-white rounded-lg font-semibold "
                         >
                           <PackagePlus className="w-5 h-5" />
                           입고로 등록
@@ -634,7 +634,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
       <div className="bg-white border-t-2 border-gray-200 pt-4">
         <button
           onClick={handleOpenSummaryModal}
-          className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
+          className="w-full flex items-center justify-center gap-2 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg "
         >
           <ClipboardCheck className="w-6 h-6" />
           확정하기
@@ -646,7 +646,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-6">
           <div className="bg-white rounded-lg shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
             {/* 모달 헤더 */}
-            <div className="bg-blue-600 text-white p-6">
+            <div className="mac-solid-blue text-white p-6">
               <h3 className="font-bold text-2xl mb-2">전수 조사 확정</h3>
               <p className="text-blue-100">실사 결과를 최종 확인하고 확정합니다</p>
             </div>
@@ -658,15 +658,15 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                 <h4 className="font-bold text-lg mb-4">실사 결과 요약</h4>
                 <div className="grid grid-cols-3 gap-4">
                   <div className="text-center">
-                    <div className="text-3xl font-bold text-green-600 mb-1">{scannedItems.filter(item => item.isInSystem && !item.shouldNotExist).length}</div>
+                    <div className="text-3xl font-bold mac-text-green mb-1">{scannedItems.filter(item => item.isInSystem && !item.shouldNotExist).length}</div>
                     <div className="text-sm text-gray-600">정상 스캔</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-3xl font-bold text-red-600 mb-1">{mismatchCount}</div>
+                    <div className="text-3xl font-bold mac-text-red mb-1">{mismatchCount}</div>
                     <div className="text-sm text-gray-600">불일치 항목</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-3xl font-bold text-orange-600 mb-1">{unauthorizedItems.length}</div>
+                    <div className="text-3xl font-bold mac-text-yellow mb-1">{unauthorizedItems.length}</div>
                     <div className="text-sm text-gray-600">비정상 스캔</div>
                   </div>
                 </div>
@@ -683,16 +683,16 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                     </div>
                     <div>
                       <span className="text-gray-600">조정 필요:</span>
-                      <span className="font-bold ml-2 text-lg text-red-600">{mismatchCount - adjustedItems.length}건</span>
+                      <span className="font-bold ml-2 text-lg mac-text-red">{mismatchCount - adjustedItems.length}건</span>
                     </div>
                   </div>
                   {adjustedItems.length < mismatchCount && (
-                    <div className="mt-4 p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg">
+                    <div className="mt-4 p-4 mac-tint-yellow border-2 mac-border-yellow rounded-lg">
                       <div className="flex items-start gap-3">
-                        <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                        <AlertTriangle className="w-5 h-5 mac-text-yellow flex-shrink-0 mt-0.5" />
                         <div>
                           <p className="font-bold text-yellow-800 mb-1">경고</p>
-                          <p className="text-sm text-yellow-700">
+                          <p className="text-sm mac-text-yellow">
                             아직 조정하지 않은 불일치 항목이 있습니다. 계속 진행하시겠습니까?
                           </p>
                         </div>
@@ -726,7 +726,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
               </div>
 
               {/* 확인 체크박스 */}
-              <div className="bg-blue-50 border-2 border-blue-300 rounded-lg p-6">
+              <div className="mac-tint-blue border-2 mac-border-blue rounded-lg p-6">
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -749,14 +749,14 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
             <div className="p-6 border-t-2 border-gray-200 flex gap-3">
               <button
                 onClick={() => setShowSummaryModal(false)}
-                className="flex-1 px-6 py-3 bg-gray-200 text-gray-800 rounded-lg font-semibold hover:bg-gray-300"
+                className="flex-1 px-6 py-3 bg-gray-200 text-gray-800 rounded-lg font-semibold "
               >
                 취소
               </button>
               <button
                 onClick={handleConfirm}
                 disabled={!confirmationChecked}
-                className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+                className="flex-1 flex items-center justify-center gap-2 px-6 py-3 mac-solid-blue text-white rounded-lg font-semibold  disabled:bg-gray-300 disabled:cursor-not-allowed"
               >
                 <CreditCard className="w-5 h-5" />
                 카드 태깅하고 확정
@@ -771,7 +771,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-6">
           <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
             {/* 모달 헤더 */}
-            <div className="bg-blue-600 text-white p-6 flex items-center justify-between">
+            <div className="mac-solid-blue text-white p-6 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 {adjustmentModal.type === 'receiving' ? (
                   <PackagePlus className="w-8 h-8" />
@@ -787,7 +787,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
               </div>
               <button
                 onClick={() => setAdjustmentModal(null)}
-                className="p-2 hover:bg-blue-700 rounded-full transition-colors"
+                className="p-2  rounded-full transition-colors"
               >
                 <X className="w-6 h-6" />
               </button>
@@ -834,7 +834,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                     <button
                       onClick={handleAdjustmentScan}
                       disabled={isAdjustmentScanning}
-                      className="px-6 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300"
+                      className="px-6 py-2 mac-solid-blue text-white rounded-lg font-semibold  disabled:bg-gray-300"
                     >
                       스캔
                     </button>
@@ -859,7 +859,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
               </div>
 
               {/* 안내 */}
-              <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+              <div className="p-4 mac-tint-blue border-2 mac-border-blue rounded-lg">
                 <p className="text-sm text-blue-800">
                   <strong>안내:</strong> {adjustmentModal.type === 'receiving' ? '입고' : '출고'} 조정 후 실사 세션이 종료되면 자동으로 재고에 반영됩니다.
                 </p>
@@ -870,14 +870,14 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
             <div className="p-6 border-t-2 border-gray-200 flex gap-3">
               <button
                 onClick={() => setAdjustmentModal(null)}
-                className="flex-1 px-6 py-3 bg-gray-200 text-gray-800 rounded-lg font-semibold hover:bg-gray-300"
+                className="flex-1 px-6 py-3 bg-gray-200 text-gray-800 rounded-lg font-semibold "
               >
                 취소
               </button>
               <button
                 onClick={handleConfirmAdjustment}
                 disabled={!adjustmentQuantity}
-                className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+                className="flex-1 px-6 py-3 mac-solid-blue text-white rounded-lg font-semibold  disabled:bg-gray-300 disabled:cursor-not-allowed"
               >
                 조정 확인
               </button>

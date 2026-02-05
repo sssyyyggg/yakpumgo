@@ -25,8 +25,8 @@ export function SessionCompleteModal({ isOpen, sessionType, onContinue, onComple
         {/* 헤더 */}
         <div className="p-6 border-b-2 border-gray-200">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-green-100 rounded-lg">
-              <CheckCircle className="w-8 h-8 text-green-600" />
+            <div className="p-2 mac-tint-green rounded-lg">
+              <CheckCircle className="w-8 h-8 mac-text-green" />
             </div>
             <div>
               <h2 className="text-2xl font-bold">{sessionType} 세션 완료</h2>
@@ -41,9 +41,9 @@ export function SessionCompleteModal({ isOpen, sessionType, onContinue, onComple
             업무를 계속 진행하시겠습니까?
           </p>
           <div className="space-y-3">
-            <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+            <div className="p-4 mac-tint-blue border mac-border-blue rounded-lg">
               <p className="font-semibold text-blue-800 mb-1">업무 계속 진행</p>
-              <p className="text-sm text-blue-700">홈 화면으로 이동하여 다른 업무를 시작합니다.</p>
+              <p className="text-sm mac-text-blue">홈 화면으로 이동하여 다른 업무를 시작합니다.</p>
             </div>
             <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg">
               <p className="font-semibold text-gray-800 mb-1">업무 완료</p>
@@ -56,13 +56,13 @@ export function SessionCompleteModal({ isOpen, sessionType, onContinue, onComple
         <div className="flex gap-4">
           <button
             onClick={handleComplete}
-            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
+            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg "
           >
             업무 완료
           </button>
           <button
             onClick={handleContinue}
-            className="flex-1 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
+            className="flex-1 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg "
           >
             계속 진행
           </button>

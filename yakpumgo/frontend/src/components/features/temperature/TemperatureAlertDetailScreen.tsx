@@ -162,17 +162,17 @@ export function TemperatureAlertDetailScreen() {
     const level = ui?.level ?? "warning";
     if (level === "danger") {
       return {
-        bg: "bg-red-50",
-        border: "border-red-300",
+        bg: "mac-tint-red",
+        border: "mac-border-red",
         text: "text-red-800",
-        iconBg: "bg-red-600",
+        iconBg: "mac-solid-red",
       };
     }
     return {
-      bg: "bg-yellow-50",
-      border: "border-yellow-300",
+      bg: "mac-tint-yellow",
+      border: "mac-border-yellow",
       text: "text-yellow-800",
-      iconBg: "bg-yellow-500",
+      iconBg: "mac-solid-yellow",
     };
   }, [ui?.level]);
 
@@ -239,7 +239,7 @@ export function TemperatureAlertDetailScreen() {
   if (detailQuery.isLoading) return <div className="p-6">로딩중...</div>;
   if (detailQuery.isError || !ui) {
     return (
-      <div className="p-6 text-red-600">
+      <div className="p-6 mac-text-red">
         이벤트 정보를 불러오지 못했습니다.
         <button className="ml-3 underline" onClick={() => navigate(-1)}>
           뒤로
@@ -297,14 +297,14 @@ export function TemperatureAlertDetailScreen() {
 
             <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
               <h3 className="font-bold text-lg mb-3">원인</h3>
-              <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+              <div className="mac-tint-blue border-2 mac-border-blue rounded-lg p-4">
                 <p className="font-bold text-xl text-blue-800">{cause}</p>
               </div>
             </div>
 
             <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
               <h3 className="font-bold text-lg mb-3">조치 내용</h3>
-              <div className="bg-green-50 border-2 border-green-200 rounded-lg p-4">
+              <div className="mac-tint-green border-2 mac-border-green rounded-lg p-4">
                 <p className="font-bold text-xl text-green-800">{action}</p>
               </div>
             </div>
@@ -315,9 +315,9 @@ export function TemperatureAlertDetailScreen() {
                 {checkedItems.map((item) => (
                   <div
                     key={item}
-                    className="flex items-start gap-2 p-3 bg-green-50 border-2 border-green-200 rounded-lg"
+                    className="flex items-start gap-2 p-3 mac-tint-green border-2 mac-border-green rounded-lg"
                   >
-                    <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+                    <CheckCircle className="w-5 h-5 mac-text-green flex-shrink-0 mt-0.5" />
                     <span className="font-semibold">{item}</span>
                   </div>
                 ))}
@@ -337,8 +337,8 @@ export function TemperatureAlertDetailScreen() {
               <label
                 className={`flex items-start gap-3 cursor-pointer p-4 border-2 rounded-lg ${
                   !isConfirmed
-                    ? "border-blue-300 bg-blue-50"
-                    : "border-green-300 bg-green-50"
+                    ? "mac-border-blue mac-tint-blue"
+                    : "mac-border-green mac-tint-green"
                 }`}
               >
                 <input
@@ -363,7 +363,7 @@ export function TemperatureAlertDetailScreen() {
             <button
               onClick={() => setScreenState("input")}
               disabled={confirming}
-              className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100 disabled:bg-gray-200 disabled:cursor-not-allowed"
+              className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg  disabled:bg-gray-200 disabled:cursor-not-allowed"
             >
               이전
             </button>
@@ -381,7 +381,7 @@ export function TemperatureAlertDetailScreen() {
                 setConfirmOpen(true);
               }}
               disabled={!isConfirmed || confirming}
-              className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+              className="flex-1 flex items-center justify-center gap-2 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg  disabled:bg-gray-300 disabled:cursor-not-allowed"
             >
               <CheckCircle className="w-6 h-6" />
               확정
@@ -489,7 +489,7 @@ export function TemperatureAlertDetailScreen() {
             <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
               <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5" />
-                원인 선택 <span className="text-red-600">*</span>
+                원인 선택 <span className="mac-text-red">*</span>
               </h3>
               <div className="grid grid-cols-3 gap-3">
                 {causes.map((c) => (
@@ -501,21 +501,21 @@ export function TemperatureAlertDetailScreen() {
                     }}
                     className={`px-4 py-3 rounded-lg font-semibold text-lg transition-all ${
                       cause === c
-                        ? "bg-blue-600 text-white border-2 border-blue-600"
-                        : "bg-white border-2 border-gray-300 hover:border-blue-400"
+                        ? "mac-solid-blue text-white border-2 mac-border-blue"
+                        : "bg-white border-2 border-gray-300 "
                     }`}
                   >
                     {c}
                   </button>
                 ))}
               </div>
-              {errors.cause && <p className="mt-2 text-sm text-red-600">{errors.cause}</p>}
+              {errors.cause && <p className="mt-2 text-sm mac-text-red">{errors.cause}</p>}
             </div>
 
             <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
               <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
                 <CheckCircle className="w-5 h-5" />
-                조치 내용 <span className="text-red-600">*</span>
+                조치 내용 <span className="mac-text-red">*</span>
               </h3>
               <div className="grid grid-cols-3 gap-3">
                 {actions.map((a) => (
@@ -527,21 +527,21 @@ export function TemperatureAlertDetailScreen() {
                     }}
                     className={`px-4 py-3 rounded-lg font-semibold text-lg transition-all ${
                       action === a
-                        ? "bg-green-600 text-white border-2 border-green-600"
-                        : "bg-white border-2 border-gray-300 hover:border-green-400"
+                        ? "mac-solid-green text-white border-2 mac-border-green"
+                        : "bg-white border-2 border-gray-300 "
                     }`}
                   >
                     {a}
                   </button>
                 ))}
               </div>
-              {errors.action && <p className="mt-2 text-sm text-red-600">{errors.action}</p>}
+              {errors.action && <p className="mt-2 text-sm mac-text-red">{errors.action}</p>}
             </div>
 
             <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
               <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
                 <Clock className="w-5 h-5" />
-                점검 체크리스트 <span className="text-red-600">*</span>
+                점검 체크리스트 <span className="mac-text-red">*</span>
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {checklistItems.map((item) => (
@@ -549,8 +549,8 @@ export function TemperatureAlertDetailScreen() {
                     key={item}
                     className={`flex items-start gap-3 p-3 border-2 rounded-lg cursor-pointer transition-all h-full ${
                       checkedItems.includes(item)
-                        ? "border-green-500 bg-green-50"
-                        : "border-gray-300 hover:border-gray-400"
+                        ? "mac-border-green mac-tint-green"
+                        : "border-gray-300 "
                     }`}
                   >
                     <input
@@ -567,7 +567,7 @@ export function TemperatureAlertDetailScreen() {
                 ))}
               </div>
               {errors.checklist && (
-                <p className="mt-2 text-sm text-red-600">{errors.checklist}</p>
+                <p className="mt-2 text-sm mac-text-red">{errors.checklist}</p>
               )}
             </div>
 
@@ -579,13 +579,13 @@ export function TemperatureAlertDetailScreen() {
         <div className="bg-white border-t-2 border-gray-200 pt-4 mt-6 flex gap-4">
           <button
             onClick={handleCancel}
-            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
+            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg "
           >
             취소
           </button>
           <button
             onClick={handleNext}
-            className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
+            className="flex-1 flex items-center justify-center gap-2 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg "
           >
             <CheckCircle className="w-6 h-6" />
             다음

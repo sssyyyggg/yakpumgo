@@ -48,7 +48,7 @@ export function HomeScreen() {
       {!isSummaryOpen && (
         <button
           onClick={() => setIsSummaryOpen(true)}
-          className="fixed top-24 right-6 flex items-center gap-2 px-4 py-3 bg-white border-2 border-gray-300 rounded-lg shadow-lg hover:bg-gray-100 transition-colors font-semibold"
+          className="fixed top-24 right-6 flex items-center gap-2 px-4 py-3 bg-white border-2 border-gray-300 rounded-lg shadow-lg  transition-colors font-semibold"
           title="현재 상태 보기"
         >
           <AreaChart className="w-5 h-5" />
@@ -67,7 +67,7 @@ export function HomeScreen() {
           >
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold">현재 상태 요약</h3>
-              <button onClick={() => setIsSummaryOpen(false)} className="p-2 hover:bg-gray-200 rounded-full">
+              <button onClick={() => setIsSummaryOpen(false)} className="p-2  rounded-full">
                 <X className="w-6 h-6" />
               </button>
             </div>

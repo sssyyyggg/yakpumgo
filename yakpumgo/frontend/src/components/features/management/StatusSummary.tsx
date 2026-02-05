@@ -28,10 +28,10 @@ export function StatusSummary({
     if (isLoading) return <Skeleton className="h-28 w-full" />;
 
     const borderColor =
-      status === "danger" ? "border-red-300" : status === "warning" ? "border-yellow-300" : "border-gray-200";
+      status === "danger" ? "mac-border-red" : status === "warning" ? "mac-border-yellow" : "border-gray-200";
 
     const bgColor =
-      status === "danger" ? "bg-red-50" : status === "warning" ? "bg-yellow-50" : "bg-white";
+      status === "danger" ? "mac-tint-red" : status === "warning" ? "mac-tint-yellow" : "bg-white";
 
     return (
       <div className={`border-2 ${borderColor} ${bgColor} rounded-lg p-6`}>
@@ -39,9 +39,9 @@ export function StatusSummary({
           <Icon
             className={`w-6 h-6 ${
               status === "danger"
-                ? "text-red-600"
+                ? "mac-text-red"
                 : status === "warning"
-                ? "text-yellow-600"
+                ? "mac-text-yellow"
                 : "text-gray-600"
             }`}
           />
@@ -49,7 +49,7 @@ export function StatusSummary({
           {typeof value === "number" && value > 0 && status !== "normal" && (
             <span
               className={`px-2 py-1 rounded text-xs font-bold ${
-                status === "danger" ? "bg-red-600 text-white" : "bg-yellow-600 text-white"
+                status === "danger" ? "mac-solid-red text-white" : "mac-solid-yellow"
               }`}
             >
               주의
@@ -62,9 +62,9 @@ export function StatusSummary({
         <div
           className={`text-3xl font-bold ${
             status === "danger"
-              ? "text-red-700"
+              ? "mac-text-red"
               : status === "warning"
-              ? "text-yellow-700"
+              ? "mac-text-yellow"
               : "text-gray-900"
           }`}
         >

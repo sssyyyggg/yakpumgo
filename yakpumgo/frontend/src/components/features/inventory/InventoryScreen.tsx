@@ -151,7 +151,7 @@ export function InventoryScreen() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
+            className="p-2 bg-white border-2 border-gray-300 rounded-lg   transition-colors"
           >
             <ArrowLeft className="w-6 h-6 text-gray-700" />
           </button>
@@ -172,26 +172,26 @@ export function InventoryScreen() {
                   if (e.key === "Enter") handleApply();
                 }}
                 placeholder="약품명으로 검색하세요"
-                className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:mac-border-blue"
               />
             </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={handleApply}
-                className="flex items-center gap-2 px-4 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
+                className="flex items-center gap-2 px-4 py-3 mac-solid-blue text-white rounded-lg font-semibold "
               >
                 <Search className="w-4 h-4" />
                 검색
               </button>
               <button
                 onClick={handleShowAll}
-                className="px-4 py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200"
+                className="px-4 py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold "
               >
                 전체 보기
               </button>
               <button
                 onClick={handleClear}
-                className="px-4 py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold hover:bg-gray-200"
+                className="px-4 py-3 bg-gray-100 text-gray-700 rounded-lg font-semibold "
               >
                 초기화
               </button>
@@ -202,8 +202,8 @@ export function InventoryScreen() {
               onClick={() => toggleFilter("disposalPending")}
               className={`px-3 py-2 rounded-lg border-2 font-semibold transition-colors ${
                 filters.disposalPending
-                  ? "bg-red-100 border-red-300 text-red-700"
-                  : "bg-white border-gray-300 text-gray-700 hover:border-red-300"
+                  ? "mac-tint-red mac-border-red mac-text-red"
+                  : "bg-white border-gray-300 text-gray-700 "
               }`}
             >
               {FILTER_LABELS.disposalPending}
@@ -212,8 +212,8 @@ export function InventoryScreen() {
               onClick={() => toggleFilter("narcotic")}
               className={`px-3 py-2 rounded-lg border-2 font-semibold transition-colors ${
                 filters.narcotic
-                  ? "bg-red-100 border-red-300 text-red-700"
-                  : "bg-white border-gray-300 text-gray-700 hover:border-red-300"
+                  ? "mac-tint-red mac-border-red mac-text-red"
+                  : "bg-white border-gray-300 text-gray-700 "
               }`}
             >
               {FILTER_LABELS.narcotic}
@@ -222,8 +222,8 @@ export function InventoryScreen() {
               onClick={() => toggleFilter("opened")}
               className={`px-3 py-2 rounded-lg border-2 font-semibold transition-colors ${
                 filters.opened
-                  ? "bg-yellow-100 border-yellow-300 text-yellow-800"
-                  : "bg-white border-gray-300 text-gray-700 hover:border-yellow-300"
+                  ? "mac-tint-yellow mac-border-yellow text-yellow-800"
+                  : "bg-white border-gray-300 text-gray-700 "
               }`}
             >
               {FILTER_LABELS.opened}
@@ -241,7 +241,7 @@ export function InventoryScreen() {
         )}
 
         {listState === "error" && (
-          <div className="bg-red-50 border-2 border-red-200 rounded-lg p-6 text-red-700">
+          <div className="mac-tint-red border-2 mac-border-red rounded-lg p-6 mac-text-red">
             <p className="font-bold mb-2">재고 정보를 불러올 수 없습니다.</p>
             <p className="text-sm">잠시 후 다시 시도해주세요.</p>
           </div>
@@ -263,7 +263,7 @@ export function InventoryScreen() {
               return (
                 <div
                   key={`${item.item_id}-${item.expires_at ?? "none"}-${item.remaining_value ?? "na"}`}
-                  className="bg-white border-2 border-gray-200 rounded-lg p-3 shadow-sm hover:shadow-md transition-all"
+                  className="bg-white border-2 border-gray-200 rounded-lg p-3 shadow-sm  transition-all"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -271,7 +271,7 @@ export function InventoryScreen() {
                       <p className="text-xs text-gray-500 mt-1">단위: {item.unit ?? "-"}</p>
                     </div>
                     {item.is_controlled && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-[10px] font-bold rounded">
+                      <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-[10px] font-bold rounded">
                         <Shield className="w-3 h-3" />
                         특별관리
                       </span>
@@ -283,7 +283,7 @@ export function InventoryScreen() {
                       {methodLabels.map((label) => (
                         <span
                           key={label}
-                          className="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-700 text-[10px] font-bold rounded"
+                          className="inline-flex items-center px-2 py-1 mac-tint-blue mac-text-blue text-[10px] font-bold rounded"
                         >
                           {label}
                         </span>

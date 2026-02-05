@@ -11,12 +11,12 @@ function ManagementButton({ icon: Icon, label, onClick }: ManagementButtonProps)
   return (
     <button
       onClick={onClick}
-      className="flex flex-col items-center justify-center p-8 bg-white border-2 border-gray-300 rounded-lg hover:border-blue-500 hover:shadow-lg transition-all group"
+      className="flex flex-col items-center justify-center p-8 bg-white border-2 border-gray-300 rounded-lg   transition-all group"
     >
-      <div className="p-4 bg-gray-100 rounded-lg mb-3 group-hover:bg-blue-100 transition-colors">
-        <Icon className="w-12 h-12 text-gray-600 group-hover:text-blue-600 transition-colors" />
+      <div className="p-4 bg-gray-100 rounded-lg mb-3 transition-colors">
+        <Icon className="w-12 h-12 text-gray-600 transition-colors" />
       </div>
-      <span className="font-bold text-lg text-gray-700 group-hover:text-blue-600 transition-colors">
+      <span className="font-bold text-lg text-gray-700 transition-colors">
         {label}
       </span>
     </button>
@@ -33,7 +33,7 @@ export function ManagementScreen() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="p-2 hover:bg-gray-200 rounded-lg transition-colors"
+            className="p-2  rounded-lg transition-colors"
           >
             <ArrowLeft className="w-6 h-6 text-gray-600" />
           </button>

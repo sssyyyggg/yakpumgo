@@ -99,14 +99,14 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
         {/* 헤더 */}
         <div className="flex items-center justify-between p-6 border-b-2 border-gray-200">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-red-100 rounded-lg">
-              <Trash2 className="w-6 h-6 text-red-600" />
+            <div className="p-2 mac-tint-red rounded-lg">
+              <Trash2 className="w-6 h-6 mac-text-red" />
             </div>
             <h2 className="text-2xl font-bold">폐기 처리</h2>
           </div>
           <button
             onClick={handleCancel}
-            className="p-2 hover:bg-gray-100 rounded"
+            className="p-2  rounded"
             disabled={isTagging}
           >
             <X className="w-6 h-6" />
@@ -117,7 +117,7 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
         {isTagging && (
           <div className="absolute inset-0 bg-white bg-opacity-95 flex items-center justify-center z-10 rounded-lg">
             <div className="text-center">
-              <CreditCard className="w-16 h-16 mx-auto mb-4 text-blue-600 animate-pulse" />
+              <CreditCard className="w-16 h-16 mx-auto mb-4 mac-text-blue animate-pulse" />
               <p className="text-xl font-bold mb-2">카드를 태깅해주세요</p>
               <p className="text-gray-600">처리자 인증을 위해 RFID 카드를 태깅하세요</p>
             </div>
@@ -125,9 +125,9 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
         )}
 
         {/* 약품 정보 */}
-        <div className="p-6 bg-red-50 border-b-2 border-red-200">
+        <div className="p-6 mac-tint-red border-b-2 mac-border-red">
           <h3 className="font-bold text-lg mb-3">폐기 대상 약품</h3>
-          <div className="bg-white border-2 border-red-300 rounded-lg p-4">
+          <div className="bg-white border-2 mac-border-red rounded-lg p-4">
             <div className="flex items-start justify-between mb-3">
               <div>
                 <h4 className="font-bold text-xl mb-2">{item.medicineName}</h4>
@@ -138,7 +138,7 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
                   </div>
                   <div>
                     <span className="text-gray-600">유효기한:</span>
-                    <span className="font-semibold ml-2 text-red-600">{item.expiryDate} (경과)</span>
+                    <span className="font-semibold ml-2 mac-text-red">{item.expiryDate} (경과)</span>
                   </div>
                   {item.lotNumber && (
                     <div>
@@ -149,8 +149,8 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
                 </div>
               </div>
             </div>
-            <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded">
-              <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 p-3 mac-tint-red border mac-border-red rounded">
+              <AlertCircle className="w-5 h-5 mac-text-red flex-shrink-0 mt-0.5" />
               <p className="text-sm text-red-800">
                 <strong>유효기한 경과:</strong> 이 약품은 유효기한이 경과하여 즉시 폐기 처리가 필요합니다.
               </p>
@@ -164,13 +164,13 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
           <div>
             <label className="block mb-2">
               <span className="font-semibold text-lg">폐기 사유</span>
-              <span className="text-red-600 ml-1">*</span>
+              <span className="mac-text-red ml-1">*</span>
             </label>
             <select
               value={formData.reason}
               onChange={(e) => handleChange('reason', e.target.value)}
               className={`w-full px-4 py-3 border-2 rounded-lg text-lg ${
-                errors.reason ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                errors.reason ? 'mac-border-red mac-tint-red' : 'border-gray-300'
               }`}
             >
               <option value="">사유 선택</option>
@@ -181,7 +181,7 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
               ))}
             </select>
             {errors.reason && (
-              <p className="mt-2 text-sm text-red-600">{errors.reason}</p>
+              <p className="mt-2 text-sm mac-text-red">{errors.reason}</p>
             )}
           </div>
 
@@ -204,7 +204,7 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
           <div>
             <label
               className={`flex items-start gap-3 cursor-pointer p-4 border-2 rounded-lg ${
-                errors.confirmed ? 'border-red-300 bg-red-50' : 'border-gray-300 bg-gray-50'
+                errors.confirmed ? 'mac-border-red mac-tint-red' : 'border-gray-300 bg-gray-50'
               }`}
             >
               <input
@@ -218,21 +218,21 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
               </span>
             </label>
             {errors.confirmed && (
-              <p className="mt-2 text-sm text-red-600">{errors.confirmed}</p>
+              <p className="mt-2 text-sm mac-text-red">{errors.confirmed}</p>
             )}
           </div>
         </div>
 
         {/* 안내 문구 */}
         <div className="px-6 pb-6">
-          <div className="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-4">
+          <div className="mac-tint-yellow border-2 mac-border-yellow rounded-lg p-4">
             <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              <AlertCircle className="w-5 h-5 mac-text-yellow flex-shrink-0 mt-0.5" />
               <div>
                 <p className="font-semibold text-yellow-800 mb-1">
                   폐기 처리 후 카드 태깅이 필요합니다
                 </p>
-                <p className="text-sm text-yellow-700">
+                <p className="text-sm mac-text-yellow">
                   폐기 확정 버튼 클릭 후 RFID 카드를 태깅하여 처리자를 인증해주세요.
                 </p>
               </div>
@@ -245,14 +245,14 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
           <button
             onClick={handleCancel}
             disabled={isTagging}
-            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100 disabled:bg-gray-200 disabled:cursor-not-allowed"
+            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg  disabled:bg-gray-200 disabled:cursor-not-allowed"
           >
             취소
           </button>
           <button
             onClick={handleConfirm}
             disabled={isTagging}
-            className="flex-1 px-6 py-4 bg-red-600 text-white rounded-lg font-bold text-lg hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+            className="flex-1 px-6 py-4 mac-solid-red text-white rounded-lg font-bold text-lg  disabled:bg-gray-300 disabled:cursor-not-allowed"
           >
             폐기 확정
           </button>

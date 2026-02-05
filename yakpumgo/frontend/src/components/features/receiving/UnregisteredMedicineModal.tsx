@@ -111,16 +111,16 @@ export function UnregisteredMedicineModal({ isOpen, onClose, onSubmit }: Unregis
           <h2 className="text-2xl font-bold">리스트에 없는 약품 등록</h2>
           <button
             onClick={handleCancel}
-            className="p-2 hover:bg-gray-100 rounded"
+            className="p-2  rounded"
           >
             <X className="w-6 h-6" />
           </button>
         </div>
 
         {/* 안내 문구 */}
-        <div className="p-6 bg-blue-50 border-b-2 border-blue-200">
+        <div className="p-6 mac-tint-blue border-b-2 mac-border-blue">
           <div className="flex items-start gap-3">
-            <AlertCircle className="w-6 h-6 text-blue-600 flex-shrink-0 mt-0.5" />
+            <AlertCircle className="w-6 h-6 mac-text-blue flex-shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-lg mb-2">리스트에 없는 약품입니다. 임시 등록이 필요합니다.</p>
               <p className="text-sm text-gray-700">
@@ -136,7 +136,7 @@ export function UnregisteredMedicineModal({ isOpen, onClose, onSubmit }: Unregis
           <div>
             <label className="block mb-2">
               <span className="font-semibold text-lg">임시 약품명</span>
-              <span className="text-red-600 ml-1">*</span>
+              <span className="mac-text-red ml-1">*</span>
             </label>
             <input
               type="text"
@@ -144,11 +144,11 @@ export function UnregisteredMedicineModal({ isOpen, onClose, onSubmit }: Unregis
               onChange={(e) => handleChange('tempName', e.target.value)}
               placeholder="약품명을 입력하세요"
               className={`w-full px-4 py-3 border-2 rounded-lg text-lg ${
-                errors.tempName ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                errors.tempName ? 'mac-border-red mac-tint-red' : 'border-gray-300'
               }`}
             />
             {errors.tempName && (
-              <p className="mt-2 text-sm text-red-600">{errors.tempName}</p>
+              <p className="mt-2 text-sm mac-text-red">{errors.tempName}</p>
             )}
           </div>
 
@@ -156,13 +156,13 @@ export function UnregisteredMedicineModal({ isOpen, onClose, onSubmit }: Unregis
           <div>
             <label className="block mb-2">
               <span className="font-semibold text-lg">분류</span>
-              <span className="text-red-600 ml-1">*</span>
+              <span className="mac-text-red ml-1">*</span>
             </label>
             <select
               value={formData.category}
               onChange={(e) => handleChange('category', e.target.value)}
               className={`w-full px-4 py-3 border-2 rounded-lg text-lg ${
-                errors.category ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                errors.category ? 'mac-border-red mac-tint-red' : 'border-gray-300'
               }`}
             >
               <option value="">분류 선택</option>
@@ -173,7 +173,7 @@ export function UnregisteredMedicineModal({ isOpen, onClose, onSubmit }: Unregis
               ))}
             </select>
             {errors.category && (
-              <p className="mt-2 text-sm text-red-600">{errors.category}</p>
+              <p className="mt-2 text-sm mac-text-red">{errors.category}</p>
             )}
           </div>
 
@@ -237,7 +237,7 @@ export function UnregisteredMedicineModal({ isOpen, onClose, onSubmit }: Unregis
               <span className="text-gray-600 font-semibold">°C</span>
             </div>
             {errors.temp && (
-              <p className="mt-2 text-sm text-red-600">{errors.temp}</p>
+              <p className="mt-2 text-sm mac-text-red">{errors.temp}</p>
             )}
             <p className="mt-2 text-sm text-gray-600">
               냉장 보관 약품의 일반적인 온도 범위는 2~8°C입니다.
@@ -247,9 +247,9 @@ export function UnregisteredMedicineModal({ isOpen, onClose, onSubmit }: Unregis
 
         {/* 주의 문구 */}
         <div className="px-6 pb-6">
-          <div className="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-4">
+          <div className="mac-tint-yellow border-2 mac-border-yellow rounded-lg p-4">
             <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              <AlertCircle className="w-5 h-5 mac-text-yellow flex-shrink-0 mt-0.5" />
               <p className="font-semibold text-yellow-800">
                 임시 등록 약품은 관리자 승인 대상입니다.
               </p>
@@ -261,13 +261,13 @@ export function UnregisteredMedicineModal({ isOpen, onClose, onSubmit }: Unregis
         <div className="flex gap-4 p-6 border-t-2 border-gray-200 bg-gray-50">
           <button
             onClick={handleCancel}
-            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
+            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg "
           >
             취소
           </button>
           <button
             onClick={handleSubmit}
-            className="flex-1 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
+            className="flex-1 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg "
           >
             임시 등록
           </button>

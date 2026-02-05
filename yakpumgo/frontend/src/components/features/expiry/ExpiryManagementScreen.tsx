@@ -102,8 +102,8 @@ export function ExpiryManagementScreen() {
       key={item.id}
       className={`bg-white border-2 rounded-lg p-4 ${
         item.isExpired
-          ? 'border-red-400 bg-red-50'
-          : 'border-orange-400 bg-orange-50'
+          ? 'mac-border-red mac-tint-red'
+          : 'mac-border-yellow mac-tint-yellow'
       }`}
     >
       <div className="flex items-start justify-between">
@@ -113,19 +113,19 @@ export function ExpiryManagementScreen() {
             <h4 className="font-bold text-lg">{item.medicineName}</h4>
 
             {item.isExpired ? (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
+              <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-xs font-bold rounded">
                 <AlertTriangle className="w-3 h-3" />
                 유효기한 경과
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-500 text-white text-xs font-bold rounded">
+              <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-yellow text-xs font-bold rounded">
                 <AlertTriangle className="w-3 h-3" />
                 유효기한 임박
               </span>
             )}
 
             {item.isNarcotic && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
+              <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-xs font-bold rounded">
                 향정
               </span>
             )}
@@ -140,7 +140,7 @@ export function ExpiryManagementScreen() {
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-gray-500" />
               <span className="text-gray-600">유효기한:</span>
-              <span className={`font-semibold ${item.isExpired ? 'text-red-600' : 'text-orange-600'}`}>
+              <span className={`font-semibold ${item.isExpired ? 'mac-text-red' : 'mac-text-yellow'}`}>
                 {item.expiryDate}
               </span>
             </div>
@@ -162,8 +162,8 @@ export function ExpiryManagementScreen() {
           {/* 일수 표시 */}
           <div className={`inline-block px-3 py-1 rounded text-sm font-semibold ${
             item.isExpired
-              ? 'bg-red-100 text-red-800'
-              : 'bg-orange-100 text-orange-800'
+              ? 'mac-tint-red text-red-800'
+              : 'mac-tint-yellow text-orange-800'
           }`}>
             {item.isExpired
               ? `${Math.abs(item.daysUntilExpiry || 0)}일 경과`
@@ -177,7 +177,7 @@ export function ExpiryManagementScreen() {
           <div className="ml-4">
             <button
               onClick={() => handleDispose(item)}
-              className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded font-semibold"
+              className="flex items-center gap-2 px-4 py-2 mac-solid-red  text-white rounded font-semibold"
             >
               <Trash2 className="w-4 h-4" />
               폐기
@@ -193,8 +193,8 @@ export function ExpiryManagementScreen() {
       {/* 상단 헤더 */}
       <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4 mb-6">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-orange-100 rounded-lg">
-            <Calendar className="w-8 h-8 text-orange-600" />
+          <div className="p-2 mac-tint-yellow rounded-lg">
+            <Calendar className="w-8 h-8 mac-text-yellow" />
           </div>
           <div>
             <h2 className="font-bold text-xl mb-1">유효기한 관리</h2>
@@ -206,15 +206,15 @@ export function ExpiryManagementScreen() {
       {/* 상태 배너 */}
       <div className="grid grid-cols-1 gap-4 mb-6 flex-shrink-0">
 
-        <div className="bg-red-50 border-2 border-red-300 rounded-lg p-6">
+        <div className="mac-tint-red border-2 mac-border-red rounded-lg p-6">
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-gray-600 mb-1">유효기한 경과</div>
-              <div className="text-4xl font-bold text-red-600">{expiredItems.length}건</div>
+              <div className="text-4xl font-bold mac-text-red">{expiredItems.length}건</div>
               <div className="text-xs text-gray-600 mt-1">즉시 폐기 필요</div>
             </div>
-            <div className="p-3 bg-red-100 rounded-lg">
-              <Package className="w-12 h-12 text-red-600" />
+            <div className="p-3 mac-tint-red rounded-lg">
+              <Package className="w-12 h-12 mac-text-red" />
             </div>
           </div>
         </div>
@@ -226,8 +226,8 @@ export function ExpiryManagementScreen() {
         {expiredItems.length > 0 && (
           <div className="mb-6">
             <div className="flex items-center gap-2 mb-3">
-              <h3 className="text-lg font-bold text-red-600">유효기한 경과 ({expiredItems.length}건)</h3>
-              <span className="text-sm text-red-600">- 즉시 폐기 처리 필요</span>
+              <h3 className="text-lg font-bold mac-text-red">유효기한 경과 ({expiredItems.length}건)</h3>
+              <span className="text-sm mac-text-red">- 즉시 폐기 처리 필요</span>
             </div>
             <div className="space-y-3">
               {expiredItems.map(item => renderItemCard(item))}
@@ -238,8 +238,8 @@ export function ExpiryManagementScreen() {
         {/* 임박한 약품 섹션 */}
         <div>
           <div className="flex items-center gap-2 mb-3">
-            <h3 className="text-lg font-bold text-orange-600">유효기한 임박 ({warningItems.length}건)</h3>
-            <span className="text-sm text-orange-600">- 우선 사용 권장</span>
+            <h3 className="text-lg font-bold mac-text-yellow">유효기한 임박 ({warningItems.length}건)</h3>
+            <span className="text-sm mac-text-yellow">- 우선 사용 권장</span>
           </div>
           {warningItems.length === 0 ? (
             <div className="text-center py-12">
@@ -255,9 +255,9 @@ export function ExpiryManagementScreen() {
       </div>
 
       {/* 하단 안내 */}
-      <div className="mt-6 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg flex-shrink-0">
+      <div className="mt-6 p-4 mac-tint-blue border-2 mac-border-blue rounded-lg flex-shrink-0">
         <div className="flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+          <AlertTriangle className="w-5 h-5 mac-text-blue flex-shrink-0 mt-0.5" />
           <div className="text-sm text-blue-800">
             <strong>안내:</strong> 유효기한이 경과된 약품은 즉시 폐기 처리해야 합니다. 
             임박한 약품은 우선 출고 대상으로 관리되며, FIFO(선입선출) 원칙에 따라 자동으로 우선순위가 부여됩니다.

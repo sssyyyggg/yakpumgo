@@ -63,8 +63,8 @@ export function DispensingDisposalModal({
       <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         <div className="p-6 border-b-2 border-gray-200">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-red-100 rounded-lg">
-              <Trash2 className="w-8 h-8 text-red-600" />
+            <div className="p-2 mac-tint-red rounded-lg">
+              <Trash2 className="w-8 h-8 mac-text-red" />
             </div>
             <div>
               <h2 className="text-2xl font-bold">폐기 처리</h2>
@@ -73,7 +73,7 @@ export function DispensingDisposalModal({
           </div>
         </div>
 
-        <div className="p-6 border-b-2 border-gray-200 bg-red-50">
+        <div className="p-6 border-b-2 border-gray-200 mac-tint-red">
           <div className="flex items-start justify-between">
             <div>
               <h4 className="font-bold text-xl mb-2">{item.item_name}</h4>
@@ -95,7 +95,7 @@ export function DispensingDisposalModal({
               </div>
             </div>
             {item.is_controlled && (
-              <span className="px-3 py-1 bg-red-600 text-white text-xs font-bold rounded">향정신성의약품</span>
+              <span className="px-3 py-1 mac-solid-red text-white text-xs font-bold rounded">향정신성의약품</span>
             )}
           </div>
         </div>
@@ -103,7 +103,7 @@ export function DispensingDisposalModal({
         <div className="p-6 space-y-6">
           <div>
             <label className="block font-semibold text-lg mb-3">
-              폐기 사유<span className="text-red-600 ml-1">*</span>
+              폐기 사유<span className="mac-text-red ml-1">*</span>
             </label>
             <div className="grid grid-cols-2 gap-3">
               {disposalReasons.map((r) => (
@@ -111,7 +111,7 @@ export function DispensingDisposalModal({
                   key={r}
                   onClick={() => setReason(r)}
                   className={`px-4 py-3 border-2 rounded-lg font-semibold transition-all ${
-                    reason === r ? "border-red-500 bg-red-50 text-red-700" : "border-gray-300 bg-white hover:bg-gray-50"
+                    reason === r ? "mac-border-red mac-tint-red mac-text-red" : "border-gray-300 bg-white "
                   }`}
                 >
                   {r}
@@ -121,18 +121,18 @@ export function DispensingDisposalModal({
           </div>
 
           {item.is_controlled && (
-            <div className="p-4 bg-red-50 border-2 border-red-300 rounded-lg">
+            <div className="p-4 mac-tint-red border-2 mac-border-red rounded-lg">
               <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <AlertTriangle className="w-5 h-5 mac-text-red flex-shrink-0 mt-0.5" />
                 <div>
                   <p className="font-bold text-red-800 mb-1">향정신성의약품 폐기</p>
-                  <p className="text-sm text-red-700">향정신성의약품 폐기는 별도 관리 대장에 기록되며, 관리자 승인이 필요합니다.</p>
+                  <p className="text-sm mac-text-red">향정신성의약품 폐기는 별도 관리 대장에 기록되며, 관리자 승인이 필요합니다.</p>
                 </div>
               </div>
             </div>
           )}
 
-          <div className="p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg">
+          <div className="p-4 mac-tint-yellow border-2 mac-border-yellow rounded-lg">
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
@@ -155,14 +155,14 @@ export function DispensingDisposalModal({
         <div className="flex gap-4 p-6 border-t-2 border-gray-200 bg-gray-50">
           <button
             onClick={onClose}
-            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
+            className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg "
           >
             취소
           </button>
           <button
             onClick={handleConfirm}
             disabled={!reason || !isConfirmed}
-            className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-red-600 text-white rounded-lg font-bold text-lg hover:bg-red-700 disabled:bg-gray-300"
+            className="flex-1 flex items-center justify-center gap-2 px-6 py-4 mac-solid-red text-white rounded-lg font-bold text-lg  disabled:bg-gray-300"
           >
             <Trash2 className="w-6 h-6" />
             폐기 처리

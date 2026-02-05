@@ -20,10 +20,10 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
 
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
-      <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
+      <div className="mac-tint-blue border-2 mac-border-blue rounded-lg p-4 mb-6">
         <div className="flex items-center gap-3">
-          <button onClick={handleBack} className="p-2 hover:bg-blue-100 rounded">
-            <ArrowLeft className="w-6 h-6 text-blue-600" />
+          <button onClick={handleBack} className="p-2  rounded">
+            <ArrowLeft className="w-6 h-6 mac-text-blue" />
           </button>
           <div>
             <div className="text-sm text-gray-600 mb-1">세션</div>
@@ -35,13 +35,13 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
       <div className="flex-1 overflow-y-auto mb-4 space-y-6">
         <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
           <h3 className="font-bold text-xl mb-4 flex items-center gap-2">
-            <Package className="w-6 h-6 text-blue-600" />
+            <Package className="w-6 h-6 mac-text-blue" />
             입고 처리 완료
           </h3>
           <div className="grid grid-cols-1 gap-6 mb-6">
-            <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+            <div className="mac-tint-blue border-2 mac-border-blue rounded-lg p-4">
               <div className="text-sm text-gray-600 mb-1">총 품목 수</div>
-              <div className="text-3xl font-bold text-blue-600">{totalItems}</div>
+              <div className="text-3xl font-bold mac-text-blue">{totalItems}</div>
             </div>
           </div>
 
@@ -57,12 +57,12 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
                       바코드: {item.barcode} | 수량: {item.remaining_value ?? item.quantity} | 유효기한: {item.expires_at ?? item.expiryDate}
                     </div>
                     {item.is_opened && (
-                      <div className="text-xs text-amber-600">개봉됨 {item.opened_at ? `(${item.opened_at})` : ""}</div>
+                      <div className="text-xs mac-text-yellow">개봉됨 {item.opened_at ? `(${item.opened_at})` : ""}</div>
                     )}
                     {item.note && <div className="text-xs text-gray-500">메모: {item.note}</div>}
                   </div>
                   {item.isControlled && (
-                    <span className="px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
+                    <span className="px-2 py-1 mac-solid-red text-white text-xs font-bold rounded">
                       관리대상
                     </span>
                   )}
@@ -76,13 +76,13 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
       <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
         <button
           onClick={handleBack}
-          className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
+          className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg "
         >
           뒤로
         </button>
         <button
           onClick={handleDone}
-          className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
+          className="flex-1 flex items-center justify-center gap-2 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg "
         >
           <CheckCircle className="w-6 h-6" />
           완료

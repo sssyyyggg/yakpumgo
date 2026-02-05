@@ -24,7 +24,7 @@ function ActionButton({ icon: Icon, label, hasPermission, onClick }: ActionButto
           <Icon className="w-16 h-16 text-gray-400" />
         </div>
         <span className="font-bold text-lg text-gray-400">{label}</span>
-        <span className="text-xs text-red-500 mt-1">권한 없음</span>
+        <span className="text-xs mac-text-red mt-1">권한 없음</span>
       </button>
     );
   }
@@ -32,12 +32,12 @@ function ActionButton({ icon: Icon, label, hasPermission, onClick }: ActionButto
   return (
     <button
       onClick={onClick}
-      className="flex flex-col items-center justify-center p-12 bg-white border-2 border-gray-300 rounded-lg hover:border-blue-500 hover:shadow-lg transition-all group"
+      className="flex flex-col items-center justify-center p-12 bg-white border-2 border-gray-300 rounded-lg   transition-all group"
     >
-      <div className="p-4 bg-gray-100 rounded-lg mb-3 group-hover:bg-blue-100 transition-colors">
-        <Icon className="w-16 h-16 text-gray-600 group-hover:text-blue-600 transition-colors" />
+      <div className="p-4 bg-gray-100 rounded-lg mb-3 transition-colors">
+        <Icon className="w-16 h-16 text-gray-600 transition-colors" />
       </div>
-      <span className="font-bold text-lg text-gray-700 group-hover:text-blue-600 transition-colors">
+      <span className="font-bold text-lg text-gray-700 transition-colors">
         {label}
       </span>
     </button>

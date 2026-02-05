@@ -87,27 +87,27 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
       {/* 상단 헤더 */}
-      <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
+      <div className="mac-tint-blue border-2 mac-border-blue rounded-lg p-4 mb-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
               onClick={onCancel}
-              className="p-2 hover:bg-blue-100 rounded"
+              className="p-2  rounded"
             >
-              <ArrowLeft className="w-6 h-6 text-blue-600" />
+              <ArrowLeft className="w-6 h-6 mac-text-blue" />
             </button>
             <div>
               <div className="text-sm text-gray-600 mb-1">입고 세션 진행 중</div>
               <div className="flex items-center gap-2">
                 <h2 className="font-bold text-xl">{item.medicineName}</h2>
                 {item.isNarcotic && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
+                  <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-xs font-bold rounded">
                     <Shield className="w-3 h-3" />
                     향정
                   </span>
                 )}
                 {item.isTemporary && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-blue-500 text-white text-xs font-bold rounded">
+                  <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-blue text-white text-xs font-bold rounded">
                     임시 약품
                   </span>
                 )}
@@ -135,8 +135,8 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
           </div>
         </div>
         {item.isTemporary && (
-          <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded">
-            <p className="text-sm text-blue-700">
+          <div className="mt-4 p-3 mac-tint-blue border mac-border-blue rounded">
+            <p className="text-sm mac-text-blue">
               <strong>임시 등록 약품:</strong> 약품 정보 변경은 관리자 승인 후 가능합니다.
             </p>
           </div>
@@ -151,7 +151,7 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
           <div>
             <label className="block mb-2">
               <span className="font-semibold text-lg">잔량</span>
-              <span className="text-red-600 ml-1">*</span>
+              <span className="mac-text-red ml-1">*</span>
             </label>
             <div className="relative">
               <input
@@ -160,7 +160,7 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
                 readOnly
                 onClick={() => setShowPercentKeypad(!showPercentKeypad)}
                 className={`w-full px-6 py-4 border-2 rounded-lg text-2xl font-bold text-center cursor-pointer ${
-                  errors.remainingPercent ? 'border-red-300 bg-red-50' : 'border-gray-300 bg-white'
+                  errors.remainingPercent ? 'mac-border-red mac-tint-red' : 'border-gray-300 bg-white'
                 }`}
               />
               <div className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-500 text-lg">
@@ -168,7 +168,7 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
               </div>
             </div>
             {errors.remainingPercent && (
-              <p className="mt-2 text-sm text-red-600">{errors.remainingPercent}</p>
+              <p className="mt-2 text-sm mac-text-red">{errors.remainingPercent}</p>
             )}
             
             {/* 숫자 키패드 */}
@@ -178,26 +178,26 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
                   <button
                     key={num}
                     onClick={() => handlePercentKeypad(num.toString())}
-                    className="p-4 bg-white border-2 border-gray-300 rounded-lg text-2xl font-bold hover:bg-gray-100"
+                    className="p-4 bg-white border-2 border-gray-300 rounded-lg text-2xl font-bold "
                   >
                     {num}
                   </button>
                 ))}
                 <button
                   onClick={() => handlePercentKeypad('clear')}
-                  className="p-4 bg-red-100 border-2 border-red-300 rounded-lg font-bold hover:bg-red-200"
+                  className="p-4 mac-tint-red border-2 mac-border-red rounded-lg font-bold "
                 >
                   전체삭제
                 </button>
                 <button
                   onClick={() => handlePercentKeypad('0')}
-                  className="p-4 bg-white border-2 border-gray-300 rounded-lg text-2xl font-bold hover:bg-gray-100"
+                  className="p-4 bg-white border-2 border-gray-300 rounded-lg text-2xl font-bold "
                 >
                   0
                 </button>
                 <button
                   onClick={() => handlePercentKeypad('backspace')}
-                  className="p-4 bg-gray-200 border-2 border-gray-300 rounded-lg font-bold hover:bg-gray-300"
+                  className="p-4 bg-gray-200 border-2 border-gray-300 rounded-lg font-bold "
                 >
                   ← 삭제
                 </button>
@@ -222,9 +222,9 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
 
       {/* 주의 문구 */}
       <div className="mb-4">
-        <div className="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-4">
+        <div className="mac-tint-yellow border-2 mac-border-yellow rounded-lg p-4">
           <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+            <AlertCircle className="w-5 h-5 mac-text-yellow flex-shrink-0 mt-0.5" />
             <p className="font-semibold text-yellow-800">
               이 수정 내용은 입고 확정 전까지 임시 상태입니다.
             </p>
@@ -236,13 +236,13 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
       <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
         <button
           onClick={onCancel}
-          className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
+          className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg "
         >
           취소
         </button>
         <button
           onClick={handleSave}
-          className="flex-1 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
+          className="flex-1 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg "
         >
           저장
         </button>

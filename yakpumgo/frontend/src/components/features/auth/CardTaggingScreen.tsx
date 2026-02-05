@@ -10,15 +10,15 @@ import { Skeleton } from "@/components/common/ui/skeleton";
 
 // ✅ 렌더링 시마다 재생성되지 않도록 컴포넌트 외부로 이동
 const TEMP_COLORS = {
-  normal: "border-blue-300 bg-blue-50",
-  warning: "border-yellow-300 bg-yellow-50",
-  danger: "border-red-300 bg-red-50",
+  normal: "mac-border-blue mac-tint-blue",
+  warning: "mac-border-yellow mac-tint-yellow",
+  danger: "mac-border-red mac-tint-red",
 } as const;
 
 const TEMP_TEXT_COLORS = {
-  normal: "text-blue-600",
-  warning: "text-yellow-600",
-  danger: "text-red-600",
+  normal: "mac-text-blue",
+  warning: "mac-text-yellow",
+  danger: "mac-text-red",
 } as const;
 
 export function CardTaggingScreen() {
@@ -70,8 +70,8 @@ export function CardTaggingScreen() {
           transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
           className="inline-block mb-8"
         >
-          <div className="bg-blue-50 rounded-full p-10 border-4 border-blue-100">
-            <CreditCard className="w-32 h-32 text-blue-600" />
+          <div className="mac-tint-blue rounded-full p-10 border-4 border-blue-100">
+            <CreditCard className="w-32 h-32 mac-text-blue" />
           </div>
         </motion.div>
 
@@ -114,14 +114,14 @@ export function CardTaggingScreen() {
               {/* 금일 온도 이상 */}
               <div
                 className={`border-2 rounded-lg p-8 ${
-                  todayTempIssues > 0 ? "border-yellow-300 bg-yellow-50" : "border-gray-200 bg-white"
+                  todayTempIssues > 0 ? "mac-border-yellow mac-tint-yellow" : "border-gray-200 bg-white"
                 }`}
               >
                 <div className="flex items-center gap-6">
-                  <AlertTriangle className={`w-16 h-16 ${todayTempIssues > 0 ? "text-yellow-600" : "text-gray-400"}`} />
+                  <AlertTriangle className={`w-16 h-16 ${todayTempIssues > 0 ? "mac-text-yellow" : "text-gray-400"}`} />
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">금일 온도 이상</div>
-                    <div className={`text-5xl font-bold ${todayTempIssues > 0 ? "text-yellow-700" : "text-gray-400"}`}>
+                    <div className={`text-5xl font-bold ${todayTempIssues > 0 ? "mac-text-yellow" : "text-gray-400"}`}>
                       {todayTempIssues}
                     </div>
                     <div className="mt-2 text-sm text-gray-500">발생 건수</div>
@@ -132,14 +132,14 @@ export function CardTaggingScreen() {
               {/* 미해결 온도 이상 */}
               <div
                 className={`border-2 rounded-lg p-8 ${
-                  unhandledTempIssues > 0 ? "border-red-300 bg-red-50" : "border-gray-200 bg-white"
+                  unhandledTempIssues > 0 ? "mac-border-red mac-tint-red" : "border-gray-200 bg-white"
                 }`}
               >
                 <div className="flex items-center gap-6">
-                  <AlertTriangle className={`w-16 h-16 ${unhandledTempIssues > 0 ? "text-red-600" : "text-gray-400"}`} />
+                  <AlertTriangle className={`w-16 h-16 ${unhandledTempIssues > 0 ? "mac-text-red" : "text-gray-400"}`} />
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">미해결 온도 이상</div>
-                    <div className={`text-5xl font-bold ${unhandledTempIssues > 0 ? "text-red-700" : "text-gray-400"}`}>
+                    <div className={`text-5xl font-bold ${unhandledTempIssues > 0 ? "mac-text-red" : "text-gray-400"}`}>
                       {unhandledTempIssues}
                     </div>
                     <div className="mt-2 text-sm text-gray-500">조치 필요</div>

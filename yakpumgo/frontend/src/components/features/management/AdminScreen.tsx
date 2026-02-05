@@ -238,7 +238,7 @@ export function AdminScreen() {
             <span className="text-gray-600">최신 정책을 불러오는 중...</span>
           )}
           {latestPolicyQuery.isError && (
-            <span className="text-red-600">최신 정책을 불러오지 못했습니다.</span>
+            <span className="mac-text-red">최신 정책을 불러오지 못했습니다.</span>
           )}
         </div>
       )}
@@ -246,8 +246,8 @@ export function AdminScreen() {
         {/* 왼쪽: 온도 정책 */}
         <div className="w-1/2 bg-white border-2 border-gray-300 rounded-lg p-6">
           <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 bg-blue-100 rounded-lg">
-              <Thermometer className="w-6 h-6 text-blue-600" />
+            <div className="p-2 mac-tint-blue rounded-lg">
+              <Thermometer className="w-6 h-6 mac-text-blue" />
             </div>
             <h3 className="text-xl font-bold">온도 관리 정책</h3>
           </div>
@@ -281,7 +281,7 @@ export function AdminScreen() {
 
           </div>
 
-          <div className="mt-4 p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+          <div className="mt-4 p-4 mac-tint-blue border-2 mac-border-blue rounded-lg">
             <p className="text-sm text-blue-800">
               <strong>현재 설정:</strong> 범위 {policies.tempMin}~{policies.tempMax}°C
             </p>
@@ -293,8 +293,8 @@ export function AdminScreen() {
           {/* 알림 정책 */}
           <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
             <div className="flex items-center gap-3 mb-4">
-              <div className="p-2 bg-orange-100 rounded-lg">
-                <Bell className="w-6 h-6 text-orange-600" />
+              <div className="p-2 mac-tint-yellow rounded-lg">
+                <Bell className="w-6 h-6 mac-text-yellow" />
               </div>
               <h3 className="text-xl font-bold">알림 정책</h3>
             </div>
@@ -320,8 +320,8 @@ export function AdminScreen() {
           {/* 유효기간 관리 정책 */}
           <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
             <div className="flex items-center gap-3 mb-4">
-              <div className="p-2 bg-green-100 rounded-lg">
-                <Calendar className="w-6 h-6 text-green-600" />
+              <div className="p-2 mac-tint-green rounded-lg">
+                <Calendar className="w-6 h-6 mac-text-green" />
               </div>
               <h3 className="text-xl font-bold">유효기간 관리 정책</h3>
             </div>
@@ -335,7 +335,7 @@ export function AdminScreen() {
                   type="number"
                   value={policies.expiryWarningDays}
                   onChange={(e) => setPolicies({ ...policies, expiryWarningDays: parseInt(e.target.value) })}
-                  className="w-full px-4 py-3 border-2 border-yellow-300 rounded-lg text-lg font-semibold"
+                  className="w-full px-4 py-3 border-2 mac-border-yellow rounded-lg text-lg font-semibold"
                 />
                 <p className="text-xs text-gray-600 mt-1">
                   유효기간이 기준 일수 이내이면 경고로 표시됩니다.
@@ -350,7 +350,7 @@ export function AdminScreen() {
                   type="number"
                   value={policies.expiryDangerDays}
                   onChange={(e) => setPolicies({ ...policies, expiryDangerDays: parseInt(e.target.value) })}
-                  className="w-full px-4 py-3 border-2 border-red-300 rounded-lg text-lg font-semibold"
+                  className="w-full px-4 py-3 border-2 mac-border-red rounded-lg text-lg font-semibold"
                 />
                 <p className="text-xs text-gray-600 mt-1">
                   유효기간이 기준 일수 이내이면 위험으로 표시됩니다.
@@ -363,7 +363,7 @@ export function AdminScreen() {
       {/* 저장 버튼 */}
       {saveMessage && (
         <div className="mt-4 text-right">
-          <p className={`text-sm ${saveStatus === 'error' ? 'text-red-600' : 'text-green-600'}`}>
+          <p className={`text-sm ${saveStatus === 'error' ? 'mac-text-red' : 'mac-text-green'}`}>
             {saveMessage}
           </p>
         </div>
@@ -372,7 +372,7 @@ export function AdminScreen() {
         <button
           onClick={handleSavePolicy}
           disabled={isSaving}
-          className="flex items-center gap-2 px-8 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-300"
+          className="flex items-center gap-2 px-8 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg  disabled:bg-gray-300"
         >
           <Save className="w-6 h-6" />
           {isSaving ? '저장 중...' : '정책 저장'}
@@ -382,7 +382,7 @@ export function AdminScreen() {
       <div className="mt-8 bg-white border-2 border-gray-300 rounded-lg p-6">
         <h3 className="text-lg font-bold mb-4">정책 변경 로그</h3>
         {policyListQuery.isLoading && <p className="text-sm text-gray-600">정책 로그를 불러오는 중...</p>}
-        {policyListQuery.isError && <p className="text-sm text-red-600">정책 로그를 불러오지 못했습니다.</p>}
+        {policyListQuery.isError && <p className="text-sm mac-text-red">정책 로그를 불러오지 못했습니다.</p>}
         {!policyListQuery.isLoading && !policyListQuery.isError && recentPolicyLogs.length === 0 && (
           <p className="text-sm text-gray-600">정책 변경 기록이 없습니다.</p>
         )}
@@ -442,7 +442,7 @@ export function AdminScreen() {
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between py-2 border-b border-gray-200">
                 <span>총 작업 수(오늘)</span>
-                <span className="font-bold text-blue-600">
+                <span className="font-bold mac-text-blue">
                   {logSummaryQuery.isLoading ? '...' : `${logSummary.totalCount ?? 0}건`}
                 </span>
               </div>
@@ -460,35 +460,35 @@ export function AdminScreen() {
               </div>
               <div className="flex items-center justify-between py-2 border-b border-gray-200">
                 <span>경고 발생</span>
-                <span className="font-bold text-yellow-600">
+                <span className="font-bold mac-text-yellow">
                   {logSummaryQuery.isLoading ? '...' : `${logSummary.warningCount ?? 0}건`}
                 </span>
               </div>
               <div className="flex items-center justify-between py-2">
                 <span>오류 발생</span>
-                <span className="font-bold text-red-600">
+                <span className="font-bold mac-text-red">
                   {logSummaryQuery.isLoading ? '...' : `${logSummary.errorCount ?? 0}건`}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg">
+          <div className="p-4 mac-tint-yellow border-2 mac-border-yellow rounded-lg">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 mac-text-yellow flex-shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold text-yellow-800 mb-1">최근 경고</p>
                 {recentWarningsQuery.isLoading && (
-                  <p className="text-sm text-yellow-700">최근 경고를 불러오는 중...</p>
+                  <p className="text-sm mac-text-yellow">최근 경고를 불러오는 중...</p>
                 )}
                 {recentWarningsQuery.isError && (
-                  <p className="text-sm text-red-700">최근 경고를 불러오지 못했습니다.</p>
+                  <p className="text-sm mac-text-red">최근 경고를 불러오지 못했습니다.</p>
                 )}
                 {!recentWarningsQuery.isLoading && !recentWarningsQuery.isError && recentWarnings.length === 0 && (
-                  <p className="text-sm text-yellow-700">최근 경고가 없습니다.</p>
+                  <p className="text-sm mac-text-yellow">최근 경고가 없습니다.</p>
                 )}
                 {!recentWarningsQuery.isLoading && !recentWarningsQuery.isError && recentWarnings.length > 0 && (
-                  <ul className="text-sm text-yellow-700 space-y-1">
+                  <ul className="text-sm mac-text-yellow space-y-1">
                     {recentWarnings.map((warning, index) => (
                       <li key={`${warning.message}-${index}`}>
                         {warning.message}
@@ -511,7 +511,7 @@ export function AdminScreen() {
               <p className="text-sm text-gray-600">업무 로그를 불러오는 중...</p>
             )}
             {adminLogsQuery.isError && (
-              <p className="text-sm text-red-600">업무 로그를 불러오지 못했습니다.</p>
+              <p className="text-sm mac-text-red">업무 로그를 불러오지 못했습니다.</p>
             )}
             {!adminLogsQuery.isLoading && !adminLogsQuery.isError && recentAdminLogs.length === 0 && (
               <p className="text-sm text-gray-600">표시할 업무 로그가 없습니다.</p>
@@ -539,10 +539,10 @@ export function AdminScreen() {
                         <span
                           className={`inline-block mt-1 px-2 py-0.5 rounded text-xs font-semibold ${
                             log.severity.toLowerCase().includes('error')
-                              ? 'bg-red-100 text-red-700'
+                              ? 'mac-tint-red mac-text-red'
                               : log.severity.toLowerCase().includes('warn')
-                              ? 'bg-yellow-100 text-yellow-700'
-                              : 'bg-blue-100 text-blue-700'
+                              ? 'mac-tint-yellow mac-text-yellow'
+                              : 'mac-tint-blue mac-text-blue'
                           }`}
                         >
                           {log.severity}
@@ -557,7 +557,7 @@ export function AdminScreen() {
 
           <button
             onClick={() => navigate('/logs')}
-            className="w-full px-6 py-3 bg-gray-600 text-white rounded-lg font-bold hover:bg-gray-700"
+            className="w-full px-6 py-3 bg-gray-600 text-white rounded-lg font-bold "
           >
             전체 로그 조회
           </button>
@@ -576,14 +576,14 @@ export function AdminScreen() {
           <h3 className="text-xl font-bold">보고서 생성</h3>
         </div>
         {reportMessage && (
-          <p className={`mb-4 text-sm ${reportStatus === 'error' ? 'text-red-600' : 'text-green-600'}`}>
+          <p className={`mb-4 text-sm ${reportStatus === 'error' ? 'mac-text-red' : 'mac-text-green'}`}>
             {reportMessage}
           </p>
         )}
 
         <div className="grid grid-cols-2 gap-4">
           {/* 재고 현황 보고서 */}
-          <div className="border-2 border-gray-200 rounded-lg p-4 hover:border-blue-400 transition-colors">
+          <div className="border-2 border-gray-200 rounded-lg p-4  transition-colors">
             <h4 className="font-bold text-lg mb-2">재고 현황 보고서</h4>
             <p className="text-sm text-gray-600 mb-4">
               현재 재고 상태, 품목별 수량 통계, 위치별 분포
@@ -591,7 +591,7 @@ export function AdminScreen() {
             <button
               onClick={() => handleGenerateReport('재고 현황', 'INVENTORY')}
               disabled={reportExportMutation.isPending}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-blue-300"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 mac-solid-blue text-white rounded-lg font-semibold  disabled:bg-blue-300"
             >
               <Download className="w-4 h-4" />
               {reportExportMutation.isPending && generatingReportCode === 'INVENTORY' ? '생성 중...' : '생성'}
@@ -599,7 +599,7 @@ export function AdminScreen() {
           </div>
 
           {/* 유효기간 관리 보고서 */}
-          <div className="border-2 border-gray-200 rounded-lg p-4 hover:border-orange-400 transition-colors">
+          <div className="border-2 border-gray-200 rounded-lg p-4  transition-colors">
             <h4 className="font-bold text-lg mb-2">유효기간 관리 보고서</h4>
             <p className="text-sm text-gray-600 mb-4">
               유효기간 임박/경과 약품, 폐기 예정 목록, 폐기 통계
@@ -607,7 +607,7 @@ export function AdminScreen() {
             <button
               onClick={() => handleGenerateReport('유효기간 관리', 'EXPIRY')}
               disabled={reportExportMutation.isPending}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-orange-600 text-white rounded-lg font-semibold hover:bg-orange-700 disabled:bg-orange-300"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 mac-solid-yellow rounded-lg font-semibold  disabled:bg-orange-300"
             >
               <Download className="w-4 h-4" />
               {reportExportMutation.isPending && generatingReportCode === 'EXPIRY' ? '생성 중...' : '생성'}
@@ -615,7 +615,7 @@ export function AdminScreen() {
           </div>
 
           {/* 온도 모니터링 보고서 */}
-          <div className="border-2 border-gray-200 rounded-lg p-4 hover:border-green-400 transition-colors">
+          <div className="border-2 border-gray-200 rounded-lg p-4  transition-colors">
             <h4 className="font-bold text-lg mb-2">온도 모니터링 보고서</h4>
             <p className="text-sm text-gray-600 mb-4">
               온도 추이, 이상 이벤트, 문 열림 로그, 조치 통계
@@ -623,7 +623,7 @@ export function AdminScreen() {
             <button
               onClick={() => handleGenerateReport('온도 모니터링', 'TEMPERATURE')}
               disabled={reportExportMutation.isPending}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 disabled:bg-green-300"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 mac-solid-green text-white rounded-lg font-semibold  disabled:bg-green-300"
             >
               <Download className="w-4 h-4" />
               {reportExportMutation.isPending && generatingReportCode === 'TEMPERATURE' ? '생성 중...' : '생성'}
@@ -631,7 +631,7 @@ export function AdminScreen() {
           </div>
 
           {/* 마약류 약품 관리 보고서 */}
-          <div className="border-2 border-gray-200 rounded-lg p-4 hover:border-red-400 transition-colors">
+          <div className="border-2 border-gray-200 rounded-lg p-4  transition-colors">
             <h4 className="font-bold text-lg mb-2">마약류 약품 관리 보고서</h4>
             <p className="text-sm text-gray-600 mb-4">
               마약류 약품 재고, 사용 기록 로그, 입출고 내역, 법적 보고서
@@ -639,7 +639,7 @@ export function AdminScreen() {
             <button
               onClick={() => handleGenerateReport('마약류 약품 관리', 'CONTROLLED')}
               disabled={reportExportMutation.isPending}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 disabled:bg-red-300"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 mac-solid-red text-white rounded-lg font-semibold  disabled:bg-red-300"
             >
               <Download className="w-4 h-4" />
               {reportExportMutation.isPending && generatingReportCode === 'CONTROLLED' ? '생성 중...' : '생성'}
@@ -647,7 +647,7 @@ export function AdminScreen() {
           </div>
 
           {/* 인수인계 보고서 */}
-          <div className="border-2 border-gray-200 rounded-lg p-4 hover:border-purple-400 transition-colors">
+          <div className="border-2 border-gray-200 rounded-lg p-4  transition-colors">
             <h4 className="font-bold text-lg mb-2">인수인계 보고서</h4>
             <p className="text-sm text-gray-600 mb-4">
               담당자 교대 시간, 인수인계 내역, 특이사항 요약
@@ -655,7 +655,7 @@ export function AdminScreen() {
             <button
               onClick={() => handleGenerateReport('인수인계', 'HANDOVER')}
               disabled={reportExportMutation.isPending}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg font-semibold hover:bg-purple-700 disabled:bg-purple-300"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg font-semibold  disabled:bg-purple-300"
             >
               <Download className="w-4 h-4" />
               {reportExportMutation.isPending && generatingReportCode === 'HANDOVER' ? '생성 중...' : '생성'}
@@ -663,7 +663,7 @@ export function AdminScreen() {
           </div>
 
           {/* 작업 로그 보고서 */}
-          <div className="border-2 border-gray-200 rounded-lg p-4 hover:border-gray-600 transition-colors">
+          <div className="border-2 border-gray-200 rounded-lg p-4  transition-colors">
             <h4 className="font-bold text-lg mb-2">작업 로그 보고서</h4>
             <p className="text-sm text-gray-600 mb-4">
               전체 작업 로그, 사용자별 작업, 오류/경고 분석
@@ -671,7 +671,7 @@ export function AdminScreen() {
             <button
               onClick={() => handleGenerateReport('작업 로그', 'ACTIVITY')}
               disabled={reportExportMutation.isPending}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg font-semibold hover:bg-gray-700 disabled:bg-gray-400"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg font-semibold  disabled:bg-gray-400"
             >
               <Download className="w-4 h-4" />
               {reportExportMutation.isPending && generatingReportCode === 'ACTIVITY' ? '생성 중...' : '생성'}
@@ -689,7 +689,7 @@ export function AdminScreen() {
               <p className="font-semibold">일일 재고 보고서</p>
               <p className="text-xs text-gray-600">매일 23:00 자동 생성</p>
             </div>
-            <button className="px-4 py-2 bg-blue-600 text-white rounded font-semibold text-sm hover:bg-blue-700">
+            <button className="px-4 py-2 mac-solid-blue text-white rounded font-semibold text-sm ">
               설정 변경
             </button>
           </div>
@@ -698,7 +698,7 @@ export function AdminScreen() {
               <p className="font-semibold">주간 온도 보고서</p>
               <p className="text-xs text-gray-600">매주 월요일 09:00 자동 생성</p>
             </div>
-            <button className="px-4 py-2 bg-gray-300 text-gray-700 rounded font-semibold text-sm hover:bg-gray-400">
+            <button className="px-4 py-2 bg-gray-300 text-gray-700 rounded font-semibold text-sm ">
               비활성화
             </button>
           </div>
@@ -707,7 +707,7 @@ export function AdminScreen() {
               <p className="font-semibold">월간 마약류 약품 보고서</p>
               <p className="text-xs text-gray-600">매월 1일 09:00 자동 생성</p>
             </div>
-            <button className="px-4 py-2 bg-blue-600 text-white rounded font-semibold text-sm hover:bg-blue-700">
+            <button className="px-4 py-2 mac-solid-blue text-white rounded font-semibold text-sm ">
               설정 변경
             </button>
           </div>
@@ -718,17 +718,17 @@ export function AdminScreen() {
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
       {/* 상단 헤더 */}
-      <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4 mb-6">
+      <div className="mac-tint-red border-2 mac-border-red rounded-lg p-4 mb-6">
         <div className="flex items-center gap-3">
           {/* 뒤로가기 버튼 */}
           <button
             onClick={() => navigate(-1)}
-            className="p-2 bg-white border-2 border-red-300 rounded-lg hover:bg-red-100 hover:border-red-400 transition-colors"
+            className="p-2 bg-white border-2 mac-border-red rounded-lg   transition-colors"
           >
-            <ArrowLeft className="w-6 h-6 text-red-700" />
+            <ArrowLeft className="w-6 h-6 mac-text-red" />
           </button>
 
-          <div className="p-2 bg-red-600 rounded-lg">
+          <div className="p-2 mac-solid-red rounded-lg">
             <Settings className="w-8 h-8 text-white" />
           </div>
           <div>
@@ -744,8 +744,8 @@ export function AdminScreen() {
           onClick={() => setActiveTab('policy')}
           className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 rounded-lg font-bold text-lg transition-colors ${
             activeTab === 'policy'
-              ? 'bg-blue-600 text-white'
-              : 'bg-white text-gray-700 border-2 border-gray-300 hover:bg-gray-50'
+              ? 'mac-solid-blue text-white'
+              : 'bg-white text-gray-700 border-2 border-gray-300 '
           }`}
         >
           <Settings className="w-6 h-6" />
@@ -755,8 +755,8 @@ export function AdminScreen() {
           onClick={() => setActiveTab('logs')}
           className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 rounded-lg font-bold text-lg transition-colors ${
             activeTab === 'logs'
-              ? 'bg-blue-600 text-white'
-              : 'bg-white text-gray-700 border-2 border-gray-300 hover:bg-gray-50'
+              ? 'mac-solid-blue text-white'
+              : 'bg-white text-gray-700 border-2 border-gray-300 '
           }`}
         >
           <FileText className="w-6 h-6" />
@@ -766,8 +766,8 @@ export function AdminScreen() {
           onClick={() => setActiveTab('reports')}
           className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 rounded-lg font-bold text-lg transition-colors ${
             activeTab === 'reports'
-              ? 'bg-blue-600 text-white'
-              : 'bg-white text-gray-700 border-2 border-gray-300 hover:bg-gray-50'
+              ? 'mac-solid-blue text-white'
+              : 'bg-white text-gray-700 border-2 border-gray-300 '
           }`}
         >
           <BarChart3 className="w-6 h-6" />

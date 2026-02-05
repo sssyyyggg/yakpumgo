@@ -52,12 +52,16 @@ export interface HandoverStartParams {
 
   adjustInbound?: AdjustInbound[];
   adjustOutbound?: AdjustOutbound[];
-  adjustDisposal?: AdjustDisposal[]; // ✅ 추가
+  adjustDisposal?: AdjustDisposal[];
 }
 
 interface HandoverState {
   active: boolean;
   step: HandoverStep;
+
+  taggingArmed: boolean;
+  armTagging: () => void;
+  disarmTagging: () => void;
 
   reason: string;
   memoText: string;
@@ -74,7 +78,7 @@ interface HandoverState {
 
   adjustInbound: AdjustInbound[];
   adjustOutbound: AdjustOutbound[];
-  adjustDisposal: AdjustDisposal[]; // ✅ 추가
+  adjustDisposal: AdjustDisposal[];
 
   lastError: string | null;
   lastConsumedAt: number | null;
@@ -108,6 +112,10 @@ interface HandoverState {
 export const useHandoverStore = createStore<HandoverState>((set, get) => ({
   active: false,
   step: "TAG_FROM",
+
+  taggingArmed: false,
+  armTagging: () => set({ taggingArmed: true }, false, "handover/armTagging"),
+  disarmTagging: () => set({ taggingArmed: false }, false, "handover/disarmTagging"),
 
   reason: "",
   memoText: "",
@@ -146,6 +154,8 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
       {
         active: true,
         step: "TAG_FROM",
+
+        taggingArmed: false,
         fromUser,
         toUser: null,
 
@@ -194,6 +204,8 @@ export const useHandoverStore = createStore<HandoverState>((set, get) => ({
       {
         active: false,
         step: "TAG_FROM",
+        
+        taggingArmed: false,
 
         reason: "",
         memoText: "",

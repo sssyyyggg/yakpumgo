@@ -29,6 +29,9 @@ from app.domains.temperature.schemas import (
     SessionOut,
 )
 
+import logging
+logger = logging.getLogger(__name__)
+
 RANGE_CONFIG = {
     "24h": {"delta": timedelta(hours=24), "bucket_seconds": 3600},
     "7d": {"delta": timedelta(days=7), "bucket_seconds": 86400},

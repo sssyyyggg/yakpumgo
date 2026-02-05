@@ -255,7 +255,13 @@ ORDER BY a.action_at ASC, a.action_id ASC;
 
 TRY_CLOSE_ACTIVE_EVENT_SQL = """
 WITH active AS (
-  SELECT e.event_id, sl.recorded_at AS start_at
+  SELECT
+    e.event_id,
+    sl.recorded_at AS start_at,
+    GREATEST(
+      sl.recorded_at,
+      :end_recorded_at - make_interval(secs => :recovery_seconds)
+    ) AS window_start
   FROM temperature_event e
   JOIN temperature_log sl ON e.start_log_id = sl.temp_log_id
   WHERE e.end_log_id IS NULL
@@ -267,17 +273,12 @@ win AS (
     COUNT(*) AS n,
     BOOL_AND(tl.is_abnormal = false) AS all_normal,
     MIN(tl.recorded_at) AS min_at,
-    GREATEST(
-      active.start_at,
-      :end_recorded_at - (:recovery_seconds::text || ' seconds')::interval
-    ) AS window_start
+    active.window_start AS window_start
   FROM active
   JOIN temperature_log tl
-    ON tl.recorded_at >= GREATEST(
-         active.start_at,
-         :end_recorded_at - (:recovery_seconds::text || ' seconds')::interval
-       )
+    ON tl.recorded_at >= active.window_start
    AND tl.recorded_at <= :end_recorded_at
+  GROUP BY active.window_start
 )
 UPDATE temperature_event e
 SET end_log_id = :end_log_id
@@ -288,6 +289,7 @@ WHERE e.event_id = active.event_id
   AND win.min_at <= win.window_start
 RETURNING e.event_id;
 """
+
 
 FETCH_LATEST_ACTIVE_POLICY_SQL = """
 SELECT

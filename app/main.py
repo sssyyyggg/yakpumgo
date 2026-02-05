@@ -24,7 +24,7 @@ from app.domains.admin.router import (
     policies_router,
 )
 from app.domains.report.router import router as reports_router
-from app.api.routes import sse
+from app.api.routes import (sse, stt)
 
 app = FastAPI(
     title="Smart Fridge API",
@@ -42,6 +42,7 @@ app.add_middleware(
 )
 
 app.include_router(sse.router)
+app.include_router(stt.router)
 
 @app.on_event("startup")
 def on_startup() -> None:

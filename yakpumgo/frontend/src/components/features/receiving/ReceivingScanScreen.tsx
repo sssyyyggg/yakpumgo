@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
-import { QrCode, Trash2, AlertTriangle, Shield, Calendar, Check, ArrowLeft, RefreshCw, XCircle, Loader2 } from 'lucide-react';
+import { QrCode, Trash2, AlertTriangle, Shield, Calendar as CalendarIcon, Check, ArrowLeft, RefreshCw, XCircle, Loader2 } from 'lucide-react'; // Calendar icon aliased
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/common/ui/popover"; // Popover components
+import { Calendar as UiCalendar } from "@/components/common/ui/calendar"; // UI Calendar component
 import beepSound from "@/assets/sound/short-beep.mp3"; // Added import for beep sound
 import { useAuth } from "@/providers/AuthProvider";
 import { useReceivingStore, type ScannedItem } from "@/store/receivingStore";
@@ -64,6 +66,8 @@ export function ReceivingScanScreen() {
   const [itemToEdit, setItemToEdit] = useState<string | null>(null);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
   const [isAlreadyInListModalOpen, setIsAlreadyInListModalOpen] = useState(false); // Added for items already in current scan list
+  const [modalAlert, setModalAlert] = useState<string | null>(null);
+
   
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -122,7 +126,7 @@ export function ReceivingScanScreen() {
         devLog("기존 세션에 연결:", active.session_id);
         return;
       }
-      alert(`세션 시작 중 오류: ${err.message ?? '알 수 없는 오류'}`);
+      setModalAlert(`세션 시작 중 오류: ${err.message ?? '알 수 없는 오류'}`);
       navigate(-1);
     }
   });
@@ -347,50 +351,35 @@ export function ReceivingScanScreen() {
   
   const handleValidate = async () => {
     setLineErrors({});
-    if (validateItems.length === 0) return alert("검증할 항목이 없습니다.");
-    
-    // [수정됨] 프론트엔드 유효기간 검증 (시간 무시, 날짜만 비교)
+    if (validateItems.length === 0) return setModalAlert("검증할 항목이 없습니다.");
     const preErrors: LineErrorMap = {};
-    const today = new Date();
-    today.setHours(0, 0, 0, 0); // 시간 초기화
-    
+    const today = new Date(); today.setHours(0, 0, 0, 0);
     scannedItems.forEach((item, index) => {
-      const expiryDate = new Date(item.expiryDate);
-      expiryDate.setHours(0, 0, 0, 0); // 시간 초기화
-      
-      if (expiryDate < today) {
-        preErrors[index] = "유효기간이 만료된 약품입니다.";
-        return;
-      }
-      
-      if (item.masterStatus === 'missing') {
-        preErrors[index] = "마스터에 등록되지 않은 약품입니다.";
-      }
+      const expiryDate = new Date(item.expiryDate); expiryDate.setHours(0, 0, 0, 0);
+      if (expiryDate < today) preErrors[index] = "유효기간이 만료된 약품입니다.";
+      if (item.masterStatus === 'missing') preErrors[index] = "마스터에 등록되지 않은 약품입니다.";
     });
-    
     if (Object.keys(preErrors).length > 0) {
       setLineErrors(preErrors);
-      alert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
+      setModalAlert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
       return;
     }
-    
     try {
       const result = await validateMutation.mutateAsync({ items: validateItems });
       if (result.errors?.length) {
         const newErrors: LineErrorMap = {};
         result.errors.forEach((e: any) => {
           const itemIndex = commitIndexMap[e.index];
-          if (itemIndex === undefined) return;
-          newErrors[itemIndex] = e.message;
+          if (itemIndex !== undefined) newErrors[itemIndex] = e.message;
         });
         setLineErrors(newErrors);
-        alert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
+        setModalAlert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
         setLastValidatedAt(0);
       } else {
-        alert("모든 항목이 성공적으로 검증되었습니다.");
+        setModalAlert("모든 항목이 성공적으로 검증되었습니다.");
         setLastValidatedAt(Date.now());
       }
-    } catch (err: any) { alert(`검증 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`) }
+    } catch (err: any) { setModalAlert(`검증 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`) }
   };
 
   const handleSaveItemEdit = async () => {
@@ -412,7 +401,7 @@ export function ReceivingScanScreen() {
           }
           return item;
         }));
-        alert("임시 수정되었습니다.");
+        setModalAlert("임시 수정되었습니다.");
       } else {
         const payload: InventoryUpdateIn = {
           remaining_value: editFormData.remaining_value,
@@ -439,7 +428,7 @@ export function ReceivingScanScreen() {
           }));
           setLastScanUpdate(Date.now());
         }
-        alert("정보가 성공적으로 업데이트되었습니다.");
+        setModalAlert("정보가 성공적으로 업데이트되었습니다.");
       }
 
       if (editingItemIndex !== null && lineErrors[editingItemIndex]) {
@@ -449,7 +438,7 @@ export function ReceivingScanScreen() {
       setEditingItemIndex(null);
       setEditingInstanceId(null);
     } catch (err: any) {
-      alert(`업데이트 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
+      setModalAlert(`업데이트 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
     }
   };
 
@@ -468,8 +457,8 @@ export function ReceivingScanScreen() {
   }, [scannedItems, resetSession, sendForget]);
 
   const handleConfirm = () => {
-    if (errorCount > 0) return alert('오류가 있는 항목을 먼저 해결해주세요.');
-    if (scannedItems.length === 0) return alert('입고할 항목이 없습니다.');
+    if (errorCount > 0) return setModalAlert('오류가 있는 항목을 먼저 해결해주세요.');
+    if (scannedItems.length === 0) return setModalAlert('입고할 항목이 없습니다.');
     setShowSummary(true);
   };
 
@@ -477,7 +466,7 @@ export function ReceivingScanScreen() {
 
   const handleFinalConfirm = async () => {
     if (!sessionId || !currentUser?.id) {
-      alert("세션이 만료되었거나 사용자를 찾을 수 없습니다. 다시 시도해주세요.");
+      setModalAlert("세션이 만료되었거나 사용자를 찾을 수 없습니다. 다시 시도해주세요.");
       return;
     }
     try {
@@ -541,12 +530,12 @@ export function ReceivingScanScreen() {
       setScannedItems(itemsToUpdate);
       await finishMutation.mutateAsync({ sessionId, userId: currentUser.id });
       
-      alert("입고 처리가 성공적으로 완료되었습니다.");
+      setModalAlert("입고 처리가 성공적으로 완료되었습니다.");
       setShowSummary(false);
       handleResetAndForget();
       navigate('/');
     } catch (err: any) {
-      alert(`최종 확정 처리 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
+      setModalAlert(`최종 확정 처리 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`);
       setShowSummary(false);
     }
   };
@@ -583,7 +572,7 @@ export function ReceivingScanScreen() {
           </div>
           <div className="space-y-1 text-sm">
             <div className="flex items-center gap-2"><span className="text-gray-600">잔량:</span><span className="font-semibold">{item.quantity}%</span></div>
-            <div className="flex items-center gap-1"><Calendar className="w-3 h-3 text-gray-500" /><span className="text-gray-600">유효기한:</span><span className={`font-semibold ${isExpired ? 'text-red-600' : ''}`}>{item.expiryDate}</span></div>
+            <div className="flex items-center gap-1"><CalendarIcon className="w-3 h-3 text-gray-500" /><span className="text-gray-600">유효기한:</span><span className={`font-semibold ${isExpired ? 'text-red-600' : ''}`}>{item.expiryDate}</span></div>
             <div className="text-gray-600">바코드: <span className="font-semibold text-xs break-all">{item.rawBarcode || item.barcode}</span></div>
           </div>
           <div className="flex flex-wrap gap-1 mt-2">
@@ -639,80 +628,95 @@ export function ReceivingScanScreen() {
       </AlertDialog>
 
       <AlertDialog open={editingItemIndex !== null} onOpenChange={(open) => { if (!open) setEditingItemIndex(null); }}>
-        <AlertDialogContent className="max-w-md">
+        <AlertDialogContent className="max-w-2xl p-6"> {/* Increased modal width and padding */}
           <AlertDialogHeader>
-            <AlertDialogTitle>약품 정보 수정</AlertDialogTitle>
-            <AlertDialogDescription>입고된 약품의 정보를 수정할 수 있습니다.</AlertDialogDescription>
+            <AlertDialogTitle className="text-2xl font-bold mb-2">약품 정보 수정</AlertDialogTitle> {/* Larger title */}
+            <AlertDialogDescription className="text-base text-gray-700">입고된 약품의 정보를 수정할 수 있습니다. 터치에 적합한 큰 입력 필드를 사용하세요.</AlertDialogDescription> {/* Larger description */}
           </AlertDialogHeader>
-          <div className="space-y-4 my-4">
+          <div className="space-y-6 my-6"> {/* Increased vertical spacing between fields */}
             <div>
-              <label className="block text-sm font-semibold mb-1">잔량 (%)</label>
+              <label className="block text-lg font-semibold mb-2">잔량 (%)</label> {/* Larger label */}
               <input
                 type="number"
                 value={editFormData.remaining_value}
                 onChange={(e) => setEditFormData({ ...editFormData, remaining_value: parseInt(e.target.value, 10) || 0 })}
-                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500" // Larger input field
               />
             </div>
-            <div>
-              <label className="block text-sm font-semibold mb-1">개봉 여부</label>
+            <div className="flex items-center space-x-3"> {/* Checkbox row */}
               <input
                 type="checkbox"
+                id="is_opened_checkbox"
                 checked={editFormData.is_opened}
                 onChange={(e) => setEditFormData({ ...editFormData, is_opened: e.target.checked })}
-                className="w-4 h-4"
+                className="h-6 w-6 rounded text-blue-600 focus:ring-blue-500" // Larger checkbox
               />
+              <label htmlFor="is_opened_checkbox" className="text-lg font-semibold cursor-pointer">개봉 여부</label> {/* Larger clickable label */}
             </div>
+            {/* Reverted "개봉 시간" to datetime-local input */}
             <div>
-              <label className="block text-sm font-semibold mb-1">개봉 시간</label>
+              <label className="block text-lg font-semibold mb-2">개봉 시간</label> {/* Larger label */}
               <input
-                type="datetime-local"
+                type="datetime-local" // Reverted to datetime-local
                 value={editFormData.opened_at}
                 onChange={(e) => setEditFormData({ ...editFormData, opened_at: e.target.value })}
-                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500" // Larger input field
                 disabled={!editFormData.is_opened}
               />
             </div>
+            {/* Popover Calendar for "유효기한" (with opaque background) */}
             <div>
-              <label className="block text-sm font-semibold mb-1">유효기한</label>
-              <input
-                type="date"
-                value={editFormData.expires_at}
-                onChange={(e) => setEditFormData({ ...editFormData, expires_at: e.target.value })}
-                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-              />
+              <label className="block text-lg font-semibold mb-2">유효기한</label> {/* Larger label */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500 flex justify-between items-center"
+                  >
+                    {editFormData.expires_at ? format(new Date(editFormData.expires_at), "yyyy-MM-dd") : "날짜 선택"}
+                    <CalendarIcon className="ml-auto h-4 w-4 opacity-50" /> {/* Changed to CalendarIcon */}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0 bg-white shadow-lg"> {/* Added bg-white shadow-lg */}
+                  <UiCalendar
+                    mode="single"
+                    selected={editFormData.expires_at ? new Date(editFormData.expires_at) : undefined}
+                    onSelect={(date) => {
+                      setEditFormData({ ...editFormData, expires_at: date ? format(date, "yyyy-MM-dd") : "" });
+                    }}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
             </div>
             <div>
-              <label className="block text-sm font-semibold mb-1">메모</label>
+              <label className="block text-lg font-semibold mb-2">메모</label> {/* Larger label */}
               <textarea
                 value={editFormData.note}
                 onChange={(e) => setEditFormData({ ...editFormData, note: e.target.value })}
-                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
-                rows={2}
+                className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500" // Larger textarea
+                rows={3} // Increased rows
               />
             </div>
           </div>
-          <AlertDialogFooter className="mt-6 gap-3">
-            <AlertDialogCancel className="px-6 py-2">취소</AlertDialogCancel>
+          <AlertDialogFooter className="mt-8 flex-col sm:flex-row sm:justify-end gap-4"> {/* Larger gap and stacked on small screens */}
+            <AlertDialogCancel className="w-full sm:w-auto px-8 py-4 text-lg">취소</AlertDialogCancel> {/* Larger button */}
             <AlertDialogAction
               onClick={async (e) => {
                 e.preventDefault();
                 await handleSaveItemEdit();
               }}
-              className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white"
+              className="w-full sm:w-auto px-8 py-4 text-lg bg-blue-600 hover:bg-blue-700 text-white" // Larger button
             >
               저장
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={isDuplicateModalOpen} onOpenChange={setIsDuplicateModalOpen}>
+      </AlertDialog>      <AlertDialog open={isDuplicateModalOpen} onOpenChange={setIsDuplicateModalOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>중복된 약품</AlertDialogTitle>
             <AlertDialogDescription>
-              이 약품은 이미 재고에 등록되어 있습니다. 입고 목록에 추가할 수 없습니다.
+              이미 재고에 등록되어 있는 약품입니다.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -731,6 +735,25 @@ export function ReceivingScanScreen() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => setIsAlreadyInListModalOpen(false)}>확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>알림</AlertDialogTitle>
+            <AlertDialogDescription>{modalAlert}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => {
+              if (modalAlert === "입고 처리가 성공적으로 완료되었습니다.") {
+                setShowSummary(false);
+                handleResetAndForget();
+                navigate('/');
+              }
+              setModalAlert(null);
+            }}>확인</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -54,58 +54,55 @@ export function StatusBar({
   return (
     <header className="bg-white border-b-2 border-gray-200 shadow-sm">
       <div className="px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <div>
-              <div className="text-xs text-gray-500 mb-0.5">현재 담당자</div>
-              <div className="font-semibold">{manager}</div>
-            </div>
-
-            <div className="h-10 w-px bg-gray-300" />
-
-            <div>
-              <div className="text-xs text-gray-500 mb-0.5">현재 근무자</div>
-
-              <div className="font-semibold">
-                {currentWorker ? (
-                  <span className="flex items-center gap-2">
-                    {currentWorker.name}
-                    <span className="text-gray-500 font-normal">
-                      ({currentWorker.role})
-                    </span>
-                    {isTagged && (
-                      <button
-                        onClick={handleLogout}
-                        className="ml-2 px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 rounded flex items-center gap-1"
-                      >
-                        <LogOut className="w-3 h-3" />
-                        태깅 해제
-                      </button>
-                    )}
-                  </span>
-                ) : (
-                  <span className="text-red-600">미태깅</span>
-                )}
-              </div>
-            </div>
-
-            <div className="h-10 w-px bg-gray-300" />
-
-            <div>
-              <div className="text-xs text-gray-500 mb-0.5">시스템 상태</div>
-              <div
-                className={`font-semibold ${
-                  temperatureStatus === "normal"
-                    ? "text-green-600"
-                    : "text-red-600"
-                }`}
-              >
-                {temperatureStatus === "normal" ? "정상" : "주의"}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-6">
+                                                <div className="flex items-center justify-between">
+                                                  <div className="flex items-center gap-6">
+                                                    <div>
+                                                      <div className="text-xs text-gray-500 mb-0.5">현재 담당자</div>
+                                                      <div className="font-semibold">{manager}</div>
+                                                    </div>
+                                      
+                                                    <div className="h-10 w-px bg-gray-300" />
+                                      
+                                                                  <div>
+                                                                    <div className="text-sm text-gray-500 mb-0.5">현재 근무자</div> {/* Increased label font size */}
+                                                    
+                                                                    <div className="font-semibold">
+                                                                      {currentWorker ? (
+                                                                        <span className="flex items-center gap-2">
+                                                                          <span className="text-lg">{currentWorker.name}</span> {/* Increased name font size */}
+                                                                          <span className="text-gray-500 text-base font-normal"> {/* Increased role font size */}
+                                                                            ({currentWorker.role})
+                                                                          </span>
+                                                                          {isTagged && (
+                                                                            <button
+                                                                              onClick={handleLogout}
+                                                                              className="ml-2 px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded flex items-center gap-1"
+                                                                            >
+                                                                              <LogOut className="w-4 h-4" />
+                                                                              태깅 해제
+                                                                            </button>
+                                                                          )}
+                                                                        </span>
+                                                                      ) : (
+                                                                        <span className="text-red-600 text-lg">미태깅</span> // Increased size for "미태깅"
+                                                                      )}
+                                                                    </div>
+                                                                  </div>                                      
+                                                    <div className="h-10 w-px bg-gray-300" />
+                                      
+                                                    <div>
+                                                      <div className="text-xs text-gray-500 mb-0.5">시스템 상태</div>
+                                                      <div
+                                                        className={`font-semibold ${
+                                                          temperatureStatus === "normal"
+                                                            ? "text-green-600"
+                                                            : "text-red-600"
+                                                        }`}
+                                                      >
+                                                        {temperatureStatus === "normal" ? "정상" : "주의"}
+                                                      </div>
+                                                    </div>
+                                                  </div>          <div className="flex items-center gap-6">
             <div className="flex items-center gap-3">
               <div>
                 <div className="text-xs text-gray-500 mb-0.5">현재 온도</div>

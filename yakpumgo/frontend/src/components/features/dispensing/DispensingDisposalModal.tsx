@@ -1,6 +1,15 @@
 import { useState, useEffect } from "react";
 import { Trash2, AlertTriangle, CreditCard } from "lucide-react";
 import type { ScannedDispensingItem } from "@/store/dispensingStore";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/common/ui/alert-dialog';
 
 interface DispensingDisposalModalProps {
   isOpen: boolean;
@@ -17,6 +26,7 @@ export function DispensingDisposalModal({
 }: DispensingDisposalModalProps) {
   const [reason, setReason] = useState("");
   const [isConfirmed, setIsConfirmed] = useState(false);
+  const [modalAlert, setModalAlert] = useState<string | null>(null);
 
   useEffect(() => {
     // Reset state when modal is opened for a new item
@@ -38,11 +48,11 @@ export function DispensingDisposalModal({
 
   const handleConfirm = () => {
     if (!reason) {
-      alert("폐기 사유를 선택해주세요.");
+      setModalAlert("폐기 사유를 선택해주세요.");
       return;
     }
     if (!isConfirmed) {
-      alert("이중 확인 체크박스를 선택해주세요.");
+      setModalAlert("이중 확인 체크박스를 선택해주세요.");
       return;
     }
     onConfirm({ reason });
@@ -159,6 +169,18 @@ export function DispensingDisposalModal({
           </button>
         </div>
       </div>
+
+      <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>알림</AlertDialogTitle>
+            <AlertDialogDescription>{modalAlert}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setModalAlert(null)}>확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

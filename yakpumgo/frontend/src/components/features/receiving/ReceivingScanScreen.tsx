@@ -739,7 +739,11 @@ export function ReceivingScanScreen() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
+      <AlertDialog open={!!modalAlert} onOpenChange={(open) => {
+        if (!open) { // If the dialog is closing for any reason other than "확인" click
+          setModalAlert(null);
+        }
+      }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>알림</AlertDialogTitle>
@@ -748,7 +752,7 @@ export function ReceivingScanScreen() {
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => {
               if (modalAlert === "입고 처리가 성공적으로 완료되었습니다.") {
-                setShowSummary(false);
+                setShowSummary(false); // Re-added here
                 handleResetAndForget();
                 navigate('/');
               }

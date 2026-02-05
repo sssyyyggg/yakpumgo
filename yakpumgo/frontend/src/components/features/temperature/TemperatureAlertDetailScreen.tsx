@@ -417,7 +417,7 @@ export function TemperatureAlertDetailScreen() {
             className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
           >
             <CreditCard className="w-6 h-6" />
-            카드 태깅하고 확정
+            확정
           </button>
         </div>
       </div>

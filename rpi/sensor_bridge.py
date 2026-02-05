@@ -20,6 +20,12 @@ class SensorBridge:
     def send_unlock_all(self) -> None:
         self.write_line("UNLOCK")
 
+    def send_lock(self) -> None:
+        self.send_lock_all()
+
+    def send_lock_all(self) -> None:
+        self.write_line("LOCK")
+
     def send_unlock_servo0(self) -> None:
         self.write_line("UNLOCK0")
 

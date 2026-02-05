@@ -1,7 +1,10 @@
+import json
+import os
 import queue
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 try:
     import RPi.GPIO as GPIO
@@ -30,6 +33,10 @@ LED_ACTIVE_HIGH = True
 LED_GPIO_READY = False
 LED_BACKEND = "none"
 LED_GZ = None
+UNTAG_HTTP_HOST = os.getenv("UNTAG_HTTP_HOST", "0.0.0.0")
+UNTAG_HTTP_PORT = int(os.getenv("UNTAG_HTTP_PORT", "8091"))
+UNTAG_HTTP_PATH = "/user/untag"
+UNTAG_CORS_ORIGIN = os.getenv("UNTAG_CORS_ORIGIN", "*")
 RFID_USER_IDS = {
     "60E04A1A": "1",
     "9DB8D22D": "2",
@@ -38,6 +45,7 @@ RFID_USER_IDS = {
 }
 
 POLICY_LOCK = threading.Lock()
+SERIAL_SEND_LOCK = threading.Lock()
 POLICY_STATE = {
     "policy_id": None,
     "created_at": None,
@@ -139,6 +147,21 @@ def _unlock_mode_for_role(role: str | None) -> str | None:
 
 def _timestamp_utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _send_unlock(bridge: SensorBridge, mode: str) -> None:
+    with SERIAL_SEND_LOCK:
+        if mode == "all":
+            bridge.send_unlock_all()
+        elif mode == "servo1":
+            bridge.send_unlock_servo1()
+        elif mode == "servo0":
+            bridge.send_unlock_servo0()
+
+
+def _send_lock_all(bridge: SensorBridge) -> None:
+    with SERIAL_SEND_LOCK:
+        bridge.send_lock_all()
 
 
 def _set_led(on: bool) -> None:
@@ -268,6 +291,86 @@ def _start_policy_poll_worker(api: BackendApiClient, interval_s: float = 60.0) -
     t.start()
 
 
+def _start_untag_http_server(bridge: SensorBridge) -> None:
+    class UntagHandler(BaseHTTPRequestHandler):
+        server_version = "UntagBridge/1.0"
+
+        def log_message(self, format: str, *args) -> None:  # noqa: A003
+            return
+
+        def _set_cors_headers(self) -> None:
+            self.send_header("Access-Control-Allow-Origin", UNTAG_CORS_ORIGIN)
+            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+        def _write_json(self, status: int, payload: dict) -> None:
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self._set_cors_headers()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            self.send_response(204)
+            self._set_cors_headers()
+            self.end_headers()
+
+        def do_POST(self) -> None:  # noqa: N802
+            if self.path.rstrip("/") != UNTAG_HTTP_PATH:
+                self._write_json(404, {"ok": False, "error": "not_found"})
+                return
+
+            length = int(self.headers.get("Content-Length", "0"))
+            client = self.client_address[0] if self.client_address else "unknown"
+            print(
+                "[DEBUG] Untag request received: "
+                f"ts={_timestamp_utc()} client={client} path={self.path} len={length}"
+            )
+            raw = self.rfile.read(length) if length > 0 else b""
+            if not raw:
+                print("[WARN] Untag request missing body.")
+                self._write_json(400, {"ok": False, "error": "missing_body"})
+                return
+            try:
+                payload = json.loads(raw.decode("utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                print("[WARN] Untag request invalid JSON.")
+                self._write_json(400, {"ok": False, "error": "invalid_json"})
+                return
+            print(f"[DEBUG] Untag payload: {payload}")
+
+            user_id = payload.get("user_id")
+            if user_id is None:
+                user_id = payload.get("userId")
+            if user_id is None:
+                print("[WARN] Untag request missing user_id.")
+                self._write_json(400, {"ok": False, "error": "missing_user_id"})
+                return
+
+            try:
+                _send_lock_all(bridge)
+                print(f"[OK] Untag lock requested: user_id={user_id}")
+                self._write_json(200, {"ok": True})
+            except Exception as exc:
+                print(f"[WARN] Untag lock failed: user_id={user_id} err={exc}")
+                self._write_json(500, {"ok": False, "error": str(exc)})
+
+    try:
+        httpd = ThreadingHTTPServer((UNTAG_HTTP_HOST, UNTAG_HTTP_PORT), UntagHandler)
+    except OSError as exc:
+        print(f"[WARN] Untag HTTP server failed to start: {exc}")
+        return
+
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    print(
+        "[OK] Untag HTTP server listening on "
+        f"http://{UNTAG_HTTP_HOST}:{UNTAG_HTTP_PORT}{UNTAG_HTTP_PATH}"
+    )
+
+
 def _avg_first_four_temps(dht: list[dict]) -> float | None:
     temps = [x.get("t") for x in dht if isinstance(x.get("t"), (int, float))]
     if len(temps) < 4:
@@ -282,6 +385,7 @@ def run() -> None:
     print(f"[OK] Listening on {PORT} @ {BAUD} bps")
     api = BackendApiClient()
     _start_policy_poll_worker(api, interval_s=60.0)
+    _start_untag_http_server(bridge)
     if GPIO is None:
         print("[WARN] RPi.GPIO not available; trying gpiozero/lgpio.")
     else:
@@ -347,9 +451,9 @@ def run() -> None:
                     if uid != last_unlock_uid or (now - last_unlock_ts) >= UNLOCK_COOLDOWN_S:
                         try:
                             if unlock_mode == "all":
-                                bridge.send_unlock_all()
+                                _send_unlock(bridge, "all")
                             elif unlock_mode == "servo1":
-                                bridge.send_unlock_servo1()
+                                _send_unlock(bridge, "servo1")
                             last_unlock_uid = uid
                             last_unlock_ts = now
                             print(f"[OK] Door unlock requested: uid={uid} mode={unlock_mode}")
@@ -382,9 +486,9 @@ def run() -> None:
                     if uid != last_unlock_uid or (now - last_unlock_ts) >= UNLOCK_COOLDOWN_S:
                         try:
                             if unlock_mode == "all":
-                                bridge.send_unlock_all()
+                                _send_unlock(bridge, "all")
                             elif unlock_mode == "servo1":
-                                bridge.send_unlock_servo1()
+                                _send_unlock(bridge, "servo1")
                             last_unlock_uid = uid
                             last_unlock_ts = now
                             print(

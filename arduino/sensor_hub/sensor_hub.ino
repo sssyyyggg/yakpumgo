@@ -33,7 +33,6 @@ const uint8_t SERVO_HOME_ANGLE = 0;
 const uint8_t SERVO_OPEN_ANGLE = 90;
 const uint16_t SERVO_MIN_TICK = 110;
 const uint16_t SERVO_MAX_TICK = 510;
-const unsigned long RELOCK_DELAY_MS = 3000;
 
 unsigned long lastSendMs = 0;
 const unsigned long SEND_INTERVAL_MS = 3000;
@@ -52,8 +51,6 @@ const unsigned long UID_EVENT_COOLDOWN_MS = 800;
 bool uartSending = false;
 bool servo0Open = false;
 bool servo1Open = false;
-unsigned long servoOpenedAtMs = 0;
-bool relockArmed = false;
 
 static char piCmdBuf[32];
 static uint8_t piCmdLen = 0;
@@ -82,29 +79,26 @@ static bool isDoorClosed() {
   return digitalRead(REED_PIN) == LOW;
 }
 
-static void openServo(uint8_t channel, unsigned long now) {
+static void openServo(uint8_t channel) {
   moveServo(channel, SERVO_OPEN_ANGLE);
   if (channel == SERVO_CH_1) servo0Open = true;
   if (channel == SERVO_CH_2) servo1Open = true;
-  servoOpenedAtMs = now;
-  relockArmed = false;
   Serial.print("SERVO OPEN CH=");
   Serial.println(channel);
-}
-
-static bool anyServoOpen() {
-  return servo0Open || servo1Open;
 }
 
 static void closeAllServos() {
   moveBothServos(SERVO_HOME_ANGLE);
   servo0Open = false;
   servo1Open = false;
-  relockArmed = false;
   Serial.println("SERVO HOME (door closed)");
 }
 
-static void handlePiCommand(const char *cmd, unsigned long now, bool doorClosed) {
+static void handlePiCommand(const char *cmd, bool doorClosed) {
+  if (strcmp(cmd, "LOCK") == 0) {
+    closeAllServos();
+    return;
+  }
   if (strcmp(cmd, "UNLOCK") == 0) {
     if (!doorClosed) {
       Serial.println("UNLOCK SKIPPED (door already open)");
@@ -114,8 +108,8 @@ static void handlePiCommand(const char *cmd, unsigned long now, bool doorClosed)
       Serial.println("UNLOCK SKIPPED (already open)");
       return;
     }
-    if (!servo0Open) openServo(SERVO_CH_1, now);
-    if (!servo1Open) openServo(SERVO_CH_2, now);
+    if (!servo0Open) openServo(SERVO_CH_1);
+    if (!servo1Open) openServo(SERVO_CH_2);
     return;
   }
   if (strcmp(cmd, "UNLOCK0") == 0) {
@@ -127,7 +121,7 @@ static void handlePiCommand(const char *cmd, unsigned long now, bool doorClosed)
       Serial.println("UNLOCK0 SKIPPED (already open)");
       return;
     }
-    openServo(SERVO_CH_1, now);
+    openServo(SERVO_CH_1);
     return;
   }
   if (strcmp(cmd, "UNLOCK1") == 0) {
@@ -139,20 +133,20 @@ static void handlePiCommand(const char *cmd, unsigned long now, bool doorClosed)
       Serial.println("UNLOCK1 SKIPPED (already open)");
       return;
     }
-    openServo(SERVO_CH_2, now);
+    openServo(SERVO_CH_2);
     return;
   }
   Serial.print("PI CMD UNKNOWN: ");
   Serial.println(cmd);
 }
 
-static void pollPiCommands(unsigned long now, bool doorClosed) {
+static void pollPiCommands(bool doorClosed) {
   while (piSerial.available() > 0) {
     char c = (char)piSerial.read();
     if (c == '\n' || c == '\r') {
       if (piCmdLen > 0) {
         piCmdBuf[piCmdLen] = '\0';
-        handlePiCommand(piCmdBuf, now, doorClosed);
+        handlePiCommand(piCmdBuf, doorClosed);
         piCmdLen = 0;
       }
       continue;
@@ -233,25 +227,14 @@ void setup() {
   Serial.println("BOOT OK");
   Serial.print("RC522 VersionReg=");
   Serial.println(v);
-  Serial.println("RFID: tap a card to unlock; relock waits for door-closed after 3s");
+  Serial.println("RFID: tap a card to unlock; lock via PI command");
 }
 
 void loop() {
   unsigned long now = millis();
   bool doorClosed = isDoorClosed();
 
-  pollPiCommands(now, doorClosed);
-
-  if (anyServoOpen()) {
-    if (!relockArmed && (now - servoOpenedAtMs >= RELOCK_DELAY_MS)) {
-      relockArmed = true;
-      Serial.println("RELOCK ARMED (waiting door closed)");
-    }
-
-    if (relockArmed && doorClosed) {
-      closeAllServos();
-    }
-  }
+  pollPiCommands(doorClosed);
 
   if (!uartSending && (now - lastRfidPollMs >= RFID_POLL_MS)) {
     lastRfidPollMs = now;

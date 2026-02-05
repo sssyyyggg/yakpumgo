@@ -312,9 +312,11 @@ export function HandoverChangeScreen() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const recordingIntervalRef = useRef<number | null>(null);
-  const recognitionRef = useRef<any | null>(null);
-  const finalTranscriptRef = useRef<string>("");
-  const [sttSupported, setSttSupported] = useState(true);
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+  const [sttUploading, setSttUploading] = useState(false);
 
   // Tagging overlay
   const consumeMarkRef = useRef<number | null>(null);
@@ -599,50 +601,6 @@ export function HandoverChangeScreen() {
     }
   }, [screenState]);
 
-  // STT init
-  useEffect(() => {
-    const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!Ctor) {
-      setSttSupported(false);
-      return;
-    }
-
-    const recognition = new Ctor();
-    recognition.lang = "ko-KR";
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onresult = (event: any) => {
-      let interim = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        const text = res[0]?.transcript ?? "";
-        if (res.isFinal) finalTranscriptRef.current += text;
-        else interim += text;
-      }
-      setMemoText((finalTranscriptRef.current + interim).trim());
-    };
-
-    recognition.onerror = (e: any) => {
-      setIsRecording(false);
-      const err = e?.error;
-      if (err === "network") setModalAlert("음성 인식 서버 연결에 실패했습니다. 네트워크를 확인해주세요.");
-      else if (err === "not-allowed" || err === "service-not-allowed")
-        setModalAlert("마이크 권한이 필요합니다. 브라우저에서 마이크를 허용해주세요.");
-      else if (err === "audio-capture") setModalAlert("마이크 장치를 찾을 수 없습니다.");
-    };
-
-    recognition.onend = () => setIsRecording(false);
-
-    recognitionRef.current = recognition;
-    return () => {
-      try {
-        recognition.stop();
-      } catch {}
-      recognitionRef.current = null;
-    };
-  }, []);
-
   // recording timer
   useEffect(() => {
     if (isRecording) {
@@ -680,30 +638,101 @@ export function HandoverChangeScreen() {
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
-  const handleStartRecording = () => {
-    const rec = recognitionRef.current;
-    if (!rec) return setModalAlert("음성인식(STT)을 사용할 수 없습니다. (Chrome 브라우저 권장)");
+  const STT_MEMO_URL =
+    (import.meta.env.VITE_BACKEND_BASE
+      ? `${import.meta.env.VITE_BACKEND_BASE}/stt/memo`
+      : "/stt/memo");
 
-    finalTranscriptRef.current = "";
-    setMemoText("");
-    setIsRecording(true);
-    setRecordingTime(0);
+  const handleStartRecording = async () => {
+    if (isRecording) return;
 
     try {
-      rec.start();
-    } catch {
+      // 마이크 권한 필요 (HTTPS 또는 localhost 권장)
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      chunksRef.current = [];
+      const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        try {
+          setSttUploading(true);
+
+          const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+          const file = new File([blob], "memo.webm", { type: "audio/webm" });
+
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("language", "ko");
+          if (sessionId) fd.append("session_id", String(sessionId));
+          if (userId) fd.append("user_id", String(userId));
+
+          // 업로드 → FastAPI가 whisper-1 호출 → {text} 반환
+          const resp = await fetch(STT_MEMO_URL, {
+            method: "POST",
+            body: fd,
+          });
+
+          if (!resp.ok) {
+            const t = await resp.text().catch(() => "");
+            throw new Error(`STT 업로드 실패: ${resp.status} ${t}`);
+          }
+
+          const json = (await resp.json()) as { text?: string };
+          const text = typeof json.text === "string" ? json.text : "";
+
+          // 기존 UX 유지: 결과를 textarea에 채움
+          setMemoText(text.trim());
+        } catch (e: any) {
+          console.error(e);
+          alert(e?.message ?? "STT 변환에 실패했습니다.");
+        } finally {
+          setSttUploading(false);
+
+          // 스트림 종료(마이크 반환)
+          try {
+            mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+          } catch {}
+          mediaStreamRef.current = null;
+          mediaRecorderRef.current = null;
+          chunksRef.current = [];
+        }
+      };
+
+      setMemoText(""); // 새 녹음 시작 시 초기화(원하면 유지해도 됨)
+      setIsRecording(true);
+      setRecordingTime(0);
+
+      recorder.start(); // timeslice 미지정: stop 시 한 번에 모임
+    } catch (e: any) {
+      console.error(e);
+      alert(
+        e?.name === "NotAllowedError"
+          ? "마이크 권한이 필요합니다. 브라우저에서 마이크를 허용해주세요."
+          : "녹음 시작에 실패했습니다."
+      );
       setIsRecording(false);
-      setModalAlert("음성인식(STT) 시작에 실패했습니다. 이미 실행 중일 수 있습니다.");
     }
   };
 
   const handleStopRecording = () => {
-    const rec = recognitionRef.current;
+    if (!isRecording) return;
+
     setIsRecording(false);
+
     try {
-      rec?.stop();
-    } catch {}
+      const rec = mediaRecorderRef.current;
+      if (rec && rec.state !== "inactive") rec.stop();
+    } catch {
+      // ignore
+    }
   };
+
 
   const canGoAudit = Boolean(changeReason);
 
@@ -1369,11 +1398,11 @@ export function HandoverChangeScreen() {
                     {!isRecording ? (
                       <button
                         onClick={handleStartRecording}
-                        disabled={!sttSupported}
+                        disabled={sttUploading}
                         className="shrink-0 h-[52px] min-w-[120px] inline-flex items-center justify-center gap-2 px-4 bg-red-600 text-white rounded-md font-bold text-sm hover:bg-red-700 leading-none whitespace-nowrap disabled:bg-gray-300"
                       >
                         <Mic className="w-4 h-4" />
-                        녹음 시작
+                        {sttUploading ? "변환 중..." : "녹음 시작"}
                       </button>
                     ) : (
                       <button
@@ -1381,7 +1410,7 @@ export function HandoverChangeScreen() {
                         className="shrink-0 h-[52px] min-w-[120px] inline-flex items-center justify-center gap-2 px-4 bg-gray-700 text-white rounded-md font-bold text-sm hover:bg-gray-800 leading-none whitespace-nowrap"
                       >
                         <MicOff className="w-4 h-4" />
-                        중지
+                        {sttUploading ? "변환 중..." : "중지"}
                       </button>
                     )}
                   </div>

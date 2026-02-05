@@ -10,7 +10,8 @@ export interface ScannedDispensingItem extends Partial<Inventory> {
   quantity: number; 
   item_name: string;
   instance_id: number;
-  status: 'valid' | 'error';
+  status: 'loading' | 'valid' | 'error';
+  loadingStage?: 'parsing' | 'validating' | 'fetching-master' | 'checking-expiry';
   error_message?: string;
   
   // [추가] 폐기 사유 저장 필드

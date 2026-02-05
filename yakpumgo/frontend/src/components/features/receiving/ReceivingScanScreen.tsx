@@ -14,6 +14,7 @@ import { validateInbound, commitInbound } from "@/api/inbound";
 import { startSession, finishSession } from "@/api/sessions";
 import { fetchMediItemByBarcode } from "@/api/medi";
 import { checkInventoryExistence } from "@/api/inventory";
+import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 
 const WS_ENV_URL = (import.meta.env.VITE_JETSON_WS_URL as string | undefined) || (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) || "";
 
@@ -70,8 +71,6 @@ export function ReceivingScanScreen() {
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
 
   
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
 
   const { commitItems, validateItems, commitIndexMap } = useMemo(() => {
@@ -137,22 +136,11 @@ export function ReceivingScanScreen() {
   const finishMutation = useMutation({ mutationFn: ({ sessionId, userId }: { sessionId: string; userId: number }) => finishSession(sessionId, { user_id: userId }) });
   const updateInventoryMutation = useMutation({ mutationFn: ({ instanceId, payload }: { instanceId: number; payload: InventoryUpdateIn }) => updateInventory(instanceId, payload) });
   
-  const playBeep = useCallback(async () => {
-    try {
-      if (!audioRef.current) {
-        const audio = new Audio(beepSound);
-        audio.preload = "auto";
-        audioRef.current = audio;
-      }
-      audioRef.current.currentTime = 0;
-      await audioRef.current.play();
-    } catch (err) { devLog("소리 재생 실패", err) }
-  }, [devLog]);
-  
   const fetchMasterInfo = useCallback(async (barcode: string) => {
     try {
       const data = await queryClient.fetchQuery({ queryKey: ["medi", barcode], queryFn: () => fetchMediItemByBarcode(barcode), staleTime: 1000 * 60 * 5 });
-      setScannedItems(prev => prev.map(item => item.barcode === barcode ? { ...item, name: data.item_name, unit: data.unit, capacity: data.capacity, methods: data.method, isControlled: data.is_controlled, masterStatus: "found" } : item));
+      const isControlled = data.method?.includes('PSYCHOTROPIC') ?? false;
+      setScannedItems(prev => prev.map(item => item.barcode === barcode ? { ...item, name: data.item_name, unit: data.unit, capacity: data.capacity, methods: data.method, isControlled, masterStatus: "found" } : item));
     } catch (err) {
       devLog("마스터 정보 조회 실패", err);
       setScannedItems(prev => prev.map(item => item.barcode === barcode ? { ...item, name: item.name || "(미등록)", masterStatus: "missing", warningMessage: "마스터 정보를 찾을 수 없습니다." } : item));
@@ -182,7 +170,6 @@ export function ReceivingScanScreen() {
     const isExpiryDateValid = parsed.expiryDate !== null;
     const expiryDate = parsed.expiryDate ?? format(new Date(), "yyyy-MM-dd");
     console.log('[입고-SCAN] 파싱 결과:', { gtin, expiryDate, isExpiryDateValid });
-    await playBeep();
 
     // 2. Check for duplicate in current scanned list (frontend check)
     const existingItemIndex = scannedItems.findIndex(item => item.id === parsed.raw);
@@ -216,7 +203,7 @@ export function ReceivingScanScreen() {
     if (!isExpiryDateValid) {
         setItemToEdit(parsed.raw);
     }
-  }, [fetchMasterInfo, playBeep, setScannedItems, setItemToEdit, scannedItems, setIsAlreadyInListModalOpen]); // Add scannedItems to dependency array
+  }, [fetchMasterInfo, setScannedItems, setItemToEdit, scannedItems, setIsAlreadyInListModalOpen]);
   
   const parseBarcodePayload = (data: string) => {
     const trimmed = data.trim();
@@ -232,66 +219,12 @@ export function ReceivingScanScreen() {
     return trimmed;
   };
 
-  const connectSocket = useCallback(() => {
-    if (!WS_ENV_URL) {
-      console.warn('[입고-WS] ❌ WS_ENV_URL이 설정되지 않음');
-      return;
-    }
-    console.log('[입고-WS] 연결 시작:', WS_ENV_URL);
-    const ws = new WebSocket(WS_ENV_URL);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      console.log('[입고-WS] ✅ 연결됨');
-      try {
-        const startPayload = JSON.stringify({ action: "START" });
-        ws.send(startPayload);
-        console.log('[입고-WS] ✅ START 메시지 전송됨');
-      } catch (err) {
-        console.error('[입고-WS] ❌ START 메시지 전송 실패:', err);
-      }
-    };
-    ws.onclose = () => {
-      console.log('[입고-WS] ⚠️ 연결 끊김');
-    };
-    ws.onerror = (err) => {
-      console.error('[입고-WS] ❌ 오류:', err);
-    };
-    ws.onmessage = async (event) => {
-      const raw = String(event.data ?? "");
-      if (!raw) return;
-
-      if (raw.trim().startsWith("{")) {
-        try {
-          const message = JSON.parse(raw) as { type?: string; data?: any };
-          if (message.type === 'SCAN_RESULT') {
-            const codes = message.data;
-            if (Array.isArray(codes)) {
-              for (const code of codes) {
-                if (typeof code === 'string') await handleBarcode(code);
-              }
-            } else if (typeof codes === 'string') {
-              await handleBarcode(codes);
-            }
-            return;
-          } 
-          return;
-        } catch (err) {
-          console.error('[입고-WS] ❌ JSON 파싱 실패:', err);
-          return;
-        }
-      }
-      
-      const barcode = parseBarcodePayload(raw);
-      if (barcode) {
-        await handleBarcode(barcode);
-      }
-    };
-  }, [handleBarcode]);
+  const { start: startScanner, stop: stopScanner, manualScan, sendMessage } = useBarcodeScanner({ wsUrl: WS_ENV_URL, onScan: async (raw) => { await handleBarcode(raw); }, beepSrc: beepSound });
 
   const cleanupSocket = useCallback(() => {
     if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
-    wsRef.current?.close();
-  }, []);
+    stopScanner();
+  }, [stopScanner]);
 
   useEffect(() => {
     resetSession();
@@ -299,9 +232,9 @@ export function ReceivingScanScreen() {
   }, [currentUser]);
 
   useEffect(() => {
-    if (sessionId) connectSocket();
+    if (sessionId) startScanner();
     return () => cleanupSocket();
-  }, [sessionId, connectSocket, cleanupSocket]);
+  }, [sessionId, startScanner, cleanupSocket]);
 
   useEffect(() => {
     if (itemToEdit === null) return;
@@ -323,17 +256,13 @@ export function ReceivingScanScreen() {
   }, [scannedItems, itemToEdit]);
 
   const sendForget = useCallback((rawBarcode: string | string[]) => {
-    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
     try {
       const barcodes = Array.isArray(rawBarcode) ? rawBarcode : [rawBarcode];
-      barcodes.forEach((barcode) => {
-        const payload = JSON.stringify({ action: "FORGET", data: barcode });
-        wsRef.current?.send(payload);
-      });
+      barcodes.forEach((barcode) => sendMessage({ action: 'FORGET', data: barcode }));
     } catch (err) {
       console.error('[입고-FORGET] ❌ 전송 실패:', err);
     }
-  }, []);
+  }, [sendMessage]);
 
   const handleDelete = (id: string) => {
     const itemToDelete = scannedItems.find(item => item.id === id);
@@ -444,16 +373,12 @@ export function ReceivingScanScreen() {
   };
 
   const handleResetAndForget = useCallback(() => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      const barcodesToForget = scannedItems.flatMap((item) => {
-        if (item.rawBarcodes && item.rawBarcodes.length > 0) return item.rawBarcodes;
-        if (item.rawBarcode) return [item.rawBarcode];
-        return [];
-      });
-      if (barcodesToForget.length > 0) {
-        sendForget(barcodesToForget);
-      }
-    }
+    const barcodesToForget = scannedItems.flatMap((item) => {
+      if (item.rawBarcodes && item.rawBarcodes.length > 0) return item.rawBarcodes;
+      if (item.rawBarcode) return [item.rawBarcode];
+      return [];
+    });
+    if (barcodesToForget.length > 0) sendForget(barcodesToForget);
     resetSession();
   }, [scannedItems, resetSession, sendForget]);
 

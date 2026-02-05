@@ -24,6 +24,7 @@ import { commitDiscard } from '@/api/discard';
 import { fetchMediItemByBarcode } from '@/api/medi';
 import { fetchInventoryItemDetail } from '@/api/inventory';
 import beepSound from "@/assets/sound/short-beep.mp3";
+import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 
 const WS_ENV_URL = (import.meta.env.VITE_JETSON_WS_URL as string | undefined) || (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) || "";
 
@@ -65,9 +66,8 @@ export function DispensingScreen() {
   const [disposingItem, setDisposingItem] = useState<ScannedDispensingItem | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const [expiryWarning, setExpiryWarning] = useState<{ barcode_id: string; expires_at: string } | null>(null);
-  
-  // 중복 스캔 방지 쿨타임 (1.5초)
-  const lastScanRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
+  const [modalAlert, setModalAlert] = useState<string | null>(null);
+
 
   const dispensingItems = useMemo(() => scannedItems.filter(item => item.mode === 'DISPENSE'), [scannedItems]);
   const disposalItems = useMemo(() => scannedItems.filter(item => item.mode === 'DISCARD'), [scannedItems]);
@@ -75,61 +75,78 @@ export function DispensingScreen() {
 
   const devLog = useCallback((...args: unknown[]) => { if (import.meta.env.DEV) console.debug("[출고]", ...args) }, []);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
+
   
-  const playBeep = useCallback(async () => {
-    try {
-      if (!audioRef.current) {
-        const audio = new Audio(beepSound);
-        audio.preload = "auto";
-        audioRef.current = audio;
-      }
-      audioRef.current.currentTime = 0;
-      await audioRef.current.play();
-    } catch (err) { devLog("소리 재생 실패", err) }
-  }, [devLog]);
 
   const handleBarcode = useCallback(async (barcode: string) => {
     const trimmedBarcode = barcode.trim();
     if (!trimmedBarcode) return;
 
-    const now = Date.now();
-    // [중복 스캔 방지] 1.5초 내 동일 바코드 무시
-    if (lastScanRef.current.code === trimmedBarcode && now - lastScanRef.current.time < 1500) {
-        return;
-    }
-    lastScanRef.current = { code: trimmedBarcode, time: now };
-
     devLog('바코드 수신:', trimmedBarcode);
-    await playBeep();
     
     if (scannedItems.some(item => item.rawBarcode === trimmedBarcode)) {
       setModalAlert('이미 목록에 있는 약품입니다.');
       return;
     }
 
+    // Immediately add item with loading state (optimistic update)
+    const { gtin } = parseGs1Barcode(trimmedBarcode);
+    const optimisticItem: ScannedDispensingItem = {
+      rawBarcode: trimmedBarcode,
+      mode: 'DISPENSE',
+      quantity: 0,
+      item_name: gtin ? `로딩 중... (${gtin})` : '로딩 중...',
+      instance_id: 0,
+      status: 'loading',
+      loadingStage: 'parsing',
+      unit: '',
+      expires_at: undefined,
+    };
+    addItem(optimisticItem);
+    setActiveTab('dispensing');
+
+    // Background validation
     try {
+      // Step 1: validateOutbound
+      updateItem(trimmedBarcode, { loadingStage: 'validating' });
       const validationResult = await validateOutbound({ 
         lines: [{ raw_barcode: trimmedBarcode, quantity: 0 }] 
       });
 
       if (!validationResult.ok || validationResult.errors?.length) {
         const errorMsg = validationResult.errors?.[0]?.message || "재고를 찾을 수 없습니다.";
-        throw new Error(errorMsg);
+        
+        // Check for inventory not found error
+        if (typeof errorMsg === 'string' && errorMsg.startsWith("Inventory not found for barcode:")) {
+          updateItem(trimmedBarcode, { status: 'error', error_message: '재고가 아닌 약품이 스캔되었습니다.' });
+          setApiError('재고가 아닌 약품이 스캔되었습니다.');
+          // Auto-delete after a short delay to show the message
+          setTimeout(() => removeItem(trimmedBarcode), 2000);
+          return;
+        }
+        
+        updateItem(trimmedBarcode, { status: 'error', error_message: errorMsg });
+        setApiError(errorMsg);
+        return;
       }
 
       const validatedInfo = validationResult.validated_items?.find(v => v.raw_barcode === trimmedBarcode);
       if (!validatedInfo) {
-          throw new Error("서버에서 상세 정보를 받지 못했습니다.");
+        updateItem(trimmedBarcode, { status: 'error', error_message: '서버에서 상세 정보를 받지 못했습니다.' });
+        setApiError('서버에서 상세 정보를 받지 못했습니다.');
+        return;
       }
 
-      // [안전 장치] expires_at (스네이크) 또는 expiresAt (카멜) 둘 다 체크
       const expiryRaw = validatedInfo.expires_at || (validatedInfo as any).expiresAt;
       console.log(`[디버그] 바코드: ${trimmedBarcode}, 서버 유효기한: ${expiryRaw}`);
 
-      const { gtin } = parseGs1Barcode(trimmedBarcode);
-      if (!gtin) throw new Error("바코드 파싱 실패");
+      // Step 2: fetchMediItemByBarcode
+      updateItem(trimmedBarcode, { loadingStage: 'fetching-master' });
+      if (!gtin) {
+        updateItem(trimmedBarcode, { status: 'error', error_message: '바코드 파싱 실패' });
+        setApiError('바코드 파싱 실패');
+        return;
+      }
       
       const masterData = await fetchMediItemByBarcode(gtin);
       
@@ -142,24 +159,19 @@ export function DispensingScreen() {
         }
       }
 
-      // 유통기한이 더 빨리 다 나가는 동일 약품 경고 체크
+      // Step 3: checking expiry and earlier instances
+      updateItem(trimmedBarcode, { loadingStage: 'checking-expiry' });
       try {
         const inventoryDetail = await fetchInventoryItemDetail(masterData.item_id);
         if (inventoryDetail.instances && inventoryDetail.instances.length > 0) {
-          // 현재 스캔 인스턴스 ID
           const currentInstanceId = validatedInfo.instance_id;
-          
-          // 현재 스캔 인스턴스의 유통기한
           const currentExpiryStr = expiryRaw ? format(new Date(expiryRaw), "yyyy-MM-dd") : null;
           
-          // 다른 인스턴스들 중에서 유효하고 유통기한이 더 빈 것 찾기
           const earlierExpiryInstance = inventoryDetail.instances
             .filter(inst => inst.instance_id !== currentInstanceId && inst.expires_at)
             .reduce<{ expires_at: string; barcode_id: string | null } | null>((earliest, current) => {
               const currentExpiry = format(new Date(current.expires_at!), "yyyy-MM-dd");
-              // 이미 만료된 것은 제외
               if (currentExpiry < todayStr) return earliest;
-              // 현재 스캔 약품보다 유통기한이 더 빠르면
               if (currentExpiryStr && currentExpiry < currentExpiryStr) {
                 if (!earliest || currentExpiry < format(new Date(earliest.expires_at), "yyyy-MM-dd")) {
                   return { expires_at: current.expires_at!, barcode_id: current.barcode_id || null };
@@ -176,7 +188,8 @@ export function DispensingScreen() {
         devLog('유통기한 경고 체크 실패:', err);
       }
 
-      const newItem: ScannedDispensingItem = {
+      // All done - update item with final data
+      const finalItem: ScannedDispensingItem = {
         rawBarcode: trimmedBarcode,
         instance_id: validatedInfo.instance_id,
         item_name: masterData.item_name,
@@ -187,73 +200,34 @@ export function DispensingScreen() {
         expires_at: expiryRaw,
         disposalReason: isExpired ? '유효기한 경과' : undefined,
       };
-
-      addItem(newItem);
+      updateItem(trimmedBarcode, finalItem);
 
       if (isExpired) {
         setActiveTab('disposal');
-      } else { 
-        setActiveTab('dispensing');
       }
 
     } catch (err: any) {
       devLog('항목 추가 실패:', err);
       
       let displayMessage = err.message || '알 수 없는 오류가 발생했습니다.';
-
-      // Check for specific backend error message related to inventory not found
       const inventoryNotFoundPrefix = "Inventory not found for barcode:";
+      
+      // Check for inventory not found error
       if (typeof err.message === 'string' && err.message.startsWith(inventoryNotFoundPrefix)) {
-        const barcodeWithError = err.message.substring(inventoryNotFoundPrefix.length).trim();
-        if (barcodeWithError) {
-          try {
-            // Attempt to fetch the medicine name from medi API
-            const masterData = await queryClient.fetchQuery({ queryKey: ["medi", barcodeWithError], queryFn: () => fetchMediItemByBarcode(barcodeWithError), staleTime: 1000 * 60 * 5 });
-            if (masterData?.item_name) {
-              displayMessage = `재고에 없는 약품입니다.`;
-            } else {
-              displayMessage = `재고에 없는 약품입니다.`;
-            }
-          } catch (fetchError) {
-            devLog("약품명 조회 실패:", fetchError);
-            displayMessage = `재고에 없는 약품입니다.`;
-          }
-        }
+        displayMessage = `재고가 아닌 약품이 스캔되었습니다.`;
+        removeItem(trimmedBarcode); // Auto-delete the item
+        setApiError(displayMessage);
+        return;
       }
+      
+      updateItem(trimmedBarcode, { status: 'error', error_message: displayMessage });
       setApiError(displayMessage);
     }
-  }, [scannedItems, addItem, devLog, playBeep]);
+  }, [scannedItems, addItem, updateItem, devLog, queryClient]);
 
-  const connectSocket = useCallback(() => {
-    if (!WS_ENV_URL) return;
-    const ws = new WebSocket(WS_ENV_URL);
-    wsRef.current = ws;
+  // start/stop scanner when session changes
 
-    ws.onopen = () => {
-      try { ws.send(JSON.stringify({ action: "START" })); } catch (err) {}
-    };
-
-    ws.onmessage = async (event) => {
-      const raw = String(event.data ?? "");
-      if (!raw) return;
-
-      if (raw.trim().startsWith("{")) {
-        try {
-          const message = JSON.parse(raw);
-          if (message.type === 'SCAN_RESULT') {
-            const codes = message.data;
-            if (Array.isArray(codes)) {
-              for (const code of codes) await handleBarcode(code);
-            } else if (typeof codes === 'string') {
-              await handleBarcode(codes);
-            }
-          }
-        } catch {}
-      } else if (raw.trim()) {
-          await handleBarcode(raw);
-      }
-    };
-  }, [handleBarcode]);
+  const { start: startScanner, stop: stopScanner, manualScan, sendMessage } = useBarcodeScanner({ wsUrl: WS_ENV_URL, onScan: async (raw) => { await handleBarcode(raw); }, beepSrc: beepSound });
 
   const startMutation = useMutation({
     mutationFn: startSession,
@@ -362,9 +336,9 @@ export function DispensingScreen() {
   }, [currentUser, resetSession]);
 
   useEffect(() => {
-    if (sessionId) connectSocket();
-    return () => { wsRef.current?.close(); };
-  }, [sessionId, connectSocket]);
+    if (sessionId) startScanner();
+    return () => { stopScanner(); };
+  }, [sessionId, startScanner, stopScanner]);
   
   if (startMutation.isPending) return <div className="flex items-center justify-center h-full"><Loader2 className="w-12 h-12 text-blue-600 animate-spin" /><p className="ml-4 text-lg font-semibold">세션을 시작하는 중입니다...</p></div>;
   if (!sessionId) return <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] gap-6"><h2 className="text-2xl font-bold">출고 시작</h2><p className="text-gray-600">카드를 태그하여 사용자를 인증해주세요.</p></div>;
@@ -374,7 +348,6 @@ export function DispensingScreen() {
     let isExpired = false;
     
     if (item.expires_at) {
-        // DB 날짜를 YYYY-MM-DD 문자열로 변환하여 단순 비교
         const itemExpStr = format(new Date(item.expires_at), "yyyy-MM-dd");
         if (itemExpStr < todayStr) {
             isExpired = true;
@@ -382,9 +355,22 @@ export function DispensingScreen() {
     }
 
     const isDispensingMode = item.mode === 'DISPENSE';
+    const isLoading = item.status === 'loading';
+    const isError = item.status === 'error';
+
+    const loadingStageLabel = {
+      'parsing': '파싱 중...',
+      'validating': '검증 중...',
+      'fetching-master': '정보 조회 중...',
+      'checking-expiry': '유통기한 확인 중...'
+    }[item.loadingStage ?? 'parsing'];
 
     return (
-      <div key={item.rawBarcode} className={`relative bg-white border-2 rounded-lg p-3 shadow-md min-h-[12rem] flex flex-col justify-between ${isExpired ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}>
+      <div key={item.rawBarcode} className={`relative bg-white border-2 rounded-lg p-3 shadow-md min-h-[12rem] flex flex-col justify-between ${
+        isError ? 'border-orange-400 bg-orange-50' : 
+        isLoading ? 'border-blue-200 bg-blue-50' :
+        isExpired ? 'border-red-400 bg-red-50' : 'border-gray-200'
+      }`}>
         <div className="absolute top-2 right-2 z-10">
           <button onClick={() => removeItem(item.rawBarcode)} className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded">
             <Trash2 className="w-4 h-4 text-gray-600" />
@@ -393,58 +379,78 @@ export function DispensingScreen() {
         <div>
           <h4 className="font-bold text-lg line-clamp-2">{item.item_name || '이름 정보 없음'}</h4>
           <div className="text-gray-600 text-xs break-all mt-2">바코드: {item.rawBarcode}</div>
-          <div className="text-blue-600 font-bold mt-2">수량: {item.quantity} (전량)</div>
           
-          {item.expires_at && (
-             <div className="flex items-center gap-1 text-sm mt-2">
-                <Calendar className="w-4 h-4 text-gray-500" />
-                <span className={`font-semibold ${isExpired ? 'text-red-600' : 'text-gray-700'}`}>
-                    {format(new Date(item.expires_at), 'yyyy-MM-dd')}
-                </span>
-             </div>
-          )}
-
-          {isExpired && (
-            <div className="mt-2 flex items-center gap-1 text-red-600 text-xs font-bold">
-                <XCircle className="w-3 h-3" /> 유효기한 경과
+          {isLoading && (
+            <div className="mt-3 flex items-center gap-2 text-blue-600">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span className="text-sm font-semibold">{loadingStageLabel}</span>
             </div>
           )}
+          
+          {isError && (
+            <div className="mt-3 p-2 bg-orange-100 border border-orange-300 rounded text-xs text-orange-700 font-semibold">
+              ⚠️ {item.error_message || '오류 발생'}
+            </div>
+          )}
+          
+          {!isLoading && !isError && (
+            <>
+              <div className="text-blue-600 font-bold mt-2">수량: {item.quantity} (전량)</div>
+              
+              {item.expires_at && (
+                <div className="flex items-center gap-1 text-sm mt-2">
+                  <Calendar className="w-4 h-4 text-gray-500" />
+                  <span className={`font-semibold ${isExpired ? 'text-red-600' : 'text-gray-700'}`}>
+                    {format(new Date(item.expires_at), 'yyyy-MM-dd')}
+                  </span>
+                </div>
+              )}
+
+              {isExpired && (
+                <div className="mt-2 flex items-center gap-1 text-red-600 text-xs font-bold">
+                  <XCircle className="w-3 h-3" /> 유효기한 경과
+                </div>
+              )}
+            </>
+          )}
         </div>
 
-        <div className="mt-4 pt-3 border-t border-gray-200/50">
+        {!isLoading && !isError && (
+          <div className="mt-4 pt-3 border-t border-gray-200/50">
             {isDispensingMode ? (
-                isExpired ? (
-                    <button 
-                        onClick={() => toggleItemMode(item.rawBarcode, 'DISCARD')}
-                        className="w-full flex items-center justify-center gap-2 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-sm font-bold transition-colors"
-                    >
-                        <AlertTriangle className="w-4 h-4" /> 폐기 대상으로 이동
-                    </button>
-                ) : (
-                    <div className="text-center text-xs text-gray-400 py-2">정상 출고 대상</div>
-                )
+              isExpired ? (
+                <button 
+                  onClick={() => toggleItemMode(item.rawBarcode, 'DISCARD')}
+                  className="w-full flex items-center justify-center gap-2 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-sm font-bold transition-colors"
+                >
+                  <AlertTriangle className="w-4 h-4" /> 폐기 대상으로 이동
+                </button>
+              ) : (
+                <div className="text-center text-xs text-gray-400 py-2">정상 출고 대상</div>
+              )
             ) : (
-                <div className="space-y-2">
-                    <select 
-                        value={item.disposalReason || ""}
-                        onChange={(e) => updateItem(item.rawBarcode, { disposalReason: e.target.value })}
-                        className="w-full text-sm p-1 border rounded bg-white"
-                    >
-                        <option value="">사유 선택</option>
-                        <option value="유효기한 경과">유효기한 경과</option>
-                        <option value="파손/훼손">파손/훼손</option>
-                        <option value="변질/오염">변질/오염</option>
-                        <option value="기타">기타</option>
-                    </select>
-                    <button 
-                        onClick={() => toggleItemMode(item.rawBarcode, 'DISPENSE')}
-                        className="w-full flex items-center justify-center gap-2 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-bold transition-colors"
-                    >
-                        <ArchiveRestore className="w-4 h-4" /> 출고 리스트로 복구
-                    </button>
-                </div>
+              <div className="space-y-2">
+                <select 
+                  value={item.disposalReason || ""}
+                  onChange={(e) => updateItem(item.rawBarcode, { disposalReason: e.target.value })}
+                  className="w-full text-sm p-1 border rounded bg-white"
+                >
+                  <option value="">사유 선택</option>
+                  <option value="유효기한 경과">유효기한 경과</option>
+                  <option value="파손/훼손">파손/훼손</option>
+                  <option value="변질/오염">변질/오염</option>
+                  <option value="기타">기타</option>
+                </select>
+                <button 
+                  onClick={() => toggleItemMode(item.rawBarcode, 'DISPENSE')}
+                  className="w-full flex items-center justify-center gap-2 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-bold transition-colors"
+                >
+                  <ArchiveRestore className="w-4 h-4" /> 출고 리스트로 복구
+                </button>
+              </div>
             )}
-        </div>
+          </div>
+        )}
       </div>
     );
   };

@@ -1,1 +1,30 @@
 @import "tailwindcss";
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden; /* 전체 스크롤 방지 */
+}
+
+/* #root를 Flex 컨테이너로 만들어 자식들이 높이를 100% 쓸 수 있게 함 */
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes pulse-custom {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.animate-pulse-custom {
+  animation: pulse-custom 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}

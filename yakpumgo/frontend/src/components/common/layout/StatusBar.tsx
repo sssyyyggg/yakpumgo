@@ -16,6 +16,7 @@ interface StatusBarProps {
   isTagged: boolean;
   onHome?: () => void;
   hasTemperatureAlert?: boolean;
+  onAlertClick?: () => void; // Added for modal opening
 }
 
 export function StatusBar({
@@ -28,6 +29,7 @@ export function StatusBar({
   onLogout,
   isTagged,
   hasTemperatureAlert,
+  onAlertClick, // Added for modal opening
 }: StatusBarProps) {
   const tempColors = {
     normal: "bg-green-500",
@@ -120,18 +122,7 @@ export function StatusBar({
                     <Skeleton className="w-16 h-6" />
                   )}
 
-                  {hasTemperatureAlert && (
-                    <span
-                      className={`ml-2 p-1 rounded-full animate-pulse ${
-                        temperatureStatus === "danger"
-                          ? "bg-red-600"
-                          : "bg-yellow-500"
-                      }`}
-                      aria-label="미해결 온도 알림 있음"
-                    >
-                      <Bell className="w-4 h-4 text-white" />
-                    </span>
-                  )}
+
                 </div>
               </div>
 
@@ -145,11 +136,32 @@ export function StatusBar({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 bg-red-50 px-3 py-2 rounded">
-              <AlertCircle className="w-5 h-5 text-red-600" />
+            <div
+              className={`flex items-center gap-2 px-3 py-2 rounded transition-colors duration-200 cursor-pointer ${ // Added cursor-pointer
+                pendingTasksCount > 0
+                  ? "bg-red-500 animate-pulse-custom"
+                  : "bg-green-300" // Temporary: animate when 0 for testing. Remove ' animate-pulse-custom' to revert.
+              }`}
+              onClick={onAlertClick} // Added onClick handler
+            >
+              <AlertCircle
+                className={`w-5 h-5 ${
+                  pendingTasksCount > 0 ? "text-white" : "text-white"
+                }`}
+              />
               <div>
-                <div className="text-xs text-gray-600">미해결 알림</div>
-                <div className="font-bold text-red-600">
+                <div
+                  className={`text-xs ${
+                    pendingTasksCount > 0 ? "text-white" : "text-white"
+                  }`}
+                >
+                  미해결 알림
+                </div>
+                <div
+                  className={`font-bold ${
+                    pendingTasksCount > 0 ? "text-white" : "text-white"
+                  }`}
+                >
                   {pendingTasksCount}건
                 </div>
               </div>

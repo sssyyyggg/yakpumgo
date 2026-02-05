@@ -8,81 +8,63 @@ import { fetchLatestTemperature, fetchTemperatureEvents } from "@/api/temperatur
 import { fetchUnresolvedCount } from "@/api/alert";
 import { Skeleton } from "@/components/common/ui/skeleton";
 
+// ✅ 렌더링 시마다 재생성되지 않도록 컴포넌트 외부로 이동
+const TEMP_COLORS = {
+  normal: "border-blue-300 bg-blue-50",
+  warning: "border-yellow-300 bg-yellow-50",
+  danger: "border-red-300 bg-red-50",
+} as const;
+
+const TEMP_TEXT_COLORS = {
+  normal: "text-blue-600",
+  warning: "text-yellow-600",
+  danger: "text-red-600",
+} as const;
+
 export function CardTaggingScreen() {
   const navigate = useNavigate();
   const { isTagged } = useAuth();
 
-  // 현재 온도
   const latestQuery = useQuery({
     queryKey: ["temperature", "latest"],
     queryFn: fetchLatestTemperature,
   });
 
-  // 금일(24h) 온도 이상 발생 건수는 그대로 유지
   const events24hQuery = useQuery({
     queryKey: ["temperature", "events", "24h"],
     queryFn: () => fetchTemperatureEvents("24h"),
   });
 
-  // ✅ 미해결(전체) 건수는 alert 도메인에서 가져오기
   const unresolvedCountQuery = useQuery({
     queryKey: ["alerts", "unresolved-count"],
     queryFn: fetchUnresolvedCount,
   });
 
-  // 에러 로그(선택)
+  // 에러 핸들링 (useEffect를 하나로 합치거나 선언적으로 처리 가능)
   useEffect(() => {
-    if (latestQuery.isError) console.error("Failed to fetch latest temperature", latestQuery.error);
-  }, [latestQuery.isError, latestQuery.error]);
-
-  useEffect(() => {
-    if (events24hQuery.isError) console.error("Failed to fetch temperature events(24h)", events24hQuery.error);
-  }, [events24hQuery.isError, events24hQuery.error]);
-
-  useEffect(() => {
-    if (unresolvedCountQuery.isError) console.error("Failed to fetch unresolved-count", unresolvedCountQuery.error);
-  }, [unresolvedCountQuery.isError, unresolvedCountQuery.error]);
+    if (latestQuery.error) console.error("Latest temp error:", latestQuery.error);
+    if (events24hQuery.error) console.error("Events error:", events24hQuery.error);
+    if (unresolvedCountQuery.error) console.error("Unresolved count error:", unresolvedCountQuery.error);
+  }, [latestQuery.error, events24hQuery.error, unresolvedCountQuery.error]);
 
   const latestTemp = latestQuery.data ?? null;
   const events24h = events24hQuery.data ?? null;
   const unresolved = unresolvedCountQuery.data ?? null;
 
-  const isLoading =
-    latestQuery.isLoading || events24hQuery.isLoading || unresolvedCountQuery.isLoading;
+  const isLoading = latestQuery.isLoading || events24hQuery.isLoading || unresolvedCountQuery.isLoading;
 
   const tempStatus = latestTemp?.is_abnormal ? "danger" : "normal";
   const todayTempIssues = events24h?.total ?? 0;
   const unhandledTempIssues = unresolved?.unresolved_count ?? 0;
-  const tempColors = {
-    normal: "border-blue-300 bg-blue-50",
-    warning: "border-yellow-300 bg-yellow-50",
-    danger: "border-red-300 bg-red-50",
-  } as const;
 
-  const tempTextColors = {
-    normal: "text-blue-600",
-    warning: "text-yellow-600",
-    danger: "text-red-600",
-  } as const;
-
-  // 로그인되면 홈으로 이동
   useEffect(() => {
     if (isTagged) navigate("/", { replace: true });
   }, [isTagged, navigate]);
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        gap: 48,
-        background: "#f9fafb",
-      }}
-    >
-      <div style={{ maxWidth: 400, textAlign: "center" }}>
+    <div className="flex flex-row items-center justify-center h-screen p-6 gap-24 bg-gray-50 overflow-hidden">
+      {/* 왼쪽: 태깅 안내 영역 */}
+      <div className="max-w-[360px] text-center mb-30">
         <motion.div
           animate={{ scale: [1, 1.05, 1], opacity: [0.8, 1, 0.8] }}
           transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
@@ -98,14 +80,10 @@ export function CardTaggingScreen() {
           <br />
           카드를 태깅하세요
         </h1>
-        <p className="text-gray-600 text-lg">
-          RFID 카드를 리더기에 태깅하면
-          <br />
-          근무자로 등록되며 모든 기능을 사용할 수 있습니다.
-        </p>
       </div>
 
-      <div style={{ minWidth: 400 }}>
+      {/* 오른쪽: 대시보드 요약 영역 */}
+      <div className="min-w-[400px] mb-30">
         <div className="flex flex-col gap-6">
           {isLoading ? (
             <>
@@ -115,13 +93,14 @@ export function CardTaggingScreen() {
             </>
           ) : (
             <>
-              <div className={`border-2 ${tempColors[tempStatus]} rounded-lg p-8`}>
+              {/* 현재 온도 */}
+              <div className={`border-2 ${TEMP_COLORS[tempStatus]} rounded-lg p-8`}>
                 <div className="flex items-center gap-6">
-                  <Thermometer className={`w-16 h-16 ${tempTextColors[tempStatus]}`} />
+                  <Thermometer className={`w-16 h-16 ${TEMP_TEXT_COLORS[tempStatus]}`} />
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">현재 온도</div>
-                    <div className={`text-5xl font-bold ${tempTextColors[tempStatus]}`}>
-                      {latestTemp?.temperature != null
+                    <div className={`text-5xl font-bold ${TEMP_TEXT_COLORS[tempStatus]}`}>
+                      {typeof latestTemp?.temperature === 'number'
                         ? `${latestTemp.temperature.toFixed(1)}°C`
                         : "--°C"}
                     </div>
@@ -132,26 +111,17 @@ export function CardTaggingScreen() {
                 </div>
               </div>
 
+              {/* 금일 온도 이상 */}
               <div
                 className={`border-2 rounded-lg p-8 ${
-                  todayTempIssues > 0
-                    ? "border-yellow-300 bg-yellow-50"
-                    : "border-gray-200 bg-white"
+                  todayTempIssues > 0 ? "border-yellow-300 bg-yellow-50" : "border-gray-200 bg-white"
                 }`}
               >
                 <div className="flex items-center gap-6">
-                  <AlertTriangle
-                    className={`w-16 h-16 ${
-                      todayTempIssues > 0 ? "text-yellow-600" : "text-gray-400"
-                    }`}
-                  />
+                  <AlertTriangle className={`w-16 h-16 ${todayTempIssues > 0 ? "text-yellow-600" : "text-gray-400"}`} />
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">금일 온도 이상</div>
-                    <div
-                      className={`text-5xl font-bold ${
-                        todayTempIssues > 0 ? "text-yellow-700" : "text-gray-400"
-                      }`}
-                    >
+                    <div className={`text-5xl font-bold ${todayTempIssues > 0 ? "text-yellow-700" : "text-gray-400"}`}>
                       {todayTempIssues}
                     </div>
                     <div className="mt-2 text-sm text-gray-500">발생 건수</div>
@@ -159,26 +129,17 @@ export function CardTaggingScreen() {
                 </div>
               </div>
 
+              {/* 미해결 온도 이상 */}
               <div
                 className={`border-2 rounded-lg p-8 ${
-                  unhandledTempIssues > 0
-                    ? "border-red-300 bg-red-50"
-                    : "border-gray-200 bg-white"
+                  unhandledTempIssues > 0 ? "border-red-300 bg-red-50" : "border-gray-200 bg-white"
                 }`}
               >
                 <div className="flex items-center gap-6">
-                  <AlertTriangle
-                    className={`w-16 h-16 ${
-                      unhandledTempIssues > 0 ? "text-red-600" : "text-gray-400"
-                    }`}
-                  />
+                  <AlertTriangle className={`w-16 h-16 ${unhandledTempIssues > 0 ? "text-red-600" : "text-gray-400"}`} />
                   <div className="flex-1">
                     <div className="text-sm text-gray-600 mb-2">미해결 온도 이상</div>
-                    <div
-                      className={`text-5xl font-bold ${
-                        unhandledTempIssues > 0 ? "text-red-700" : "text-gray-400"
-                      }`}
-                    >
+                    <div className={`text-5xl font-bold ${unhandledTempIssues > 0 ? "text-red-700" : "text-gray-400"}`}>
                       {unhandledTempIssues}
                     </div>
                     <div className="mt-2 text-sm text-gray-500">조치 필요</div>

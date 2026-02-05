@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { QrCode, Trash2, Check, ArrowLeft, Loader2, Calendar, AlertTriangle, XCircle, ArchiveRestore } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDispensingStore, ScannedDispensingItem } from '@/store/dispensingStore';
 import { DispensingDisposalModal } from '@/components/features/dispensing/DispensingDisposalModal';
 import { DispensingSummaryScreen } from '@/components/features/dispensing/DispensingSummaryScreen';
@@ -43,6 +44,7 @@ type TabType = 'dispensing' | 'disposal';
 export function DispensingScreen() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
+  const queryClient = useQueryClient(); // Added initialization
 
   const {
     sessionId,
@@ -161,7 +163,29 @@ export function DispensingScreen() {
 
     } catch (err: any) {
       devLog('항목 추가 실패:', err);
-      setApiError(err.message || '알 수 없는 오류가 발생했습니다.');
+      
+      let displayMessage = err.message || '알 수 없는 오류가 발생했습니다.';
+
+      // Check for specific backend error message related to inventory not found
+      const inventoryNotFoundPrefix = "Inventory not found for barcode:";
+      if (typeof err.message === 'string' && err.message.startsWith(inventoryNotFoundPrefix)) {
+        const barcodeWithError = err.message.substring(inventoryNotFoundPrefix.length).trim();
+        if (barcodeWithError) {
+          try {
+            // Attempt to fetch the medicine name from medi API
+            const masterData = await queryClient.fetchQuery({ queryKey: ["medi", barcodeWithError], queryFn: () => fetchMediItemByBarcode(barcodeWithError), staleTime: 1000 * 60 * 5 });
+            if (masterData?.item_name) {
+              displayMessage = `재고에 없는 약품입니다.`;
+            } else {
+              displayMessage = `재고에 없는 약품입니다.`;
+            }
+          } catch (fetchError) {
+            devLog("약품명 조회 실패:", fetchError);
+            displayMessage = `재고에 없는 약품입니다.`;
+          }
+        }
+      }
+      setApiError(displayMessage);
     }
   }, [scannedItems, addItem, devLog, playBeep]);
 

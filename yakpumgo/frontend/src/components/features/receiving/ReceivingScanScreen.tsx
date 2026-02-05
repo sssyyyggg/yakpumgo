@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
-import { QrCode, Trash2, AlertTriangle, Shield, Calendar as CalendarIcon, Check, ArrowLeft, RefreshCw, XCircle, Loader2, ChevronUp, ChevronDown } from 'lucide-react'; // Added ChevronUp, ChevronDown
+import { QrCode, Trash2, AlertTriangle, Shield, Calendar as CalendarIcon, Check, ArrowLeft, RefreshCw, XCircle, Loader2, ChevronUp, ChevronDown, Minus, Plus } from 'lucide-react'; // Added Minus, Plus
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/common/ui/popover"; // Popover components
 import { Calendar as UiCalendar } from "@/components/common/ui/calendar"; // UI Calendar component
 import beepSound from "@/assets/sound/short-beep.mp3"; // Added import for beep sound
@@ -634,30 +634,50 @@ export function ReceivingScanScreen() {
             <AlertDialogDescription className="text-base text-gray-700">입고된 약품의 정보를 수정할 수 있습니다. 터치에 적합한 큰 입력 필드를 사용하세요.</AlertDialogDescription> {/* Larger description */}
           </AlertDialogHeader>
           <div className="space-y-6 my-6"> {/* Increased vertical spacing between fields */}
-            <div>
-              <label className="block text-lg font-semibold mb-2">잔량 (%)</label> {/* Larger label */}
-              <div className="flex items-center gap-2"> {/* Flex container for buttons and input */}
-                <button
-                  type="button"
-                  onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: Math.max(0, prev.remaining_value - 1) }))}
-                  className="p-3 bg-gray-200 hover:bg-gray-300 rounded-lg text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors w-1/4 h-14 flex items-center justify-center" // Larger button
-                >
-                  <ChevronDown className="w-8 h-8" />
-                </button>
-                <input
-                  type="number" // Keep type number for native validation/keyboard, but remove default arrows
-                  value={editFormData.remaining_value}
-                  onChange={(e) => setEditFormData({ ...editFormData, remaining_value: parseInt(e.target.value, 10) || 0 })}
-                  className="flex-1 px-4 py-3 border-3 border-gray-300 rounded-lg text-2xl text-center focus:outline-none focus:border-blue-500 appearance-none [-moz-appearance:textfield] [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none" // Larger, centered text, hide native arrows
-                />
-                <button
-                  type="button"
-                  onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: Math.min(100, prev.remaining_value + 1) }))} // Max 100%
-                  className="p-3 bg-gray-200 hover:bg-gray-300 rounded-lg text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors w-1/4 h-14 flex items-center justify-center" // Larger button
-                >
-                  <ChevronUp className="w-8 h-8" />
-                </button>
+
+            <div class="rounded-lg bg-gray-50 border border-gray-200 p-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-xs font-extrabold text-gray-700">잔량 조절</div>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: Math.max(0, prev.remaining_value - 1) }))}
+                    class="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-[0.98] transition"
+                    aria-label="minus 1"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <div class="min-w-[56px] text-center">
+                    <div class="text-[11px] text-gray-500 leading-none">현재</div>
+                    <div class="text-base font-extrabold text-blue-700 leading-tight">{editFormData.remaining_value}%</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: Math.min(100, prev.remaining_value + 1) }))}
+                    class="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-[0.98] transition"
+                    aria-label="plus 1"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
+              <div class="grid grid-cols-5 gap-2 mt-3">
+                {[0, 25, 50, 75, 100].map(percent => (
+                  <button
+                    key={percent}
+                    type="button"
+                    onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: percent }))}
+                    class={`h-9 rounded-md border text-xs font-extrabold transition ${
+                      editFormData.remaining_value === percent
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    {percent}%
+                  </button>
+                ))}
+              </div>
+              <div class="mt-2 text-[11px] text-gray-500">* 잔량은 0~100% 기준으로 저장됩니다.</div>
             </div>
             <div className="flex items-center space-x-3"> {/* Checkbox row */}
               <input

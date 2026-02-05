@@ -1,23 +1,7 @@
 import React, { ReactNode, useCallback } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { post } from "@/api/client";
+import { postUntagToRpi } from "@/api/untag";
 import { useAuthStore, type User } from "@/store/authStore";
-
-const UNTAG_HTTP_HOST = (import.meta.env.VITE_UNTAG_HTTP_HOST as string | undefined) || "localhost";
-const UNTAG_HTTP_PORT = (import.meta.env.VITE_UNTAG_HTTP_PORT as string | undefined) || "8091";
-const UNTAG_HTTP_BASE = `http://${UNTAG_HTTP_HOST}:${UNTAG_HTTP_PORT}`;
-
-const postUntagToRpi = async (userId: number): Promise<void> => {
-  const res = await fetch(`${UNTAG_HTTP_BASE}/user/untag`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: userId }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`UNTAG HTTP error! status: ${res.status}`);
-  }
-};
 
 interface AuthContextType {
   isTagged: boolean;

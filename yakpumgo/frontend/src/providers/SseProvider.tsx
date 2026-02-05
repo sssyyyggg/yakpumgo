@@ -7,6 +7,7 @@ import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
 import { useHandoverStore } from "@/store/handoverStore";
 import { confirmHandover } from "@/api/handover";
 import { useSessionStore } from "@/store/sessionStore";
+import { postUntagToRpi } from "@/api/untag";
 
 let es: EventSource | null = null;
 
@@ -180,12 +181,28 @@ export const SseProvider = ({ children }: { children: ReactNode }) => {
       }
     };
 
-    const onUserUntagged = async () => {
+    const onUserUntagged = async (e: MessageEvent) => {
       if (useHandoverStore.getState().active) {
         console.debug("[SSE] USER_UNTAGGED ignored (handover active)");
         return;
       }
       console.debug("[SSE] USER_UNTAGGED");
+      let untagUserId: number | null = null;
+      try {
+        const payload = JSON.parse(e.data);
+        untagUserId =
+          (payload?.user_id as number | undefined) ??
+          (payload?.user?.id as number | undefined) ??
+          null;
+      } catch {}
+      if (untagUserId === null) {
+        untagUserId = currentUserRef.current?.id ?? null;
+      }
+      if (untagUserId !== null && untagUserId !== undefined) {
+        void postUntagToRpi(untagUserId).catch((err) => {
+          console.warn("[SSE] UNTAG HTTP failed:", err);
+        });
+      }
       resetAuth();
       close();
       await syncFromEvent(false, { invalidateTemp24h: INVALIDATE_TEMP_24H_FOR_HOME });

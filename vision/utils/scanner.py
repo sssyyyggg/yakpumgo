@@ -19,14 +19,15 @@ class ScannerLogic:
         if code in self.seen_codes:
             self.seen_codes.remove(code)
 
-    def preproces(self, frame):
-        frame = apply_clahe_color(frame, clip_limit=2, tile_size=(10, 10))
-        frame = adjust_gamma(frame, gamma=0.7)
+    def preprocess(self, frame):
+        frame = apply_clahe_color(frame, clip_limit=1.9, tile_size=(6, 6))
+        frame = adjust_gamma(frame, gamma=0.5)
         frame = to_grayscale(frame)
-        frame = binarize_adaptive(frame, block_size=23, c=9)
+        frame = binarize_adaptive(frame, block_size=17, c=5)
         return frame
 
     def process(self, frame):
+        frame = self.preprocess(frame)
         decoded_objects = zxingcpp.read_barcodes(frame)
 
         results = []

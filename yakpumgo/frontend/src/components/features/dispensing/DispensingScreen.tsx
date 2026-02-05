@@ -21,6 +21,7 @@ import { startSession } from '@/api/sessions';
 import { validateOutbound, commitOutbound } from '@/api/outbound';
 import { commitDiscard } from '@/api/discard'; 
 import { fetchMediItemByBarcode } from '@/api/medi';
+import { fetchInventoryItemDetail } from '@/api/inventory';
 import beepSound from "@/assets/sound/short-beep.mp3";
 
 const WS_ENV_URL = (import.meta.env.VITE_JETSON_WS_URL as string | undefined) || (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) || "";
@@ -61,6 +62,7 @@ export function DispensingScreen() {
   const [isBackConfirmModalOpen, setIsBackConfirmModalOpen] = useState(false);
   const [disposingItem, setDisposingItem] = useState<ScannedDispensingItem | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [expiryWarning, setExpiryWarning] = useState<{ barcode_id: string; expires_at: string } | null>(null);
   
   // 중복 스캔 방지 쿨타임 (1.5초)
   const lastScanRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
@@ -136,6 +138,40 @@ export function DispensingScreen() {
         if (itemExpStr < todayStr) {
           isExpired = true;
         }
+      }
+
+      // 유통기한이 더 빨리 다 나가는 동일 약품 경고 체크
+      try {
+        const inventoryDetail = await fetchInventoryItemDetail(masterData.item_id);
+        if (inventoryDetail.instances && inventoryDetail.instances.length > 0) {
+          // 현재 스캔 인스턴스 ID
+          const currentInstanceId = validatedInfo.instance_id;
+          
+          // 현재 스캔 인스턴스의 유통기한
+          const currentExpiryStr = expiryRaw ? format(new Date(expiryRaw), "yyyy-MM-dd") : null;
+          
+          // 다른 인스턴스들 중에서 유효하고 유통기한이 더 빈 것 찾기
+          const earlierExpiryInstance = inventoryDetail.instances
+            .filter(inst => inst.instance_id !== currentInstanceId && inst.expires_at)
+            .reduce<{ expires_at: string; barcode_id: string | null } | null>((earliest, current) => {
+              const currentExpiry = format(new Date(current.expires_at!), "yyyy-MM-dd");
+              // 이미 만료된 것은 제외
+              if (currentExpiry < todayStr) return earliest;
+              // 현재 스캔 약품보다 유통기한이 더 빠르면
+              if (currentExpiryStr && currentExpiry < currentExpiryStr) {
+                if (!earliest || currentExpiry < format(new Date(earliest.expires_at), "yyyy-MM-dd")) {
+                  return { expires_at: current.expires_at!, barcode_id: current.barcode_id || null };
+                }
+              }
+              return earliest;
+            }, null);
+          
+          if (earlierExpiryInstance) {
+            setExpiryWarning(earlierExpiryInstance);
+          }
+        }
+      } catch (err) {
+        devLog('유통기한 경고 체크 실패:', err);
       }
 
       const newItem: ScannedDispensingItem = {
@@ -495,6 +531,37 @@ export function DispensingScreen() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => setApiError(null)}>확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!expiryWarning} onOpenChange={() => setExpiryWarning(null)}>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="w-6 h-6 text-amber-600" />
+              <AlertDialogTitle>유통기한 주의</AlertDialogTitle>
+            </div>
+            <AlertDialogDescription className="mt-4 text-base">
+              유통기한이 더 얼마 안남은 동일 약품이 존재합니다.
+              <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                <div className="text-sm font-semibold text-gray-700 mb-1">식별 번호</div>
+                <div className="text-lg font-bold text-amber-700 break-all">{expiryWarning?.barcode_id || 'N/A'}</div>
+                {expiryWarning?.expires_at && (
+                  <>
+                    <div className="text-sm font-semibold text-gray-700 mt-2 mb-1">유통기한</div>
+                    <div className="text-lg font-bold text-red-600">
+                      {format(new Date(expiryWarning.expires_at), "yyyy-MM-dd")}
+                    </div>
+                  </>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setExpiryWarning(null)} className="bg-blue-600 hover:bg-blue-700">
+              확인
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

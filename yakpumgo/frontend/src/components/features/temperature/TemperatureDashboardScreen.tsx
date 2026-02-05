@@ -1,31 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import {
-  Thermometer,
-  AlertTriangle,
-  TrendingUp,
-  TrendingDown,
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle,
-} from "lucide-react";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-} from "recharts";
-import {
-  fetchLatestTemperature,
-  fetchTemperatureTrend,
-  fetchTemperatureEvents,
-  RangeType,
-} from "@/api/temperature";
+import { Thermometer, AlertTriangle, TrendingUp, TrendingDown, AlertCircle, ArrowLeft, CheckCircle,} from "lucide-react";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,} from "recharts";
+import { fetchLatestTemperature, fetchTemperatureTrend, fetchTemperatureEvents, RangeType,} from "@/api/temperature";
+import { fetchLatestPolicy } from "@/api/admin";
 import { Skeleton } from "@/components/common/ui/skeleton";
 
 // Helper function to format date/time
@@ -74,6 +53,12 @@ export function TemperatureDashboardScreen() {
     queryFn: () => fetchTemperatureEvents(timeRange),
   });
 
+  const policyQuery = useQuery({
+    queryKey: ["admin", "policies", "latest"],
+    queryFn: fetchLatestPolicy,
+    staleTime: 60_000,
+  });
+
   const latestTemp = latestQuery.data ?? null;
   const trendData = trendQuery.data ?? null;
   const eventsData = eventsQuery.data ?? null;
@@ -99,6 +84,35 @@ export function TemperatureDashboardScreen() {
       min_temperature: p.min_temperature,
       max_temperature: p.max_temperature,
     })) || [];
+
+  const policy = policyQuery.data ?? null;
+  const policyActive = policy?.isActive === true;
+  const policyMin = Number.isFinite(Number(policy?.tempMin)) ? Number(policy!.tempMin) : 2;
+  const policyMax = Number.isFinite(Number(policy?.tempMax)) ? Number(policy!.tempMax) : 8;
+
+  const { yDomain, yTicks } = useMemo(() => {
+    const temps = chartData.map((d) => Number(d.temperature)).filter((v) => Number.isFinite(v));
+    const refs = [policyMin, policyMax].filter((v) => Number.isFinite(v));
+
+    const all = [...temps, ...refs];
+    if (all.length === 0) {
+      return { yDomain: [0, 10] as [number, number], yTicks: undefined as number[] | undefined };
+    }
+
+    const minV = Math.min(...all);
+    const maxV = Math.max(...all);
+
+    const pad = 1;
+    let yMin = Math.floor(minV - pad);
+    let yMax = Math.ceil(maxV + pad);
+
+    if (yMax <= yMin) yMax = yMin + 1;
+
+    const ticks: number[] = [];
+    for (let v = yMin; v <= yMax; v += 1) ticks.push(v);
+
+    return { yDomain: [yMin, yMax] as [number, number], yTicks: ticks };
+  }, [chartData, policyMin, policyMax]);
 
   const temperatures = chartData.map((d) => d.temperature);
   const maxTemp = temperatures.length > 0 ? Math.max(...temperatures) : null;
@@ -173,8 +187,14 @@ export function TemperatureDashboardScreen() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-sm text-gray-600 mb-1">권장 범위</div>
-                  <div className="text-xl font-bold text-gray-700">2~8°C</div>
+                  <div className="text-sm text-gray-600 mb-1">
+                    {policyActive ? "현재 임계치" : "권장 범위"}
+                  </div>
+
+                  <div className="text-xl font-bold text-gray-700">
+                    {policyMin}~{policyMax}°C
+                  </div>
+
                   <div className="text-xs text-gray-500 mt-2">
                     마지막 업데이트:{" "}
                     {latestTemp
@@ -277,12 +297,15 @@ export function TemperatureDashboardScreen() {
                 <LineChart data={chartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                   <XAxis dataKey="time" tick={{ fontSize: 12 }} stroke="#6b7280" />
+
                   <YAxis
-                    domain={[0, 10]}
+                    domain={yDomain}
+                    ticks={yTicks}
                     tick={{ fontSize: 12 }}
                     stroke="#6b7280"
                     label={{ value: "온도 (°C)", angle: -90, position: "insideLeft" }}
                   />
+
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "white",
@@ -290,8 +313,10 @@ export function TemperatureDashboardScreen() {
                       borderRadius: "8px",
                     }}
                   />
-                  <ReferenceLine y={2} stroke="#10b981" strokeDasharray="3 3" />
-                  <ReferenceLine y={8} stroke="#ef4444" strokeDasharray="3 3" />
+
+                  <ReferenceLine y={policyMin} stroke="#10b981" strokeDasharray="3 3" />
+                  <ReferenceLine y={policyMax} stroke="#ef4444" strokeDasharray="3 3" />
+
                   <Line
                     type="monotone"
                     dataKey="temperature"

@@ -1,5 +1,14 @@
 import { useState } from 'react';
 import { Search, Trash2, Check, X, Shield, Calendar, Plus, AlertTriangle } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/common/ui/alert-dialog';
 
 interface DisposalItem {
   id: string;
@@ -24,6 +33,7 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
   const [disposalReason, setDisposalReason] = useState('');
   const [disposalMemo, setDisposalMemo] = useState('');
+  const [modalAlert, setModalAlert] = useState<string | null>(null);
 
   // 폐기 가능한 약품 목록 (실제로는 백엔드에서 받아옴)
   const availableMedicines = [
@@ -91,7 +101,7 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
 
   const handleAddToDisposalList = () => {
     if (!selectedItem || !disposalReason) {
-      alert('폐기 사유를 선택해주세요.');
+      setModalAlert('폐기 사유를 선택해주세요.');
       return;
     }
 
@@ -113,7 +123,7 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
 
   const handleConfirm = () => {
     if (disposalList.length === 0) {
-      alert('폐기할 약품을 추가해주세요.');
+      setModalAlert('폐기할 약품을 추가해주세요.');
       return;
     }
     onConfirm(disposalList);
@@ -315,6 +325,18 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
           폐기 확정 ({disposalList.length}건)
         </button>
       </div>
+
+      <AlertDialog open={!!modalAlert} onOpenChange={() => setModalAlert(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>알림</AlertDialogTitle>
+            <AlertDialogDescription>{modalAlert}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setModalAlert(null)}>확인</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

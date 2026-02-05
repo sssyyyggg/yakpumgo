@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { QrCode, Trash2, Check, ArrowLeft, Loader2, Calendar, AlertTriangle, XCircle, ArchiveRestore } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDispensingStore, ScannedDispensingItem } from '@/store/dispensingStore';
 import { DispensingDisposalModal } from '@/components/features/dispensing/DispensingDisposalModal';
 import { DispensingSummaryScreen } from '@/components/features/dispensing/DispensingSummaryScreen';
@@ -44,6 +45,7 @@ type TabType = 'dispensing' | 'disposal';
 export function DispensingScreen() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
+  const queryClient = useQueryClient(); // Added initialization
 
   const {
     sessionId,
@@ -103,7 +105,7 @@ export function DispensingScreen() {
     await playBeep();
     
     if (scannedItems.some(item => item.rawBarcode === trimmedBarcode)) {
-      alert('이미 목록에 있는 약품입니다.');
+      setModalAlert('이미 목록에 있는 약품입니다.');
       return;
     }
 
@@ -196,7 +198,29 @@ export function DispensingScreen() {
 
     } catch (err: any) {
       devLog('항목 추가 실패:', err);
-      setApiError(err.message || '알 수 없는 오류가 발생했습니다.');
+      
+      let displayMessage = err.message || '알 수 없는 오류가 발생했습니다.';
+
+      // Check for specific backend error message related to inventory not found
+      const inventoryNotFoundPrefix = "Inventory not found for barcode:";
+      if (typeof err.message === 'string' && err.message.startsWith(inventoryNotFoundPrefix)) {
+        const barcodeWithError = err.message.substring(inventoryNotFoundPrefix.length).trim();
+        if (barcodeWithError) {
+          try {
+            // Attempt to fetch the medicine name from medi API
+            const masterData = await queryClient.fetchQuery({ queryKey: ["medi", barcodeWithError], queryFn: () => fetchMediItemByBarcode(barcodeWithError), staleTime: 1000 * 60 * 5 });
+            if (masterData?.item_name) {
+              displayMessage = `재고에 없는 약품입니다.`;
+            } else {
+              displayMessage = `재고에 없는 약품입니다.`;
+            }
+          } catch (fetchError) {
+            devLog("약품명 조회 실패:", fetchError);
+            displayMessage = `재고에 없는 약품입니다.`;
+          }
+        }
+      }
+      setApiError(displayMessage);
     }
   }, [scannedItems, addItem, devLog, playBeep]);
 
@@ -252,7 +276,7 @@ export function DispensingScreen() {
           lines: itemsToCommit 
       });
     },
-    onError: (err: any) => alert(`출고 확정 오류: ${err.message}`)
+    onError: (err: any) => setModalAlert(`출고 확정 오류: ${err.message}`)
   });
 
   const commitDiscardMutation = useMutation({
@@ -271,13 +295,13 @@ export function DispensingScreen() {
           lines: itemsToDiscard 
       });
     },
-    onError: (err: any) => alert(`폐기 확정 오류: ${err.message}`)
+    onError: (err: any) => setModalAlert(`폐기 확정 오류: ${err.message}`)
   });
   
   const handleFinalConfirm = () => {
     // A. 폐기 목록에 사유가 없는 아이템이 있는지 먼저 확인
     if (disposalItems.some(item => !item.disposalReason)) {
-      alert("폐기 사유가 선택되지 않은 항목이 있습니다.");
+      setModalAlert("폐기 사유가 선택되지 않은 항목이 있습니다.");
       setActiveTab('disposal'); // 사용자가 오류를 쉽게 찾도록 폐기 탭으로 전환
       setShowSummary(false);    // 요약 화면을 닫고 문제가 있는 목록을 보여줌
       return;
@@ -294,7 +318,7 @@ export function DispensingScreen() {
 
     // C. 처리할 항목이 없으면 함수 종료
     if (promises.length === 0) {
-      alert("처리할 항목이 없습니다.");
+      setModalAlert("처리할 항목이 없습니다.");
       return;
     }
 
@@ -302,13 +326,13 @@ export function DispensingScreen() {
     Promise.all(promises)
       .then(() => {
         // E. 모든 작업이 성공했을 때만 성공 알림 및 세션 초기화
-        alert("출고 및 폐기 처리가 성공적으로 완료되었습니다.");
-        resetSession();
-        navigate('/');
+        setModalAlert("출고 및 폐기 처리가 성공적으로 완료되었습니다.");
+        // resetSession();
+        // navigate('/');
       })
       .catch((err) => {
         // F. 작업 중 하나라도 실패하면 오류 알림
-        alert(`처리 중 오류가 발생했습니다: ${err.message}`);
+        setModalAlert(`처리 중 오류가 발생했습니다: ${err.message}`);
       });
   };
 
@@ -489,9 +513,7 @@ export function DispensingScreen() {
           </div>
 
           <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
-            <button onClick={() => handleBarcode(prompt("스캔할 전체 바코드 값을 입력하세요:") || "")} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-gray-100 hover:bg-gray-200 rounded-lg font-bold text-lg">
-              <QrCode className="w-6 h-6" /> 수동 스캔
-            </button>
+            {/* Removed manual scan button */}
             <button 
                 onClick={() => setShowSummary(true)} 
                 disabled={currentList.length === 0} 

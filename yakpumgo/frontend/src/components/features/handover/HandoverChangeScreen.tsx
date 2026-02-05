@@ -7,44 +7,18 @@ import { useAuth, type User } from "@/providers/AuthProvider";
 import { getCurrentResponsible } from "@/api/user";
 import { useHandoverStore } from "@/store/handoverStore";
 import { useSessionStore } from "@/store/sessionStore";
-
-import {
-  Users,
-  CreditCard,
-  Mic,
-  MicOff,
-  CheckCircle,
-  AlertTriangle,
-  Package,
-  Trash2,
-  Shield,
-  ArrowLeft,
-  QrCode,
-  XCircle,
-  Calendar,
-  Plus,
-  Minus,
-  CircleHelp,
-  Wrench,
-} from "lucide-react";
+import { Users,CreditCard, Mic, MicOff, CheckCircle, AlertTriangle, Package, Trash2, Shield, ArrowLeft, QrCode, XCircle, Calendar, Plus, Minus, CircleHelp, Wrench, ListChecks,} from "lucide-react";
 import { motion } from "motion/react";
-
-import {
-  validateHandoverScan,
-  reconcileHandoverAudit,
-  type HandoverScanValidateOut,
-  type HandoverReconcileOut,
-} from "@/api/handover";
-
+import { validateHandoverScan, reconcileHandoverAudit, type HandoverScanValidateOut, type HandoverReconcileOut,} from "@/api/handover";
 import beepSound from "@/assets/sound/short-beep.mp3";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/common/ui/alert-dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,} from "@/components/common/ui/alert-dialog";
 
 const WS_ENV_URL =
   (import.meta.env.VITE_JETSON_WS_URL as string | undefined) ||
   (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) ||
   "";
 
-type ScreenState = "setup" | "audit" | "reconcile" | "handover-tag" | "complete";
+type ScreenState = "setup" | "audit" | "reconcile" | "summary" | "handover-tag" | "complete";
 
 type AuditItem = {
   barcode_id: string;
@@ -85,6 +59,24 @@ type DisposalCandidate = {
   is_controlled: boolean;
 };
 
+type InboundCard = {
+  barcode_id: string;
+  item_id: number;
+  item_name: string;
+  expires_at: string | null;
+};
+
+type OutboundCard = {
+  instance_id: number;
+  barcode_id: string;
+  item_name: string;
+  expires_at: string | null;
+  unit: string | null;
+  is_controlled: boolean;
+  is_expired: boolean;
+  is_expiring: boolean;
+};
+
 function FullWidth({ children }: { children: React.ReactNode }) {
   return (
     <div className="w-full -mx-6">
@@ -113,6 +105,32 @@ function TabButton({
       }`}
     >
       {label}
+    </button>
+  );
+}
+
+function ActionToggle({
+  enabled,
+  onToggle,
+  enabledText = "처리",
+  disabledText = "제외",
+}: {
+  enabled: boolean;
+  onToggle: () => void;
+  enabledText?: string;
+  disabledText?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`w-full h-10 rounded-md border text-sm font-extrabold transition ${
+        enabled
+          ? "bg-emerald-600 text-white border-emerald-600"
+          : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+      }`}
+    >
+      {enabled ? enabledText : disabledText}
     </button>
   );
 }
@@ -209,12 +227,7 @@ function ScanStyleCard({
   );
 }
 
-function RemainingControl({
-  barcodeId,
-  value,
-  onDelta,
-  onPreset,
-}: {
+function RemainingControl({ barcodeId, value, onDelta, onPreset,}: {
   barcodeId: string;
   value: number;
   onDelta: (barcodeId: string, delta: number) => void;
@@ -262,9 +275,7 @@ function RemainingControl({
               type="button"
               onClick={() => onPreset(barcodeId, v)}
               className={`h-9 rounded-md border text-xs font-extrabold transition ${
-                active
-                  ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                  : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                active ? "bg-blue-600 text-white border-blue-600 shadow-sm" : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
               }`}
             >
               {v}%
@@ -313,6 +324,53 @@ export function HandoverChangeScreen() {
   const [auditItems, setAuditItems] = useState<AuditItem[]>([]);
   const [auditTotalCount, setAuditTotalCount] = useState<number>(0);
 
+  // reconcile 선택 상태(입고/출고/폐기)
+  const [enabledInbound, setEnabledInbound] = useState<Set<string>>(new Set());
+  const [enabledOutbound, setEnabledOutbound] = useState<Set<number>>(new Set());
+  const [enabledDisposal, setEnabledDisposal] = useState<Set<number>>(new Set());
+
+  const [inboundRemaining, setInboundRemaining] = useState<Record<string, number>>({});
+  const [summaryConfirmed, setSummaryConfirmed] = useState(false);
+
+  const adjustInboundRemainingQuick = useCallback((barcodeId: string, delta: number) => {
+    setInboundRemaining((prev) => {
+      const cur = clampPercent(prev[barcodeId] ?? 100);
+      const next = clampPercent(cur + delta);
+      return { ...prev, [barcodeId]: next };
+    });
+  }, []);
+
+  const setInboundRemainingPreset = useCallback((barcodeId: string, value: number) => {
+    setInboundRemaining((prev) => ({ ...prev, [barcodeId]: clampPercent(value) }));
+  }, []);
+
+  const toggleInbound = useCallback((barcodeId: string) => {
+    setEnabledInbound((prev) => {
+      const next = new Set(prev);
+      if (next.has(barcodeId)) next.delete(barcodeId);
+      else next.add(barcodeId);
+      return next;
+    });
+  }, []);
+
+  const toggleOutbound = useCallback((instanceId: number) => {
+    setEnabledOutbound((prev) => {
+      const next = new Set(prev);
+      if (next.has(instanceId)) next.delete(instanceId);
+      else next.add(instanceId);
+      return next;
+    });
+  }, []);
+
+  const toggleDisposal = useCallback((instanceId: number) => {
+    setEnabledDisposal((prev) => {
+      const next = new Set(prev);
+      if (next.has(instanceId)) next.delete(instanceId);
+      else next.add(instanceId);
+      return next;
+    });
+  }, []);
+
   // reconcile result
   const [reconcile, setReconcile] = useState<HandoverReconcileOut | null>(null);
   const [reconcileLoading, setReconcileLoading] = useState(false);
@@ -340,7 +398,7 @@ export function HandoverChangeScreen() {
     }
   }, []);
 
-  // disposal selection
+  // disposal selection tab
   const [reconcileTab, setReconcileTab] = useState<"INBOUND" | "REMAINING" | "OUT_DISPOSAL">("INBOUND");
 
   // WebSocket
@@ -360,6 +418,9 @@ export function HandoverChangeScreen() {
     }
   }, []);
 
+  const recentScanRef = useRef<Map<string, number>>(new Map());
+  const inflightRef = useRef<Set<string>>(new Set());
+
   const removeAuditItem = useCallback(
     (barcodeId: string) => {
       sendForget(barcodeId);
@@ -372,7 +433,6 @@ export function HandoverChangeScreen() {
     },
     [sendForget, pushAlert]
   );
-
 
   const parseBarcodePayload = useCallback((data: string) => {
     const trimmed = data.trim();
@@ -436,9 +496,6 @@ export function HandoverChangeScreen() {
     scannedIdsRef.current = scannedBarcodeIds;
   }, [scannedBarcodeIds]);
 
-  const recentScanRef = useRef<Map<string, number>>(new Map());
-  const inflightRef = useRef<Set<string>>(new Set());
-
   const openTaggingOverlay = () => {
     consumeMarkRef.current = lastConsumedAt;
     setIsTagging(true);
@@ -456,7 +513,6 @@ export function HandoverChangeScreen() {
     }
   }, [screenState, isDone, toUser]);
 
-  // expired disposal candidates from scanned OK items
   const expiredDisposalCandidates: DisposalCandidate[] = useMemo(() => {
     return auditItems
       .filter((x) => x.status === "OK" && x.is_expired && (x.instance_id ?? 0) > 0)
@@ -468,6 +524,80 @@ export function HandoverChangeScreen() {
         is_controlled: Boolean(x.is_controlled),
       }));
   }, [auditItems]);
+
+  const warnDays = 30;
+
+  const inboundCards = useMemo<InboundCard[]>(() => {
+    const out = reconcile;
+    if (!out) return [];
+
+    return (out.not_found ?? [])
+      .filter((x) => (x.item_id ?? 0) > 0)
+      .map((x) => ({
+        barcode_id: x.barcode_id,
+        item_id: Number(x.item_id),
+        item_name: x.item_name ?? `item_id ${x.item_id}`,
+        expires_at: x.parsed_expires_at ?? null,
+      }));
+  }, [reconcile]);
+
+  const missingAll = useMemo<OutboundCard[]>(() => {
+    const out = reconcile;
+    if (!out) return [];
+
+    return (out.missing ?? []).map((m) => {
+      const expIso = m.expires_at ?? null;
+      const expired = isExpired(expIso);
+
+      return {
+        instance_id: Number(m.instance_id),
+        barcode_id: m.barcode_id ?? "-",
+        item_name: m.item_name ?? `instance ${m.instance_id}`,
+        expires_at: expIso,
+        unit: (m.unit ?? null) as string | null,
+        is_controlled: Boolean(m.is_controlled),
+        is_expired: expired,
+        is_expiring: isExpiring(expIso, warnDays),
+      };
+    });
+  }, [reconcile]);
+
+  const outboundCards = useMemo<OutboundCard[]>(() => {
+    return missingAll.filter((x) => !x.is_expired);
+  }, [missingAll]);
+
+
+  const missingExpiredDisposalCandidates: DisposalCandidate[] = useMemo(() => {
+    return missingAll
+      .filter((x) => x.is_expired)
+      .map((x) => ({
+        instance_id: x.instance_id,
+        item_name: x.item_name,
+        barcode_id: x.barcode_id,
+        expires_at: x.expires_at ?? null,
+        is_controlled: Boolean(x.is_controlled),
+      }));
+  }, [missingAll]);
+
+  const disposalCandidates = useMemo(() => {
+    return dedupeByInstanceId([...expiredDisposalCandidates, ...missingExpiredDisposalCandidates]);
+  }, [expiredDisposalCandidates, missingExpiredDisposalCandidates]);
+
+  const disposalInitDoneRef = useRef(false);
+  
+  useEffect(() => {
+    if (screenState !== "reconcile") return;
+    if (disposalInitDoneRef.current) return;
+
+    disposalInitDoneRef.current = true;
+    setEnabledDisposal(new Set(disposalCandidates.map((d) => d.instance_id)));
+  }, [screenState, disposalCandidates]);
+
+  useEffect(() => {
+    if (screenState === "summary") {
+      setSummaryConfirmed(false);
+    }
+  }, [screenState]);
 
   // STT init
   useEffect(() => {
@@ -597,7 +727,9 @@ export function HandoverChangeScreen() {
     auditSessionStartedRef.current = true;
 
     if (sessionId) {
-      try { (forceFinish as any)(userId); } catch {}
+      try {
+        (forceFinish as any)(userId);
+      } catch {}
       clearSession();
     }
 
@@ -823,14 +955,43 @@ export function HandoverChangeScreen() {
         actor_user_id: userId,
         scanned_barcode_ids: auditItems.map((x) => x.barcode_id),
       });
+
       setReconcile(out);
 
-      const adjustInboundDraft =
+      const inboundInit = new Set<string>(
         (out.not_found ?? [])
-          .filter((x) => (x.item_id ?? 0) > 0)
-          .map((x) => ({
-            barcode_id: x.barcode_id,
-            item_id: x.item_id!,
+          .filter((x) => typeof x.barcode_id === "string" && x.barcode_id.length > 0)
+          .map((x) => x.barcode_id)
+      );
+
+      const outboundInit = new Set<number>(
+        (out.missing ?? [])
+          .map((x) => Number(x.instance_id))
+          .filter((v) => Number.isFinite(v) && v > 0)
+      );
+
+      disposalInitDoneRef.current = false;
+
+      setEnabledInbound(inboundInit);
+      setEnabledOutbound(outboundInit);
+      setEnabledDisposal(new Set());
+
+      setInboundRemaining(() => {
+        const next: Record<string, number> = {};
+        for (const x of (out.not_found ?? [])) {
+          if (typeof x.barcode_id === "string" && x.barcode_id.length > 0) {
+            next[x.barcode_id] = 100;
+          }
+        }
+        return next;
+      });
+
+      const adjustInboundDraft =
+        ((out as any)?.not_found ?? [])
+          .filter((x: any) => (x.item_id ?? 0) > 0)
+          .map((x: any) => ({
+            barcode_id: String(x.barcode_id),
+            item_id: Number(x.item_id),
             expires_at: (x.parsed_expires_at as any) ?? null,
             remaining_percent: 100,
             note: null as string | null,
@@ -838,8 +999,8 @@ export function HandoverChangeScreen() {
           })) ?? [];
 
       const adjustOutboundDraft =
-        (out.missing ?? []).map((x) => ({
-          instance_id: x.instance_id,
+        ((out as any)?.missing ?? []).map((x: any) => ({
+          instance_id: Number(x.instance_id),
           quantity: 1,
           note: null as string | null,
           enabled: true,
@@ -860,56 +1021,56 @@ export function HandoverChangeScreen() {
     }
   };
 
+  // reconcile → summary (선택 반영)
   const handleReconcileComplete = () => {
     if (!responsibleUser) return setModalAlert("현재 담당자 정보가 없습니다.");
     if (!sessionId) return setModalAlert("세션이 없습니다.");
 
-    const storeNow = useHandoverStore.getState();
+    // 여기서는 start() 하지 말고, summary에서 최종 확인 후 start()
+    setScreenState("summary");
+  };
 
-    // ✅ 여기서 adjustInboundNow / adjustOutboundNow 를 "store에서" 꺼내므로 미정의 에러가 절대 안남
-    const adjustInboundNow = storeNow.adjustInbound ?? [];
-    const adjustOutboundNow = storeNow.adjustOutbound ?? [];
+  const handleSummaryConfirm = () => {
+    if (!responsibleUser) return alert("현재 담당자 정보가 없습니다.");
+    if (!sessionId) return alert("세션이 없습니다.");
+
+    const storeNow = useHandoverStore.getState();
 
     const scanned = storeNow.scannedBarcodeIds ?? auditItems.map((x) => x.barcode_id);
     const remainingUpdatesNow = buildRemainingUpdates(auditItems);
+
+    const adjustInboundNow = inboundCards
+      .filter((x) => enabledInbound.has(x.barcode_id))
+      .map((x) => ({
+        barcode_id: x.barcode_id,
+        item_id: x.item_id,
+        expires_at: x.expires_at ?? null,
+        remaining_percent: clampPercent(inboundRemaining[x.barcode_id] ?? 100),
+        note: null as string | null,
+        enabled: true,
+      }));
+
+    const adjustOutboundNow = outboundCards
+      .filter((x) => enabledOutbound.has(x.instance_id))
+      .map((x) => ({
+        instance_id: x.instance_id,
+        quantity: 1,
+        note: null as string | null,
+        enabled: true,
+      }));
+
+    const adjustDisposalNow = disposalCandidates
+      .filter((d) => enabledDisposal.has(d.instance_id))
+      .map((d) => ({
+        instance_id: d.instance_id,
+        note: "유효기간 경과",
+        enabled: true,
+      }));
 
     storeNow.setAuditResult({
       scannedBarcodeIds: scanned,
       remainingUpdates: remainingUpdatesNow,
     });
-
-    // ✅ 폐기 후보: (1) 스캔 OK 중 만료 + (2) reconcile missing 중 만료
-    const missingExpiredFromReconcile: DisposalCandidate[] = ((reconcile as any)?.missing ?? [])
-      .map((m: any) => {
-        const expIso = (m.expires_at as any) ?? null;
-        return {
-          instance_id: m.instance_id,
-          item_name: m.item_name ?? `instance ${m.instance_id}`,
-          barcode_id: m.barcode_id ?? "-",
-          expires_at: expIso,
-          is_controlled: Boolean(m.is_controlled),
-          is_expired: isExpired(expIso),
-        };
-      })
-      .filter((x: any) => x.is_expired)
-      .map((x: any) => ({
-        instance_id: x.instance_id,
-        item_name: x.item_name,
-        barcode_id: x.barcode_id,
-        expires_at: x.expires_at,
-        is_controlled: Boolean(x.is_controlled),
-      }));
-
-    const disposalCandidatesForCommit = dedupeByInstanceId([
-      ...expiredDisposalCandidates,
-      ...missingExpiredFromReconcile,
-    ]);
-
-    const adjustDisposalNow = disposalCandidatesForCommit.map((d) => ({
-      instance_id: d.instance_id,
-      note: "유효기간 경과",
-      enabled: true,
-    }));
 
     storeNow.setReconcileResult({
       adjustInbound: adjustInboundNow,
@@ -962,11 +1123,16 @@ export function HandoverChangeScreen() {
       return;
     }
 
+    if (screenState === "summary") {
+      setScreenState("reconcile");
+      return;
+    }
+
     if (screenState === "handover-tag") {
       setIsTagging(false);
       consumeMarkRef.current = null;
 
-      setScreenState("reconcile");
+      setScreenState("summary");
       return;
     }
 
@@ -993,7 +1159,988 @@ export function HandoverChangeScreen() {
   
   // ... (rest of component, renderAuditCard, etc)
 
-  // Add the AlertDialog at the end
+  const renderAuditCard = useCallback(
+    (item: AuditItem) => {
+      const remaining = clampPercent(Number(item.remaining_value ?? 0));
+      const isExpired_ = item.is_expired;
+      const isNotFound = item.status === "NOT_FOUND";
+      const isUnknown = item.status === "UNKNOWN";
+
+      return (
+        <div
+          key={item.barcode_id}
+          className={`relative border-2 rounded-lg p-3 shadow-md transition-all min-h-[10.5rem] ${
+            isExpired_ ? "border-red-400 bg-red-50" : "border-gray-200 bg-white"
+          }`}
+        >
+          <div className="h-full flex flex-col">
+            <div>
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div className="min-w-0">
+                  <h4 className="font-bold text-base leading-tight line-clamp-2">{item.item_name ?? "알 수 없는 약품"}</h4>
+                  <div className="text-[11px] text-gray-500 mt-0.5 break-all">{item.barcode_id}</div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <div className="text-[11px] text-gray-500">잔량</div>
+                  <div className="text-xl font-extrabold text-blue-600">{remaining}%</div>
+                </div>
+              </div>
+
+              <div className="space-y-1 text-xs">
+                <div className="flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-gray-500" />
+                  <span className="text-gray-600">유효기한:</span>
+                  <span className={`font-semibold ${isExpired_ ? "text-red-600" : "text-gray-900"}`}>
+                    {fmtDateKR(item.expires_at ?? item.parsed_expires_at) ?? "-"}
+                  </span>
+                </div>
+
+                {item.unit && (
+                  <div className="text-gray-600">
+                    단위: <span className="font-semibold text-gray-900">{item.unit}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex-1" />
+
+            <div className="mt-2 flex flex-wrap gap-1 pr-10">
+              {item.is_controlled && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                  <Shield className="w-2.5 h-2.5" />
+                  향정
+                </span>
+              )}
+
+              {isExpired_ && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                  <XCircle className="w-2.5 h-2.5" />
+                  경과
+                </span>
+              )}
+
+              {isNotFound && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-600 text-white text-xs font-bold rounded">
+                  <CircleHelp className="w-2.5 h-2.5" />
+                  미등록(입고후보)
+                </span>
+              )}
+
+              {isUnknown && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-800 text-white text-xs font-bold rounded">
+                  <CircleHelp className="w-2.5 h-2.5" />
+                  알수없음
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => removeAuditItem(item.barcode_id)}
+              className="absolute right-2 bottom-2 h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-red-600 active:scale-[0.98] transition"
+              aria-label="remove scanned item"
+              title="삭제"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      );
+    },
+    [removeAuditItem]
+  );
+
+  // ========= STEP: setup =========
+  if (screenState === "setup") {
+    return (
+      <FullWidth>
+        <div className="flex flex-col h-[calc(100vh-180px)]">
+          <div className="bg-gray-50 border-2 border-gray-200 rounded-lg p-4 mb-6">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => navigate(-1)}
+                className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
+              >
+                <ArrowLeft className="w-6 h-6 text-gray-700" />
+              </button>
+
+              <div className="p-2 bg-purple-100 rounded-lg">
+                <Users className="w-8 h-8 text-purple-600" />
+              </div>
+
+              <div>
+                <h2 className="font-bold text-xl mb-1">담당자 변경</h2>
+                <p className="text-sm text-gray-600">교대 근무 또는 담당자 변경 시 인수인계를 진행합니다.</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-hidden">
+            <div className="h-full grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="h-full overflow-y-auto pr-1">
+                <div className="space-y-4">
+                  <div className="bg-white border border-gray-200 rounded-lg p-4">
+                    <h3 className="font-bold text-base mb-2">현재 담당자 (인계자)</h3>
+                    <div className="inline-block px-3 py-2 bg-blue-100 border border-blue-300 rounded-md">
+                      <span className="text-sm font-bold text-blue-800">{responsibleUser?.user_name ?? "담당자 없음"}</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-gray-200 rounded-lg p-4">
+                    <h3 className="font-bold text-base mb-3">변경 사유 *</h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      {reasons.map((reason) => (
+                        <button
+                          key={reason}
+                          onClick={() => setChangeReason(reason)}
+                          className={`px-4 py-3 rounded-md font-semibold text-sm border shadow-sm hover:shadow transition-all ${
+                            changeReason === reason
+                              ? "bg-purple-600 text-white border-purple-600"
+                              : "bg-white text-gray-700 border-gray-200 hover:border-purple-300"
+                          }`}
+                        >
+                          {reason}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-yellow-600 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold text-yellow-800 text-sm mb-1">담당자 변경 절차</p>
+                        <ul className="text-xs text-yellow-700 list-disc list-inside space-y-1">
+                          <li>음성 메모 입력</li>
+                          <li>전수조사 및 재고조정</li>
+                          <li>요약 확인</li>
+                          <li>인계자 카드 태깅</li>
+                          <li>인수자 카드 태깅</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="h-full overflow-hidden pl-1">
+                <div className="bg-white border border-gray-200 rounded-lg p-4 h-full flex flex-col overflow-hidden">
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div>
+                      <div className="text-xs text-gray-600 mb-1">담당자 변경 진행</div>
+                      <h3 className="font-bold text-lg leading-tight">{responsibleUser?.user_name ?? "담당자"} → 신규 담당자</h3>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[11px] text-gray-600">1/6 단계</div>
+                      <div className="text-xs font-semibold">음성 메모 입력</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-stretch gap-3 mb-3">
+                    <div className="flex-1 h-[52px] border border-dashed border-gray-200 rounded-lg px-4 flex items-center gap-3 min-w-0">
+                      {isRecording ? (
+                        <motion.div
+                          animate={{ scale: [1, 1.06, 1] }}
+                          transition={{ duration: 1, repeat: Infinity }}
+                          className="shrink-0 p-2 bg-red-100 rounded-full"
+                        >
+                          <Mic className="w-5 h-5 text-red-600" />
+                        </motion.div>
+                      ) : (
+                        <div className="shrink-0 p-2 bg-gray-100 rounded-full">
+                          <MicOff className="w-5 h-5 text-gray-600" />
+                        </div>
+                      )}
+
+                      <div className="min-w-0">
+                        {isRecording ? (
+                          <>
+                            <p className="text-sm font-bold text-red-600 leading-none">녹음 중...</p>
+                            <p className="text-sm font-semibold text-gray-800 leading-none">{formatTime(recordingTime)}</p>
+                          </>
+                        ) : (
+                          <p className="text-sm text-gray-600 leading-tight truncate">버튼을 눌러 음성 메모를 입력하세요</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {!isRecording ? (
+                      <button
+                        onClick={handleStartRecording}
+                        disabled={!sttSupported}
+                        className="shrink-0 h-[52px] min-w-[120px] inline-flex items-center justify-center gap-2 px-4 bg-red-600 text-white rounded-md font-bold text-sm hover:bg-red-700 leading-none whitespace-nowrap disabled:bg-gray-300"
+                      >
+                        <Mic className="w-4 h-4" />
+                        녹음 시작
+                      </button>
+                    ) : (
+                      <button
+                        onClick={handleStopRecording}
+                        className="shrink-0 h-[52px] min-w-[120px] inline-flex items-center justify-center gap-2 px-4 bg-gray-700 text-white rounded-md font-bold text-sm hover:bg-gray-800 leading-none whitespace-nowrap"
+                      >
+                        <MicOff className="w-4 h-4" />
+                        중지
+                      </button>
+                    )}
+                  </div>
+
+                  <textarea
+                    value={memoText}
+                    onChange={(e) => setMemoText(e.target.value)}
+                    placeholder="음성 인식된 텍스트가 여기에 표시됩니다. 직접 입력도 가능합니다."
+                    className="w-full flex-1 min-h-0 p-3 border border-gray-200 rounded-md text-sm resize-none"
+                  />
+
+                  <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                    <div className="text-xs text-blue-800">
+                      <strong>안내:</strong> 특이사항/미완료 업무/주의사항 등을 입력하세요.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <button
+              onClick={handleGoAudit}
+              disabled={!canGoAudit}
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+            >
+              <Users className="w-5 h-5" /> 다음: 전수조사(스캔)
+            </button>
+          </div>
+        </div>
+      </FullWidth>
+    );
+  }
+
+  // ========= STEP: audit =========
+  if (screenState === "audit") {
+    const totalDb = auditTotalCount || 0;
+    const okCount = auditItems.filter((x) => x.status === "OK").length;
+    const notFoundCount = auditItems.filter((x) => x.status === "NOT_FOUND").length;
+    const unknownCount = auditItems.filter((x) => x.status === "UNKNOWN").length;
+
+    return (
+      <FullWidth>
+        <div className="flex flex-col h-[calc(100vh-180px)]">
+          <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-xs text-gray-600 mb-1">담당자 변경 진행 중</div>
+                <h2 className="font-bold text-lg">{responsibleUser?.user_name ?? "담당자"} → 신규 담당자</h2>
+              </div>
+
+              <div className="flex items-center gap-5">
+                <div className="text-center">
+                  <div className="text-xl font-bold text-purple-600">{okCount}</div>
+                  <div className="text-[11px] text-gray-600">등록</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-xl font-bold text-orange-600">{notFoundCount}</div>
+                  <div className="text-[11px] text-gray-600">미등록</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-xl font-bold text-gray-700">{unknownCount}</div>
+                  <div className="text-[11px] text-gray-600">알수없음</div>
+                </div>
+
+                {totalDb ? (
+                  <>
+                    <div className="h-9 w-px bg-gray-300" />
+                    <div className="text-center">
+                      <div className="text-xl font-bold text-gray-600">{totalDb}</div>
+                      <div className="text-[11px] text-gray-600">재고수량</div>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          <RecentAlerts alerts={alerts} onClear={clearAlerts} />
+
+          <div className="bg-white border border-gray-200 rounded-lg p-4 mb-3">
+            <div className="flex items-center gap-4">
+              <div className="p-3 bg-gray-100 rounded-lg">
+                <Package className="w-8 h-8 text-gray-600" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-bold text-base">약품을 스캔하세요</div>
+                <div className="text-sm text-gray-600">스캔할 때마다 검증됩니다. (2/6 단계)</div>
+              </div>
+              <div className="text-xs text-gray-500">{validateMutation.isPending ? "검증 중..." : "대기"}</div>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto mb-4">
+            {auditItems.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 py-12">
+                <QrCode className="w-16 h-16 mb-4" />
+                <p className="text-lg font-semibold">바코드 스캐너로 약품을 스캔하세요.</p>
+                <p className="text-sm">스캔된 목록이 여기에 표시됩니다.</p>
+              </div>
+            ) : (
+              <>
+                <h3 className="text-lg font-bold mb-3">스캔 리스트 ({auditItems.length}건)</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{auditItems.map(renderAuditCard)}</div>
+              </>
+            )}
+          </div>
+
+          <div className="bg-white border-t border-gray-200 pt-3 grid grid-cols-2 gap-3">
+            <button
+              onClick={() => {
+                if (auditItems.length > 0) setIsBackConfirmModalOpen(true);
+                else goPrevStep();
+              }}
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
+            >
+              <ArrowLeft className="w-5 h-5" />
+              이전: 메모 입력
+            </button>
+
+            <button
+              onClick={handleAuditToReconcile}
+              disabled={reconcileLoading || auditItems.length === 0}
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+            >
+              <Wrench className="w-5 h-5" />
+              다음: 재고조정 목록
+            </button>
+          </div>
+        </div>
+
+        <AlertDialog open={isBackConfirmModalOpen} onOpenChange={setIsBackConfirmModalOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 p-3 bg-red-100 rounded-full">
+                  <AlertTriangle className="w-6 h-6 text-red-600" />
+                </div>
+                <div className="flex-1">
+                  <AlertDialogTitle className="text-xl font-bold">업무를 중단하시겠습니까?</AlertDialogTitle>
+                  <AlertDialogDescription className="mt-2 text-base text-gray-600">
+                    현재 스캔한 목록이 모두 삭제됩니다. 정말로 뒤로 가시겠습니까?
+                  </AlertDialogDescription>
+                </div>
+              </div>
+            </AlertDialogHeader>
+
+            <AlertDialogFooter className="mt-6 sm:justify-end gap-3">
+              <AlertDialogCancel className="w-full sm:w-auto px-8 py-3 text-lg">취소</AlertDialogCancel>
+
+              <AlertDialogAction
+                onClick={() => {
+                  handleResetAndForget();
+                  setIsBackConfirmModalOpen(false);
+                  goPrevStep();
+                }}
+                className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800"
+              >
+                확인
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </FullWidth>
+    );
+  }
+
+  // ========= STEP: reconcile =========
+  if (screenState === "reconcile") {
+    const remainingCards = auditItems.filter((x) => x.status === "OK" && (x.instance_id ?? 0) > 0 && !x.is_expired);
+
+    return (
+      <FullWidth>
+        <div className="flex flex-col h-[calc(100vh-180px)]">
+          <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-xs text-gray-600 mb-1">담당자 변경 진행 중</div>
+                <h2 className="font-bold text-lg">재고 조정 대상 확인</h2>
+              </div>
+
+              <div className="text-right">
+                <div className="text-[11px] text-gray-600">3/6 단계</div>
+                <div className="text-xs font-semibold">입고 / 잔량 / 출고·폐기</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-lg p-3 mb-3">
+            <div className="grid grid-cols-3 gap-2">
+              <TabButton
+                active={reconcileTab === "INBOUND"}
+                label={`입고 조정 (${inboundCards.length})`}
+                onClick={() => setReconcileTab("INBOUND")}
+              />
+              <TabButton
+                active={reconcileTab === "REMAINING"}
+                label={`잔량 조정 (${remainingCards.length})`}
+                onClick={() => setReconcileTab("REMAINING")}
+              />
+              <TabButton
+                active={reconcileTab === "OUT_DISPOSAL"}
+                label={`출고·폐기 (${outboundCards.length + disposalCandidates.length})`}
+                onClick={() => setReconcileTab("OUT_DISPOSAL")}
+              />
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto">
+            {reconcileTab === "INBOUND" && (
+              <>
+                {inboundCards.length === 0 ? (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="font-bold text-base">입고 처리 대상</div>
+                    </div>
+                    <div className="text-sm text-gray-500 py-10 text-center">입고 조정 대상이 없습니다.</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="font-bold text-base">입고 처리 대상</div>
+                      <div className="text-xs text-gray-500">
+                        선택됨 {enabledInbound.size}/{inboundCards.length}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {inboundCards.map((x) => {
+                        const enabled = enabledInbound.has(x.barcode_id);
+                        const v = inboundRemaining[x.barcode_id] ?? 100;
+
+                        return (
+                          <ScanStyleCard
+                            key={x.barcode_id}
+                            title={x.item_name}
+                            barcode={x.barcode_id}
+                            expiresAt={x.expires_at}
+                            unit={null}
+                            remainingPercent={v}
+                            badgeText="입고"
+                            footer={
+                              <div className="space-y-2">
+                                <ActionToggle
+                                  enabled={enabled}
+                                  onToggle={() => toggleInbound(x.barcode_id)}
+                                  enabledText="입고 처리"
+                                  disabledText="입고 제외"
+                                />
+
+                                <div className={enabled ? "" : "opacity-50 pointer-events-none"}>
+                                  <RemainingControl
+                                    barcodeId={x.barcode_id}
+                                    value={v}
+                                    onDelta={adjustInboundRemainingQuick}
+                                    onPreset={setInboundRemainingPreset}
+                                  />
+                                </div>
+                              </div>
+                            }
+                          />
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+
+            {reconcileTab === "REMAINING" && (
+              <>
+                {remainingCards.length === 0 ? (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="font-bold text-base">잔량 조정 대상</div>
+                    </div>
+                    <div className="text-sm text-gray-500 py-10 text-center">잔량 조정 대상이 없습니다.</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="font-bold text-base">잔량 조정 대상</div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {remainingCards.map((it) => (
+                        <ScanStyleCard
+                          key={it.barcode_id}
+                          title={it.item_name ?? "알 수 없는 약품"}
+                          barcode={it.barcode_id}
+                          expiresAt={it.expires_at ?? it.parsed_expires_at}
+                          unit={it.unit}
+                          remainingPercent={Number(it.remaining_value ?? 100)}
+                          isControlled={Boolean(it.is_controlled)}
+                          isExpired={Boolean(it.is_expired)}
+                          isExpiring={Boolean(it.is_expiring)}
+                          badgeText="잔량"
+                          footer={
+                            <RemainingControl
+                              barcodeId={it.barcode_id}
+                              value={Number(it.remaining_value ?? 100)}
+                              onDelta={adjustRemainingQuick}
+                              onPreset={setRemainingPreset}
+                            />
+                          }
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+
+            {reconcileTab === "OUT_DISPOSAL" && (
+              <div className="space-y-3">
+                {outboundCards.length === 0 ? (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="font-bold text-base">출고 조정 대상</div>
+                    </div>
+                    <div className="text-sm text-gray-500 py-10 text-center">출고 조정 대상이 없습니다.</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="font-bold text-base">출고 조정 대상</div>
+                      <div className="text-xs text-gray-500">
+                        선택됨 {enabledOutbound.size}/{outboundCards.length}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {outboundCards.map((x) => {
+                        const enabled = enabledOutbound.has(x.instance_id);
+                        return (
+                          <ScanStyleCard
+                            key={x.instance_id}
+                            title={x.item_name}
+                            barcode={x.barcode_id ?? "-"}
+                            expiresAt={x.expires_at}
+                            unit={x.unit}
+                            remainingPercent={100}
+                            isControlled={x.is_controlled}
+                            isExpired={x.is_expired}
+                            isExpiring={x.is_expiring}
+                            badgeText="출고"
+                            footer={
+                              <ActionToggle
+                                enabled={enabled}
+                                onToggle={() => toggleOutbound(x.instance_id)}
+                                enabledText="출고 처리"
+                                disabledText="출고 제외"
+                              />
+                            }
+                          />
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
+                {disposalCandidates.length === 0 ? (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="font-bold text-base">폐기 처리 대상</div>
+                    </div>
+                    <div className="text-sm text-gray-500 py-10 text-center">폐기 대상이 없습니다.</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="font-bold text-base">폐기 처리 대상</div>
+                      <div className="text-xs text-gray-500">
+                        선택됨 {enabledDisposal.size}/{disposalCandidates.length}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {disposalCandidates.map((d) => {
+                        const enabled = enabledDisposal.has(d.instance_id);
+                        return (
+                          <ScanStyleCard
+                            key={d.instance_id}
+                            title={d.item_name}
+                            barcode={d.barcode_id}
+                            expiresAt={d.expires_at}
+                            unit={null}
+                            remainingPercent={100}
+                            isControlled={Boolean(d.is_controlled)}
+                            isExpired={true}
+                            badgeText="폐기"
+                            footer={
+                              <ActionToggle
+                                enabled={enabled}
+                                onToggle={() => toggleDisposal(d.instance_id)}
+                                enabledText="폐기 처리"
+                                disabledText="폐기 제외"
+                              />
+                            }
+                          />
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 bg-white border-t border-gray-200 pt-3 grid grid-cols-2 gap-3">
+            <button
+              onClick={goPrevStep}
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
+            >
+              <ArrowLeft className="w-5 h-5" />
+              이전: 전수조사(스캔)
+            </button>
+
+            <button
+              onClick={handleReconcileComplete}
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700"
+            >
+              <ListChecks className="w-5 h-5" />
+              다음: 요약 확인
+            </button>
+          </div>
+        </div>
+      </FullWidth>
+    );
+  }
+
+  // ========= STEP: summary =========
+  if (screenState === "summary") {
+    const inboundSelected = inboundCards.filter((x) => enabledInbound.has(x.barcode_id));
+    const outboundSelected = outboundCards.filter((x) => enabledOutbound.has(x.instance_id));
+    const disposalSelected = disposalCandidates.filter((x) => enabledDisposal.has(x.instance_id));
+
+    return (
+      <FullWidth>
+        <div className="flex flex-col h-[calc(100vh-180px)]">
+          <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-xs text-gray-600 mb-1">담당자 변경 진행 중</div>
+                <h2 className="font-bold text-lg">요약 확인</h2>
+              </div>
+
+              <div className="text-right">
+                <div className="text-[11px] text-gray-600">4/6 단계</div>
+                <div className="text-xs font-semibold">선택 내용 최종 확인</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-gray-200 rounded-lg px-4 py-2 mb-3">
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-4">
+                <span className="flex items-center gap-1 text-emerald-700 font-bold">
+                  입고 {inboundSelected.length}
+                  <span className="text-gray-400 font-normal">
+                    / {inboundCards.length}
+                  </span>
+                </span>
+
+                <span className="flex items-center gap-1 text-blue-700 font-bold">
+                  출고 {outboundSelected.length}
+                  <span className="text-gray-400 font-normal">
+                    / {outboundCards.length}
+                  </span>
+                </span>
+
+                <span className="flex items-center gap-1 text-red-700 font-bold">
+                  폐기 {disposalSelected.length}
+                  <span className="text-gray-400 font-normal">
+                    / {disposalCandidates.length}
+                  </span>
+                </span>
+              </div>
+
+              <span className="text-xs text-gray-500">
+                처리 / 전체
+              </span>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-4">
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <div className="font-bold mb-2">입고 처리 목록</div>
+              {inboundSelected.length === 0 ? (
+                <div className="text-sm text-gray-500">선택된 입고가 없습니다.</div>
+              ) : (
+                <ul className="text-sm text-gray-700 space-y-1">
+                  {inboundSelected.slice(0, 20).map((x) => (
+                    <li key={x.barcode_id} className="flex justify-between gap-3">
+                      <span className="font-semibold truncate">{x.item_name}</span>
+                      <span className="text-[11px] text-gray-500 shrink-0">{fmtDateKR(x.expires_at) ?? "-"}</span>
+                    </li>
+                  ))}
+                  {inboundSelected.length > 20 && <li className="text-xs text-gray-400">…외 {inboundSelected.length - 20}건</li>}
+                </ul>
+              )}
+            </div>
+
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <div className="font-bold mb-2">출고 처리 목록</div>
+              {outboundSelected.length === 0 ? (
+                <div className="text-sm text-gray-500">선택된 출고가 없습니다.</div>
+              ) : (
+                <ul className="text-sm text-gray-700 space-y-1">
+                  {outboundSelected.slice(0, 20).map((x) => (
+                    <li key={x.instance_id} className="flex justify-between gap-3">
+                      <span className="font-semibold truncate">{x.item_name}</span>
+                      <span className="text-[11px] text-gray-500 shrink-0">{fmtDateKR(x.expires_at) ?? "-"}</span>
+                    </li>
+                  ))}
+                  {outboundSelected.length > 20 && <li className="text-xs text-gray-400">…외 {outboundSelected.length - 20}건</li>}
+                </ul>
+              )}
+            </div>
+
+            <div className="bg-white border border-gray-200 rounded-lg p-4">
+              <div className="font-bold mb-2">폐기 처리 목록</div>
+              {disposalSelected.length === 0 ? (
+                <div className="text-sm text-gray-500">선택된 폐기가 없습니다.</div>
+              ) : (
+                <ul className="text-sm text-gray-700 space-y-1">
+                  {disposalSelected.slice(0, 20).map((x) => (
+                    <li key={x.instance_id} className="flex justify-between gap-3">
+                      <span className="font-semibold truncate">{x.item_name}</span>
+                      <span className="text-[11px] text-gray-500 shrink-0">{fmtDateKR(x.expires_at) ?? "-"}</span>
+                    </li>
+                  ))}
+                  {disposalSelected.length > 20 && <li className="text-xs text-gray-400">…외 {disposalSelected.length - 20}건</li>}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-3 bg-blue-50 border border-blue-300 rounded-lg p-3 flex items-start gap-3">
+            <input
+              type="checkbox"
+              checked={summaryConfirmed}
+              onChange={(e) => setSummaryConfirmed(e.target.checked)}
+              className="mt-0.5 h-5 w-5 rounded border-gray-400 text-blue-600 focus:ring-blue-500"
+            />
+
+            <div>
+              <div className="font-bold text-blue-900 text-sm">
+                요약 로그 확인 완료
+              </div>
+              <div className="text-xs text-blue-700">
+                원인, 조치, 점검 항목을 모두 확인했습니다.
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 bg-white border-t border-gray-200 pt-3 grid grid-cols-2 gap-3">
+            <button
+              onClick={goPrevStep}
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
+            >
+              <ArrowLeft className="w-5 h-5" />
+              이전: 재고조정
+            </button>
+
+            <button
+              onClick={handleSummaryConfirm}
+              disabled={!summaryConfirmed}
+              className={`w-full flex items-center justify-center gap-2 px-6 py-4 rounded-lg font-bold text-base
+                ${summaryConfirmed
+                  ? "bg-purple-600 text-white hover:bg-purple-700"
+                  : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                }`}
+            >
+              다음: 카드 태깅
+            </button>
+          </div>
+        </div>
+      </FullWidth>
+    );
+  }
+
+  // ========= STEP: handover-tag =========
+  if (screenState === "handover-tag") {
+    return (
+      <div className="w-full -mx-6">
+        <div className="px-6">
+          <div className="flex flex-col h-[calc(100vh-180px)]">
+            <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs text-gray-600 mb-1">담당자 변경 진행 중</div>
+                  <h2 className="font-bold text-lg">{fromUser?.name ?? responsibleUser?.user_name ?? "담당자"} → 신규 담당자</h2>
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] text-gray-600">5/6 단계</div>
+                  <div className="text-xs font-semibold">카드 태깅</div>
+                </div>
+              </div>
+            </div>
+
+            {isTagging && (
+              <div className="fixed inset-0 bg-white bg-opacity-90 flex items-center justify-center z-50">
+                <div className="text-center">
+                  <CreditCard className="w-14 h-14 mx-auto mb-3 text-purple-600 animate-pulse" />
+                  <p className="text-xl font-bold mb-1">카드 인식 대기...</p>
+                  <p className="text-gray-600 text-sm">RFID 카드를 태깅하고 있습니다</p>
+                  {lastError && <p className="mt-3 text-sm font-semibold text-red-600">{lastError}</p>}
+                </div>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-hidden">
+              <div className="h-full grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="h-full overflow-y-auto pr-1">
+                  <div className="bg-white border border-gray-200 rounded-lg p-6 h-full flex flex-col">
+                    <div className="text-center mb-5">
+                      <div className="inline-block p-3 bg-purple-100 rounded-lg mb-3">
+                        <CreditCard className="w-12 h-12 text-purple-600" />
+                      </div>
+                      <h3 className="text-xl font-bold mb-1">인계자 카드를 태깅하세요</h3>
+                      <p className="text-gray-600 text-sm">
+                        인수인계 확정을 위해 인계자(담당자: {fromUser?.name ?? responsibleUser?.user_name ?? "담당자"})의 RFID 카드를 태깅합니다
+                      </p>
+                    </div>
+
+                    <div className="mb-4">
+                      {isHandoverTagged ? (
+                        <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-green-700">
+                            <CheckCircle className="w-5 h-5" />
+                            인계자 태깅 완료
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-yellow-800">
+                            <AlertTriangle className="w-5 h-5" />
+                            인계자 태깅 대기
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {lastError && (
+                      <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 font-semibold">
+                        {lastError}
+                      </div>
+                    )}
+
+                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg mb-5">
+                      <h4 className="font-bold text-blue-800 text-sm mb-2">완료된 절차</h4>
+                      <div className="space-y-2 text-xs text-blue-700">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle className="w-4 h-4 text-green-600" />
+                          <span>메모 입력 완료</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <CheckCircle className="w-4 h-4 text-green-600" />
+                          <span>전수조사 완료 ({auditItems.length}개 약품 스캔)</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <CheckCircle className="w-4 h-4 text-green-600" />
+                          <span>세션 시작: {sessionId ? "OK" : "대기"}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={handleHandoverTag}
+                      disabled={isTagging || isHandoverTagged}
+                      className="mt-auto w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700 disabled:bg-gray-300"
+                    >
+                      <CreditCard className="w-6 h-6" />
+                      {isHandoverTagged ? "인계자 태깅 완료" : "인계자 카드 태깅"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="h-full overflow-y-auto pl-1">
+                  <div className={`bg-white border border-gray-200 rounded-lg p-6 h-full flex flex-col ${canTakeover ? "" : "opacity-60"}`}>
+                    <div className="text-center mb-5">
+                      <div className="inline-block p-3 bg-blue-100 rounded-lg mb-3">
+                        <Users className="w-12 h-12 text-blue-600" />
+                      </div>
+                      <h3 className="text-xl font-bold mb-1">인수자 카드를 태깅하세요</h3>
+                      <p className="text-gray-600 text-sm">인수인계 확정 및 신규 담당자 매핑을 위해 인수자의 RFID 카드를 태깅합니다</p>
+                    </div>
+
+                    <div className="mb-4">
+                      {canTakeover ? (
+                        <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-blue-800">
+                            <CheckCircle className="w-5 h-5 text-blue-600" />
+                            인수자 태깅 대기
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
+                            <AlertTriangle className="w-5 h-5" />
+                            인계자 태깅 완료 후 진행 가능
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg mb-5">
+                      <h4 className="font-bold text-purple-800 text-sm mb-2">인수인계 내용 요약</h4>
+                      <div className="grid grid-cols-2 gap-3 text-xs text-purple-700">
+                        <div>
+                          <span className="text-gray-600">인계자:</span>
+                          <span className="font-semibold ml-1">{fromUser?.name ?? "담당자"}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">인수자:</span>
+                          <span className="font-semibold ml-1 text-blue-600">카드 태깅 시 매핑</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">변경 사유:</span>
+                          <span className="font-semibold ml-1">{changeReason}</span>
+                        </div>
+                        <div>
+                          <span className="text-gray-600">총 스캔:</span>
+                          <span className="font-semibold ml-1">{auditItems.length}개</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={handleTakeoverTag}
+                      disabled={isTagging || !canTakeover}
+                      className="mt-auto w-full flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-base hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+                    >
+                      <CreditCard className="w-6 h-6" />
+                      인수자 카드 태깅
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <button
+                onClick={goPrevStep}
+                disabled={isTagging}
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50 disabled:opacity-60"
+              >
+                <ArrowLeft className="w-5 h-5" />
+                이전: 요약 확인
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ========= STEP: complete =========
   return (
     <>
       {/* ... The entire component's JSX based on screenState ... */}
@@ -1013,4 +2160,69 @@ export function HandoverChangeScreen() {
 }
 
 // ===== helpers =====
-// ...
+function fmtDateKR(iso?: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("ko-KR");
+}
+
+function isExpired(iso?: string | null) {
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  return !Number.isNaN(t) && t < Date.now();
+}
+
+function isExpiring(iso: string | null | undefined, warnDays: number) {
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return false;
+  const now = Date.now();
+  const cutoff = now + warnDays * 24 * 60 * 60 * 1000;
+  return t >= now && t < cutoff;
+}
+
+function clampPercent(v: number) {
+  const n = Math.round(Number(v ?? 0));
+  return Math.max(0, Math.min(100, n));
+}
+
+function dedupeByInstanceId(xs: DisposalCandidate[]): DisposalCandidate[] {
+  const seen = new Set<number>();
+  const out: DisposalCandidate[] = [];
+  for (const x of xs) {
+    if (seen.has(x.instance_id)) continue;
+    seen.add(x.instance_id);
+    out.push(x);
+  }
+  return out;
+}
+
+function RecentAlerts({ alerts, onClear }: { alerts: string[]; onClear: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (alerts.length === 0) return null;
+
+  return (
+    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-3">
+      <div className="flex items-center justify-between gap-3">
+        <button className="flex items-center gap-2 text-sm font-semibold text-yellow-900" onClick={() => setOpen((v) => !v)}>
+          <AlertTriangle className="w-4 h-4 text-yellow-700" />
+          최근 알림 {alerts.length}건
+        </button>
+        <button onClick={onClear} className="text-xs font-semibold text-yellow-800 hover:underline">
+          모두 지우기
+        </button>
+      </div>
+
+      {open && (
+        <ul className="mt-2 space-y-1 text-xs text-yellow-800">
+          {alerts.slice(0, 8).map((a, i) => (
+            <li key={i} className="break-all">
+              • {a}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

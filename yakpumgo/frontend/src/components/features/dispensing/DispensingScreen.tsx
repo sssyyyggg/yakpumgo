@@ -25,6 +25,7 @@ import { fetchMediItemByBarcode } from '@/api/medi';
 import { fetchInventoryItemDetail } from '@/api/inventory';
 import beepSound from "@/assets/sound/short-beep.mp3";
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
+import { VideoStreamPreview } from '@/components/common/ui/VideoStreamPreview';
 
 const WS_ENV_URL = (import.meta.env.VITE_JETSON_WS_URL as string | undefined) || (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) || "";
 
@@ -68,6 +69,8 @@ export function DispensingScreen() {
   const [expiryWarning, setExpiryWarning] = useState<{ barcode_id: string; expires_at: string } | null>(null);
   const [modalAlert, setModalAlert] = useState<string | null>(null);
 
+  const isValidatingRef = useRef(false);
+  const validateTimeoutRef = useRef<number | null>(null);
 
   const dispensingItems = useMemo(() => scannedItems.filter(item => item.mode === 'DISPENSE'), [scannedItems]);
   const disposalItems = useMemo(() => scannedItems.filter(item => item.mode === 'DISCARD'), [scannedItems]);
@@ -229,6 +232,16 @@ export function DispensingScreen() {
 
   const { start: startScanner, stop: stopScanner, manualScan, sendMessage } = useBarcodeScanner({ wsUrl: WS_ENV_URL, onScan: async (raw) => { await handleBarcode(raw); }, beepSrc: beepSound });
 
+  const cleanupSocket = useCallback(() => {
+    if (validateTimeoutRef.current) window.clearTimeout(validateTimeoutRef.current);
+    stopScanner();
+  }, [stopScanner]);
+
+  const goHome = useCallback(() => {
+    cleanupSocket();
+    navigate('/', { replace: true });
+  }, [cleanupSocket, navigate]);
+
   const startMutation = useMutation({
     mutationFn: startSession,
     onSuccess: (data) => {
@@ -312,7 +325,7 @@ export function DispensingScreen() {
 
   const handleBack = () => {
     if (scannedItems.length > 0) setIsBackConfirmModalOpen(true);
-    else { resetSession(); navigate('/'); }
+    else goHome();
   };
 
   const toggleItemMode = (rawBarcode: string, targetMode: 'DISPENSE' | 'DISCARD') => {
@@ -333,12 +346,17 @@ export function DispensingScreen() {
   useEffect(() => {
     resetSession();
     if (currentUser?.id) startMutation.mutate({ user_id: currentUser.id, mode: "OUTBOUND" });
+    
+    // Cleanup: reset session on unmount
+    return () => {
+      resetSession();
+    };
   }, [currentUser, resetSession]);
 
   useEffect(() => {
     if (sessionId) startScanner();
-    return () => { stopScanner(); };
-  }, [sessionId, startScanner, stopScanner]);
+    return () => cleanupSocket();
+  }, [sessionId, startScanner, cleanupSocket]);
   
   if (startMutation.isPending) return <div className="flex items-center justify-center h-full"><Loader2 className="w-12 h-12 text-blue-600 animate-spin" /><p className="ml-4 text-lg font-semibold">세션을 시작하는 중입니다...</p></div>;
   if (!sessionId) return <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] gap-6"><h2 className="text-2xl font-bold">출고 시작</h2><p className="text-gray-600">카드를 태그하여 사용자를 인증해주세요.</p></div>;
@@ -456,82 +474,105 @@ export function DispensingScreen() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-180px)]">
+    <div className="flex h-[calc(100vh-180px)] gap-4">
       {showSummary ? (
-        <DispensingSummaryScreen items={scannedItems} onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />
+        <div className="flex-1">
+          <DispensingSummaryScreen items={scannedItems} onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />
+        </div>
       ) : (
         <>
-          <div className="flex items-center gap-2 mb-4">
-             <button
-                onClick={() => setActiveTab('dispensing')}
-                className={`flex-1 px-6 py-3 rounded-lg font-bold text-lg transition-colors flex items-center justify-center gap-2 ${
-                    activeTab === 'dispensing' 
-                    ? 'bg-blue-50 text-blue-700 border-2 border-blue-200' 
-                    : 'bg-white text-gray-400 border border-gray-200 hover:bg-gray-50'
-                }`}
-             >
-                출고 리스트 ({dispensingItems.length})
-             </button>
-             <button
-                onClick={() => setActiveTab('disposal')}
-                className={`flex-1 px-6 py-3 rounded-lg font-bold text-lg transition-colors flex items-center justify-center gap-2 ${
-                    activeTab === 'disposal' 
-                    ? 'bg-red-50 text-red-700 border-2 border-red-200' 
-                    : 'bg-white text-gray-400 border border-gray-200 hover:bg-gray-50'
-                }`}
-             >
-                폐기 리스트 ({disposalItems.length})
-             </button>
-          </div>
+          {/* Left Sidebar: Back + Stats + Camera */}
+          <div className="w-64 flex-shrink-0 flex flex-col gap-3 overflow-y-auto p-2">
+            {/* Back Button */}
+            <button onClick={handleBack} className="p-3 bg-white border-2 border-gray-300 rounded-lg self-start">
+              <ArrowLeft className="w-6 h-6 text-gray-700" />
+            </button>
 
-          <div className={`border-2 rounded-lg p-4 mb-6 ${activeTab === 'disposal' ? 'bg-red-50 border-red-200' : 'bg-blue-50 border-blue-200'}`}>
-            <div className="flex items-center gap-4">
-              <button onClick={handleBack} className="p-3 bg-white border-2 border-gray-300 rounded-lg">
-                <ArrowLeft className="w-6 h-6 text-gray-700" />
-              </button>
-              <div className="flex items-center justify-between flex-1">
-                <div>
-                  <div className="text-sm text-gray-600 mb-1">진행 중 세션</div>
-                  <div className="font-bold text-lg">{sessionId ? `출고 업무 - ${format(new Date(sessionStartedAt || Date.now()), 'yyyy-MM-dd HH:mm')}`: '세션 시작 대기 중...'}</div>
+            {/* Stats Card */}
+            <div className={`border-2 rounded-lg p-3 ${activeTab === 'disposal' ? 'bg-red-50 border-red-200' : 'bg-blue-50 border-blue-200'}`}>
+              <div className="text-center">
+                <div className={`text-3xl font-bold ${activeTab === 'disposal' ? 'text-red-600' : 'text-blue-600'}`}>
+                  {currentList.length}건
                 </div>
-                <div className="text-center">
-                    <div className={`text-2xl font-bold ${activeTab === 'disposal' ? 'text-red-600' : 'text-green-600'}`}>
-                        {currentList.length}건
-                    </div>
-                    <div className="text-xs text-gray-600">
-                        {activeTab === 'disposal' ? '폐기 대상' : '출고 대상'}
-                    </div>
+                <div className="text-xs text-gray-600 mt-2">
+                  {activeTab === 'disposal' ? '폐기 대상' : '출고 대상'}
                 </div>
+              </div>
+              <div className="mt-2 text-center text-sm text-gray-600">
+                {activeTab === 'disposal' ? '폐기 리스트' : '출고 리스트'}
+              </div>
+            </div>
+
+            {/* Video Preview - Larger */}
+            <div className="flex justify-center flex-1 min-h-0">
+              <div className="w-full">
+                <VideoStreamPreview width={240} height={300} />
               </div>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto mb-4">
-            {currentList.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 py-12">
-                {activeTab === 'dispensing' ? (
-                     <><QrCode className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">QR 코드 또는 바코드를 스캔하세요</p></>
-                ) : (
-                     <><Trash2 className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">폐기 처리된 항목이 없습니다</p></>
-                )}
-              </div>
-            ) : (<div className="grid grid-cols-2 md:grid-cols-4 gap-3">{currentList.map(renderItemCard)}</div>)}
-          </div>
+          {/* Right Content Area: List + Buttons */}
+          <div className="flex-1 flex flex-col gap-4">
+            {/* Tab Buttons */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setActiveTab('dispensing')}
+                className={`flex-1 px-6 py-3 rounded-lg font-bold text-lg transition-colors flex items-center justify-center gap-2 ${
+                  activeTab === 'dispensing' 
+                  ? 'bg-blue-50 text-blue-700 border-2 border-blue-200' 
+                  : 'bg-white text-gray-400 border border-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                출고 리스트 ({dispensingItems.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('disposal')}
+                className={`flex-1 px-6 py-3 rounded-lg font-bold text-lg transition-colors flex items-center justify-center gap-2 ${
+                  activeTab === 'disposal' 
+                  ? 'bg-red-50 text-red-700 border-2 border-red-200' 
+                  : 'bg-white text-gray-400 border border-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                폐기 리스트 ({disposalItems.length})
+              </button>
+            </div>
 
-          <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
-            {/* Removed manual scan button */}
-            <button 
+            {/* Items List */}
+            <div className="flex-1 overflow-y-auto">
+              {currentList.length === 0 ? (
+                <div className="flex flex-col items-center justify-center text-center text-gray-400 py-12">
+                  {activeTab === 'dispensing' ? (
+                    <>
+                      <QrCode className="w-16 h-16 mb-4" />
+                      <p className="text-lg font-semibold">QR 코드 또는 바코드를 스캔하세요</p>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-16 h-16 mb-4" />
+                      <p className="text-lg font-semibold">폐기 처리된 항목이 없습니다</p>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">{currentList.map(renderItemCard)}</div>
+              )}
+            </div>
+
+            {/* Bottom Button - Only Confirm */}
+            <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
+              <button 
                 onClick={() => setShowSummary(true)} 
                 disabled={currentList.length === 0} 
                 className={`flex-1 flex items-center justify-center gap-2 px-6 py-4 rounded-lg font-bold text-lg text-white disabled:bg-gray-300 ${
-                    activeTab === 'disposal' 
-                    ? 'bg-red-600 hover:bg-red-700' 
-                    : 'bg-green-600 hover:bg-green-700'
+                  activeTab === 'disposal' 
+                  ? 'bg-red-600 hover:bg-red-700' 
+                  : 'bg-green-600 hover:bg-green-700'
                 }`}
-            >
-              <Check className="w-6 h-6" /> 
-              {activeTab === 'disposal' ? `폐기 확정 (${disposalItems.length}건)` : `출고 확정 (${dispensingItems.length}건)`}
-            </button>
+              >
+                <Check className="w-6 h-6" /> 
+                {activeTab === 'disposal' ? `폐기 확정 (${disposalItems.length}건)` : `출고 확정 (${dispensingItems.length}건)`}
+              </button>
+            </div>
           </div>
 
           <DispensingDisposalModal isOpen={!!disposingItem} item={disposingItem} onClose={() => setDisposingItem(null)} onConfirm={() => {}} />
@@ -546,7 +587,7 @@ export function DispensingScreen() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>취소</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { resetSession(); navigate('/'); }}>확인</AlertDialogAction>
+            <AlertDialogAction onClick={() => { setIsBackConfirmModalOpen(false); goHome(); }}>확인</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -560,8 +601,7 @@ export function DispensingScreen() {
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => {
               if (apiError === "출고 및 폐기 처리가 성공적으로 완료되었습니다.") {
-                resetSession();
-                navigate('/');
+                goHome();
               }
               setApiError(null);
             }}>확인</AlertDialogAction>

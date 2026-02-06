@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { QrCode, ClipboardCheck, AlertTriangle, CheckCircle, XCircle, Plus, CreditCard, X, PackagePlus, PackageMinus, Edit2 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 
 interface InventoryItem {
   id: string;
@@ -405,7 +406,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                           </div>
                           <div>
                             <span className="text-gray-600">유효기한:</span>
-                            <span className="font-semibold ml-2">{item.expiryDate}</span>
+                            <span className="font-semibold ml-2">{formatDateToYyyyMmDd(item.expiryDate)}</span>
                           </div>
                           <div>
                             <span className="text-gray-600">위치:</span>
@@ -533,7 +534,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                       <div className="flex-1">
                         <h4 className="font-bold text-lg mb-1">{item.medicineName}</h4>
                         <div className="text-sm text-gray-600">
-                          LOT: {item.lotNumber} | 유효기한: {item.expiryDate}
+                          LOT: {item.lotNumber} | 유효기한: {formatDateToYyyyMmDd(item.expiryDate)}
                         </div>
                       </div>
                       {isAdjusted ? (
@@ -590,7 +591,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                       <div className="flex-1">
                         <h4 className="font-bold text-lg mb-1">{item.medicineName}</h4>
                         <div className="text-sm text-gray-600">
-                          LOT: {item.lotNumber} | 유효기한: {item.expiryDate}
+                          LOT: {item.lotNumber} | 유효기한: {formatDateToYyyyMmDd(item.expiryDate)}
                         </div>
                       </div>
                       {isAdjusted ? (
@@ -805,7 +806,7 @@ export function DailyInventoryScreen({ onNavigateHome, onNavigateMain, onNavigat
                   </div>
                   <div>
                     <span className="text-gray-600">유효기한:</span>
-                    <span className="font-semibold ml-2">{adjustmentModal.item.expiryDate}</span>
+                    <span className="font-semibold ml-2">{formatDateToYyyyMmDd(adjustmentModal.item.expiryDate)}</span>
                   </div>
                 </div>
               </div>

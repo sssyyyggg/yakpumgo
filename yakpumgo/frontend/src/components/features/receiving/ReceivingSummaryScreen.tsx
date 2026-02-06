@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { ArrowLeft, Package, CheckCircle } from "lucide-react";
 import { useReceivingStore } from "@/store/receivingStore";
+import { formatDateToYyyyMmDd } from "@/components/common/ui/utils";
 
 interface ReceivingSummaryScreenProps {
   onBack?: () => void;
@@ -54,10 +55,10 @@ export function ReceivingSummaryScreen({ onBack, onConfirm }: ReceivingSummarySc
                   <div className="flex-1">
                     <div className="font-semibold">{item.name}</div>
                     <div className="text-sm text-gray-600">
-                      바코드: {item.barcode} | 수량: {item.remaining_value ?? item.quantity} | 유효기한: {item.expires_at ?? item.expiryDate}
+                      바코드: {item.barcode} | 수량: {item.remaining_value ?? item.quantity} | 유효기한: {formatDateToYyyyMmDd(item.expires_at ?? item.expiryDate)}
                     </div>
                     {item.is_opened && (
-                      <div className="text-xs mac-text-yellow">개봉됨 {item.opened_at ? `(${item.opened_at})` : ""}</div>
+                      <div className="text-xs mac-text-yellow">개봉됨 {item.opened_at ? `(${formatDateToYyyyMmDd(item.opened_at)})` : ""}</div>
                     )}
                     {item.note && <div className="text-xs text-gray-500">메모: {item.note}</div>}
                   </div>

@@ -5,6 +5,7 @@ import { Thermometer, AlertTriangle, TrendingUp, TrendingDown, AlertCircle, Arro
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,} from "recharts";
 import { fetchLatestTemperature, fetchTemperatureTrend, fetchTemperatureEvents, RangeType,} from "@/api/temperature";
 import { fetchLatestPolicy } from "@/api/admin";
+import { formatDateToYyyyMmDd } from "@/components/common/ui/utils";
 import { Skeleton } from "@/components/common/ui/skeleton";
 
 // Helper function to format date/time
@@ -13,7 +14,7 @@ const formatTime = (dateString: string, range: RangeType) => {
   if (range === "24h") {
     return date.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
   }
-  return date.toLocaleDateString("ko-KR", { month: "short", day: "numeric" });
+  return formatDateToYyyyMmDd(date);
 };
 
 const getAlertLevel = (event: {
@@ -417,7 +418,7 @@ export function TemperatureDashboardScreen() {
                           <div>
                             <div className="text-gray-600">발생 시각</div>
                             <div className="font-semibold mt-1">
-                              {new Date(event.started_at).toLocaleString("ko-KR")}
+                              {formatDateToYyyyMmDd(event.started_at)}
                             </div>
                           </div>
                         <div className="text-right">
@@ -522,7 +523,7 @@ export function TemperatureDashboardScreen() {
               <div className="flex items-center justify-between">
                 <span className="text-gray-600">발생 시각</span>
                 <span className="font-semibold">
-                  {new Date(actionModal.startedAt).toLocaleString("ko-KR")}
+                  {formatDateToYyyyMmDd(actionModal.startedAt)}
                 </span>
               </div>
               <div className="flex items-center justify-between">

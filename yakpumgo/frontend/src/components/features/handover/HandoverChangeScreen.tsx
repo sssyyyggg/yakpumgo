@@ -13,6 +13,7 @@ import { validateHandoverScan, reconcileHandoverAudit, type HandoverScanValidate
 import beepSound from "@/assets/sound/short-beep.mp3";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,} from "@/components/common/ui/alert-dialog";
 import { VideoStreamPreview } from "@/components/common/ui/VideoStreamPreview";
+import { formatDateToYyyyMmDd } from "@/components/common/ui/utils";
 
 const WS_ENV_URL =
   (import.meta.env.VITE_JETSON_WS_URL as string | undefined) ||
@@ -2274,7 +2275,7 @@ export function HandoverChangeScreen() {
                   </div>
                   <div>
                     <span className="text-gray-600">인계 시간:</span>
-                    <span className="font-semibold ml-1">{new Date().toLocaleString("ko-KR")}</span>
+                    <span className="font-semibold ml-1">{formatDateToYyyyMmDd(new Date())}</span>
                   </div>
                   <div>
                     <span className="text-gray-600">스캔:</span>
@@ -2295,18 +2296,10 @@ export function HandoverChangeScreen() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={goPrevStep}
-                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base "
-              >
-                <ArrowLeft className="w-5 h-5" />
-                이전
-              </button>
-
+            <div className="flex justify-center">
               <button
                 onClick={handleFinish}
-                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base "
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base mx-auto"
               >
                 완료 - 홈으로
               </button>
@@ -2325,9 +2318,7 @@ function isPsychotropic(method?: string | null) {
 
 function fmtDateKR(iso?: string | null) {
   if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString("ko-KR");
+  return formatDateToYyyyMmDd(iso);
 }
 
 function isExpired(iso?: string | null) {

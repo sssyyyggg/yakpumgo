@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { X, AlertCircle, Trash2, CreditCard } from 'lucide-react';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 
 interface ScannedItem {
   id: string;
@@ -138,7 +139,7 @@ export function DisposalModal({ isOpen, item, onClose, onConfirm }: DisposalModa
                   </div>
                   <div>
                     <span className="text-gray-600">유효기한:</span>
-                    <span className="font-semibold ml-2 mac-text-red">{item.expiryDate} (경과)</span>
+                    <span className="font-semibold ml-2 mac-text-red">{formatDateToYyyyMmDd(item.expiryDate)} (경과)</span>
                   </div>
                   {item.lotNumber && (
                     <div>

@@ -3,6 +3,7 @@ import { Shield, Lock, Unlock, CreditCard, CheckCircle, AlertTriangle, Clock } f
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 
 type ScreenState = 'permission-check' | 'tagging' | 'opened' | 'closed';
 
@@ -189,7 +190,7 @@ export function NarcoticLockerScreen() {
               <div className="text-sm text-blue-800">
                 <strong>접근 정보:</strong>
                 <br />
-                담당자: 박간호사 | 시간: {new Date().toLocaleString('ko-KR')}
+                담당자: 박간호사 | 시간: {formatDateToYyyyMmDd(new Date())}
               </div>
             </div>
           </div>

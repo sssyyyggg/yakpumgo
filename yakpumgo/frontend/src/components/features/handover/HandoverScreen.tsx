@@ -25,14 +25,11 @@ import {
   type HandoverInventoryInstance,
   type HandoverListItem,
 } from "@/api/handover";
+import { formatDateToYyyyMmDd } from "@/components/common/ui/utils";
 
 function formatDateParts(iso: string): { date: string; time: string } {
   const d = new Date(iso);
-  const date = d.toLocaleDateString("ko-KR", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
+  const date = formatDateToYyyyMmDd(d);
   const time = d.toLocaleTimeString("ko-KR", {
     hour: "2-digit",
     minute: "2-digit",
@@ -310,7 +307,7 @@ export function HandoverScreen() {
                         {exp ? (
                           <div className="flex items-center gap-2">
                             <span className={`font-semibold ${isExpired ? "mac-text-red" : ""}`}>
-                              {exp.toLocaleString("ko-KR")}
+                              {formatDateToYyyyMmDd(exp)}
                             </span>
                             {isExpired && (
                               <span className="inline-flex px-2 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
@@ -330,7 +327,7 @@ export function HandoverScreen() {
                               개봉
                             </span>
                             <div className="text-xs text-gray-600 mt-1">
-                              {openedAt ? openedAt.toLocaleString("ko-KR") : "-"}
+                              {formatDateToYyyyMmDd(openedAt) || '-'}
                             </div>
                           </div>
                         ) : (

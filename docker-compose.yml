@@ -18,5 +18,26 @@ services:
     environment:
       - TZ=Asia/Seoul
 
+
     extra_hosts:
       - "ssafya101ai.duckdns.org:${N8N_TAILSCALE_IP}"
+
+  vision:
+    container_name: fridge-vision
+    build:
+      context: ./vision
+      dockerfile: Dockerfile
+
+    restart: always
+
+    ports:
+      - "8001:8000"
+
+    environment:
+      - TZ=Asia/Seoul
+
+    privileged: true
+
+    devices:
+      - /dev/video0:/dev/video0
+

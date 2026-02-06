@@ -13,7 +13,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { validateInbound, commitInbound } from "@/api/inbound";
 import { startSession, finishSession } from "@/api/sessions";
 import { fetchMediItemByBarcode } from "@/api/medi";
-import { checkInventoryExistence } from "@/api/inventory";
+import { checkInventoryExistence, updateInventory, InventoryUpdateIn } from "@/api/inventory";
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { VideoStreamPreview } from '@/components/common/ui/VideoStreamPreview';
 
@@ -54,13 +54,68 @@ export function ReceivingScanScreen() {
   const [isBackConfirmModalOpen, setIsBackConfirmModalOpen] = useState(false);
   const [editingItemIndex, setEditingItemIndex] = useState<number | null>(null);
   const [editingInstanceId, setEditingInstanceId] = useState<number | null>(null);
-  const [editFormData, setEditFormData] = useState({
+  const [editFormData, setEditFormData] = useState<{
+    remaining_value: number;
+    is_opened: boolean;
+    opened_at: string;
+    expires_at: string;
+    original_expiry_date?: string;
+    note: string;
+    paos_hours?: number | null;
+  }>({
     remaining_value: 0,
     is_opened: false,
     opened_at: "",
     expires_at: "",
+    original_expiry_date: "",
     note: "",
+    paos_hours: null,
   });
+
+  useEffect(() => {
+    console.log('=== useEffect 트리거됨 ===');
+    console.log('editFormData.is_opened:', editFormData.is_opened);
+    console.log('editFormData.opened_at:', editFormData.opened_at);
+    console.log('editFormData.paos_hours:', editFormData.paos_hours);
+
+    if (editingItemIndex !== null && editFormData.is_opened && editFormData.opened_at && typeof editFormData.paos_hours === 'number' && editFormData.paos_hours > 0) {
+      console.log('➡️ useEffect: 유효기간 계산 조건 모두 충족!');
+      const openedDate = new Date(editFormData.opened_at);
+      openedDate.setHours(openedDate.getHours() + editFormData.paos_hours);
+
+      const year = openedDate.getFullYear();
+      const month = (openedDate.getMonth() + 1).toString().padStart(2, '0');
+      const day = openedDate.getDate().toString().padStart(2, '0');
+      const calculatedExpiryDate = `${year}-${month}-${day}`;
+
+      if (editFormData.expires_at !== calculatedExpiryDate) {
+        console.log('expires_at 업데이트 예정:', calculatedExpiryDate);
+        setEditFormData((prev) => ({
+          ...prev,
+          expires_at: calculatedExpiryDate,
+        }));
+      }
+    } else {
+      console.log('❌ useEffect: 유효기간 계산 조건 미충족. 현재 상태:');
+      console.log(' - is_opened:', editFormData.is_opened);
+      console.log(' - opened_at:', editFormData.opened_at);
+      console.log(' - paos_hours:', editFormData.paos_hours);
+      // Only revert if modal is open and not opened, and current expires_at is not original_expiry_date
+      if (editingItemIndex !== null && !editFormData.is_opened && editFormData.expires_at !== editFormData.original_expiry_date) {
+        console.log('➡️ useEffect: is_opened가 false이므로 원래 유효기간으로 되돌림.');
+        setEditFormData((prev) => ({
+          ...prev,
+          expires_at: prev.original_expiry_date || "",
+        }));
+      }
+    }
+  }, [
+    editFormData.is_opened,
+    editFormData.opened_at,
+    editFormData.paos_hours,
+    editFormData.original_expiry_date,
+    editingItemIndex
+  ]);
   
   const [lastScanUpdate, setLastScanUpdate] = useState<number>(0);
   const [lastValidatedAt, setLastValidatedAt] = useState<number>(0);
@@ -149,7 +204,7 @@ export function ReceivingScanScreen() {
         if (item.masterStatus === "found" && item.name === data.item_name && item.unit === data.unit && JSON.stringify(item.methods) === JSON.stringify(data.method) && item.isControlled === isControlled) {
           return item;
         }
-        return { ...item, name: data.item_name, unit: data.unit, capacity: data.capacity, methods: data.method, isControlled, masterStatus: "found" };
+        return { ...item, name: data.item_name, unit: data.unit, capacity: data.capacity, methods: data.method, isControlled, masterStatus: "found", paos_hours: data.paos_hours ?? null };
       }));
     } catch (err) {
       devLog("마스터 정보 조회 실패", err);
@@ -365,6 +420,39 @@ export function ReceivingScanScreen() {
     };
   }, [scannedItems, validateItems, commitIndexMap]);
 
+  const displayExpiresAt = useMemo(() => {
+    if (!editFormData.expires_at) return '날짜 선택';
+    
+    const [year, month, day] = editFormData.expires_at.split('-').map(Number);
+    const baseDate = new Date(year, month - 1, day);
+
+    if (isNaN(baseDate.getTime())) {
+      return format(new Date(editFormData.expires_at), "yyyy-MM-dd");
+    }
+
+    const newDate = new Date(baseDate);
+    newDate.setHours(newDate.getHours() + 9);
+
+    const displayYear = newDate.getFullYear();
+    const displayMonth = (newDate.getMonth() + 1).toString().padStart(2, '0');
+    const displayDay = newDate.getDate().toString().padStart(2, '0');
+    return `${displayYear}-${displayMonth}-${displayDay}`;
+  }, [editFormData.expires_at]);
+
+  const getKstDateTime = () => {
+    const now = new Date();
+    const utc = now.getTime() + (now.getTimezoneOffset() * 60 * 1000);
+    const kst = new Date(utc + (9 * 60 * 60 * 1000));
+
+    const year = kst.getFullYear();
+    const month = (kst.getMonth() + 1).toString().padStart(2, '0');
+    const day = kst.getDate().toString().padStart(2, '0');
+    const hours = kst.getHours().toString().padStart(2, '0');
+    const minutes = kst.getMinutes().toString().padStart(2, '0');
+
+    return `${year}-${month}-${day}T${hours}:${minutes}`;
+  };
+
   const handleSaveItemEdit = async () => {
     if (editingItemIndex === null || editingInstanceId === null) return;
     try {
@@ -380,6 +468,7 @@ export function ReceivingScanScreen() {
               opened_at: editFormData.opened_at,
               expires_at: editFormData.expires_at,
               note: editFormData.note,
+              paos_hours: editFormData.paos_hours,
             };
           }
           return item;
@@ -407,6 +496,7 @@ export function ReceivingScanScreen() {
               opened_at: payload.opened_at ?? it.opened_at,
               expires_at: payload.expires_at ?? it.expires_at,
               note: payload.note ?? it.note,
+              paos_hours: editFormData.paos_hours ?? it.paos_hours,
             };
           }));
           setLastScanUpdate(Date.now());
@@ -547,7 +637,7 @@ export function ReceivingScanScreen() {
     const hasError = !!lineError;
     
     return (
-      <div key={item.id} onClick={() => { setEditingItemIndex(index); setEditingInstanceId(item.instanceId || -1); setEditFormData({ remaining_value: item.remaining_value || item.quantity || 0, is_opened: item.is_opened || false, opened_at: item.opened_at || "", expires_at: item.expires_at || item.expiryDate, note: item.note || "" }); }} className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md  transition-all min-h-[12rem] cursor-pointer ${hasError ? 'mac-border-red mac-tint-red' : isExpired ? 'mac-border-red mac-tint-red' : 'border-gray-200'}`}>
+      <div key={item.id} onClick={() => { setEditingItemIndex(index); setEditingInstanceId(item.instanceId || -1); setEditFormData({ remaining_value: item.remaining_value || item.quantity || 0, is_opened: item.is_opened || false, opened_at: item.opened_at || "", expires_at: item.expires_at || item.expiryDate, original_expiry_date: item.expiryDate, note: item.note || "", paos_hours: item.paos_hours || null }); console.log('=== 약품 정보 수정 모달 열림 ==='); console.log('편집할 item의 paos_hours (원본):', item.paos_hours); }} className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md  transition-all min-h-[12rem] cursor-pointer ${hasError ? 'mac-border-red mac-tint-red' : isExpired ? 'mac-border-red mac-tint-red' : 'border-gray-200'}`}>
         <div className="absolute top-2 right-2 z-10"><button onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }} className="p-1.5 bg-gray-100  rounded" title="스캔 취소"><Trash2 className="w-4 h-4 text-gray-600" /></button></div>
         <div>
           <div className="relative mb-2 pr-8">
@@ -700,7 +790,7 @@ export function ReceivingScanScreen() {
                   const isChecked = e.target.checked;
                   let openedAtValue = editFormData.opened_at;
                   if (isChecked && !openedAtValue) {
-                    openedAtValue = new Date().toISOString().slice(0, 16); // Set to current time if checked and empty
+                    openedAtValue = getKstDateTime(); // Use KST function
                   } else if (!isChecked) {
                     openedAtValue = ""; // Clear if unchecked
                   }
@@ -730,7 +820,7 @@ export function ReceivingScanScreen() {
                   <button
                     className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:mac-border-blue flex justify-between items-center"
                   >
-                    {editFormData.expires_at ? format(new Date(editFormData.expires_at), "yyyy-MM-dd") : "날짜 선택"}
+                    {displayExpiresAt}
                     <CalendarIcon className="ml-auto h-4 w-4 opacity-50" /> {/* Changed to CalendarIcon */}
                   </button>
                 </PopoverTrigger>

@@ -192,6 +192,7 @@ export function ItemEditScreen({ item, onSave, onCancel }: ItemEditScreenProps) 
                 <button
                   onClick={() => handlePercentKeypad('0')}
                   className="p-4 bg-white border-2 border-gray-300 rounded-lg text-2xl font-bold "
+                  
                 >
                   0
                 </button>

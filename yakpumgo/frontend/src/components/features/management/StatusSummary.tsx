@@ -37,20 +37,18 @@ export function StatusSummary({
       <div className={`border-2 ${borderColor} ${bgColor} rounded-lg p-6`}>
         <div className="flex items-start justify-between mb-3">
           <Icon
-            className={`w-6 h-6 ${
-              status === "danger"
-                ? "mac-text-red"
-                : status === "warning"
+            className={`w-6 h-6 ${status === "danger"
+              ? "mac-text-red"
+              : status === "warning"
                 ? "mac-text-yellow"
                 : "text-gray-600"
-            }`}
+              }`}
           />
 
           {typeof value === "number" && value > 0 && status !== "normal" && (
             <span
-              className={`px-2 py-1 rounded text-xs font-bold ${
-                status === "danger" ? "mac-solid-red text-white" : "mac-solid-yellow"
-              }`}
+              className={`px-2 py-1 rounded text-xs font-bold ${status === "danger" ? "mac-solid-red text-white" : "mac-solid-yellow"
+                }`}
             >
               주의
             </span>
@@ -60,13 +58,12 @@ export function StatusSummary({
         <div className="text-sm text-gray-600 mb-1">{label}</div>
 
         <div
-          className={`text-3xl font-bold ${
-            status === "danger"
-              ? "mac-text-red"
-              : status === "warning"
+          className={`text-3xl font-bold ${status === "danger"
+            ? "mac-text-red"
+            : status === "warning"
               ? "mac-text-yellow"
               : "text-gray-900"
-          }`}
+            }`}
         >
           {value ?? "-"}
           {typeof value === "number" ? "건" : ""}

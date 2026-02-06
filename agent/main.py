@@ -75,7 +75,7 @@ async def run_agent_workflow(user_text: str) -> str:
 
     async with httpx.AsyncClient() as http_client:
         n8n_start = time.time()
-        response = await http_client.post(n8n_url, json=payload, timeout=20.0) # 타임아웃 20초
+        response = await http_client.post(n8n_url, json=payload, timeout=120.0) # 타임아웃 120초
         response.raise_for_status()  # 4xx, 5xx 에러 시 예외 발생
 
         result = response.json()

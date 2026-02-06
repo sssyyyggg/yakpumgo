@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/common/ui/alert-dialog';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 
 interface DispensingDisposalModalProps {
   isOpen: boolean;
@@ -84,7 +85,7 @@ export function DispensingDisposalModal({
                 </div>
                 <div>
                   <span className="text-gray-600">유효기한:</span>
-                  <span className="font-semibold ml-2">{item.expires_at}</span>
+                  <span className="font-semibold ml-2">{formatDateToYyyyMmDd(item.expires_at)}</span>
                 </div>
                 {item.barcode_id && (
                   <div>

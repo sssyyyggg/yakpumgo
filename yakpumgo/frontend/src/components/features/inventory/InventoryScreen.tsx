@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Search, Package, Shield, Calendar, ClipboardList } from "lucide-react";
 
 import { fetchInventoryItems, type InventoryListItem } from "@/api/inventory";
+import { formatDateToYyyyMmDd } from "@/components/common/ui/utils";
 
 type FilterKey = "disposalPending" | "narcotic" | "opened";
 
@@ -34,13 +35,6 @@ const parseMethodLabels = (raw?: string | null) => {
   return tokens
     .filter((token) => token.toLowerCase() !== "none" && token.toLowerCase() !== "null")
     .map((token) => METHOD_LABELS[token] ?? METHOD_LABELS[token.toUpperCase()] ?? token);
-};
-
-const formatDate = (value?: string | null) => {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-US");
 };
 
 const formatNumber = (value?: number | null) => {
@@ -301,7 +295,7 @@ export function InventoryScreen() {
                         <Calendar className="w-3 h-3" />
                         만료일
                       </span>
-                      <span className="font-semibold">{formatDate(item.expires_at)}</span>
+                      <span className="font-semibold">{formatDateToYyyyMmDd(item.expires_at) || '-'}</span>
                     </div>
                   </div>
                 </div>

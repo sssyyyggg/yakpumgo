@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Calendar, AlertTriangle, Trash2, MapPin, Package } from 'lucide-react';
 import { DispensingDisposalModal } from '@/components/features/dispensing/DispensingDisposalModal';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 
 interface ExpiryItem {
   id: string;
@@ -141,7 +142,7 @@ export function ExpiryManagementScreen() {
               <Calendar className="w-4 h-4 text-gray-500" />
               <span className="text-gray-600">유효기한:</span>
               <span className={`font-semibold ${item.isExpired ? 'mac-text-red' : 'mac-text-yellow'}`}>
-                {item.expiryDate}
+                {formatDateToYyyyMmDd(item.expiryDate)}
               </span>
             </div>
             <div>

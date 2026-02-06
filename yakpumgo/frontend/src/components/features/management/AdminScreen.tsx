@@ -19,6 +19,7 @@ import { exportReport, type ReportCode, type ReportType } from '@/api/reports';
 import { getUserById } from '@/api/user';
 import { useAuth } from '@/providers/AuthProvider';
 import { ReportPdfModal } from '@/components/common/ReportPdfModal';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 
 type AdminTab = 'policy' | 'logs' | 'reports';
 
@@ -65,9 +66,7 @@ const buildPolicyPayload = (
 
 const formatDateTime = (value?: string) => {
   if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('ko-KR');
+  return formatDateToYyyyMmDd(value);
 };
 
 const formatDateForApi = (value: Date) => {

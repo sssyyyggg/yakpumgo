@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { QrCode, Trash2, AlertTriangle, Shield, Calendar as CalendarIcon, Check, ArrowLeft, RefreshCw, XCircle, Loader2, ChevronUp, ChevronDown, Minus, Plus } from 'lucide-react'; // Added Minus, Plus
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/common/ui/popover"; // Popover components
+import { formatDateToYyyyMmDd } from "@/components/common/ui/utils";
 import { Calendar as UiCalendar } from "@/components/common/ui/calendar"; // UI Calendar component
 import beepSound from "@/assets/sound/short-beep.mp3"; // Added import for beep sound
 import { useAuth } from "@/providers/AuthProvider";
@@ -427,16 +428,13 @@ export function ReceivingScanScreen() {
     const baseDate = new Date(year, month - 1, day);
 
     if (isNaN(baseDate.getTime())) {
-      return format(new Date(editFormData.expires_at), "yyyy-MM-dd");
+      return formatDateToYyyyMmDd(editFormData.expires_at);
     }
 
     const newDate = new Date(baseDate);
     newDate.setHours(newDate.getHours() + 9);
 
-    const displayYear = newDate.getFullYear();
-    const displayMonth = (newDate.getMonth() + 1).toString().padStart(2, '0');
-    const displayDay = newDate.getDate().toString().padStart(2, '0');
-    return `${displayYear}-${displayMonth}-${displayDay}`;
+    return formatDateToYyyyMmDd(newDate);
   }, [editFormData.expires_at]);
 
   const getKstDateTime = () => {
@@ -647,7 +645,7 @@ export function ReceivingScanScreen() {
           </div>
           <div className="space-y-1 text-sm">
             <div className="flex items-center gap-2"><span className="text-gray-600">잔량:</span><span className="font-semibold">{item.quantity}%</span></div>
-            <div className="flex items-center gap-1"><CalendarIcon className="w-3 h-3 text-gray-500" /><span className="text-gray-600">유효기한:</span><span className={`font-semibold ${isExpired ? 'mac-text-red' : ''}`}>{item.expiryDate}</span></div>
+            <div className="flex items-center gap-1"><CalendarIcon className="w-3 h-3 text-gray-500" /><span className="text-gray-600">유효기한:</span><span className={`font-semibold ${isExpired ? 'mac-text-red' : ''}`}>{formatDateToYyyyMmDd(item.expiryDate)}</span></div>
             <div className="text-gray-600">바코드: <span className="font-semibold text-xs break-all">{item.rawBarcode || item.barcode}</span></div>
           </div>
           <div className="flex flex-wrap gap-1 mt-2">

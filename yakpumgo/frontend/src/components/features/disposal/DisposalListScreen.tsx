@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/common/ui/alert-dialog';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 
 interface DisposalItem {
   id: string;
@@ -189,7 +190,7 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
                       <div>잔량: <span className="font-semibold text-gray-900">{item.remainingPercent}%</span></div>
                       <div className="col-span-2 flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
-                        유효기한: <span className={`font-semibold ${isExpired ? 'mac-text-red' : 'text-gray-900'}`}>{item.expiryDate}</span>
+                        유효기한: <span className={`font-semibold ${isExpired ? 'mac-text-red' : 'text-gray-900'}`}>{formatDateToYyyyMmDd(item.expiryDate)}</span>
                       </div>
                       {item.lotNumber && (
                         <div className="col-span-2">LOT: <span className="font-semibold text-gray-900">{item.lotNumber}</span></div>
@@ -278,7 +279,7 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
                           </div>
                           <div className="flex items-center gap-1 text-gray-600">
                             <Calendar className="w-3 h-3" />
-                            <span>유효기한: <span className="font-semibold text-gray-900">{item.expiryDate}</span></span>
+                            <span>유효기한: <span className="font-semibold text-gray-900">{formatDateToYyyyMmDd(item.expiryDate)}</span></span>
                           </div>
                           <div className="mt-2 p-2 mac-tint-red border mac-border-red rounded">
                             <div className="flex items-start gap-2">

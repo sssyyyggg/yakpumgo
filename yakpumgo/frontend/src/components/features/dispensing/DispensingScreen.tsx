@@ -16,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/common/ui/alert-dialog';
-import { format } from 'date-fns';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 import { useMutation } from '@tanstack/react-query';
 import { startSession } from '@/api/sessions';
 import { validateOutbound, commitOutbound } from '@/api/outbound';
@@ -153,10 +153,10 @@ export function DispensingScreen() {
       
       const masterData = await fetchMediItemByBarcode(gtin);
       
-      const todayStr = format(new Date(), "yyyy-MM-dd");
+      const todayStr = formatDateToYyyyMmDd(new Date());
       let isExpired = false;
       if (expiryRaw) {
-        const itemExpStr = format(new Date(expiryRaw), "yyyy-MM-dd");
+        const itemExpStr = formatDateToYyyyMmDd(expiryRaw);
         if (itemExpStr < todayStr) {
           isExpired = true;
         }
@@ -168,15 +168,15 @@ export function DispensingScreen() {
         const inventoryDetail = await fetchInventoryItemDetail(masterData.item_id);
         if (inventoryDetail.instances && inventoryDetail.instances.length > 0) {
           const currentInstanceId = validatedInfo.instance_id;
-          const currentExpiryStr = expiryRaw ? format(new Date(expiryRaw), "yyyy-MM-dd") : null;
+          const currentExpiryStr = expiryRaw ? formatDateToYyyyMmDd(expiryRaw) : null;
           
           const earlierExpiryInstance = inventoryDetail.instances
             .filter(inst => inst.instance_id !== currentInstanceId && inst.expires_at)
             .reduce<{ expires_at: string; barcode_id: string | null } | null>((earliest, current) => {
-              const currentExpiry = format(new Date(current.expires_at!), "yyyy-MM-dd");
+              const currentExpiry = formatDateToYyyyMmDd(current.expires_at!);
               if (currentExpiry < todayStr) return earliest;
               if (currentExpiryStr && currentExpiry < currentExpiryStr) {
-                if (!earliest || currentExpiry < format(new Date(earliest.expires_at), "yyyy-MM-dd")) {
+                if (!earliest || currentExpiry < formatDateToYyyyMmDd(earliest.expires_at)) {
                   return { expires_at: current.expires_at!, barcode_id: current.barcode_id || null };
                 }
               }
@@ -333,9 +333,9 @@ export function DispensingScreen() {
     let defaultReason = item?.disposalReason;
     
     if (targetMode === 'DISCARD' && !defaultReason) {
-        const todayStr = format(new Date(), "yyyy-MM-dd");
+        const todayStr = formatDateToYyyyMmDd(new Date());
         if (item?.expires_at) {
-            const expStr = format(new Date(item.expires_at), "yyyy-MM-dd");
+            const expStr = formatDateToYyyyMmDd(item.expires_at);
             if (expStr < todayStr) defaultReason = "유효기한 경과";
         }
     }
@@ -362,11 +362,11 @@ export function DispensingScreen() {
   if (!sessionId) return <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] gap-6"><h2 className="text-2xl font-bold">출고 시작</h2><p className="text-gray-600">카드를 태그하여 사용자를 인증해주세요.</p></div>;
 
   const renderItemCard = (item: ScannedDispensingItem) => {
-    const todayStr = format(new Date(), "yyyy-MM-dd");
+    const todayStr = formatDateToYyyyMmDd(new Date());
     let isExpired = false;
     
     if (item.expires_at) {
-        const itemExpStr = format(new Date(item.expires_at), "yyyy-MM-dd");
+        const itemExpStr = formatDateToYyyyMmDd(item.expires_at);
         if (itemExpStr < todayStr) {
             isExpired = true;
         }
@@ -419,7 +419,7 @@ export function DispensingScreen() {
                 <div className="flex items-center gap-1 text-sm mt-2">
                   <Calendar className="w-4 h-4 text-gray-500" />
                   <span className={`font-semibold ${isExpired ? 'text-red-600' : 'text-gray-700'}`}>
-                    {format(new Date(item.expires_at), 'yyyy-MM-dd')}
+                    {formatDateToYyyyMmDd(item.expires_at)}
                   </span>
                 </div>
               )}
@@ -625,7 +625,7 @@ export function DispensingScreen() {
                   <>
                     <div className="text-sm font-semibold text-gray-700 mt-2 mb-1">유통기한</div>
                     <div className="text-lg font-bold text-red-600">
-                      {format(new Date(expiryWarning.expires_at), "yyyy-MM-dd")}
+                      {formatDateToYyyyMmDd(expiryWarning.expires_at)}
                     </div>
                   </>
                 )}

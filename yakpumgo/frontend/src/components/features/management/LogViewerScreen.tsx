@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { FileText, Filter, User, AlertTriangle, X, ChevronRight, CheckCircle, Clock, ArrowLeft } from 'lucide-react';
 import fetchLogs, { type UnifiedLogEntry } from '@/api/logs';
+import { formatDateToYyyyMmDd } from '@/components/common/ui/utils';
 
 type SeverityLevel = 'all' | 'info' | 'warning' | 'error';
 type LogType = '입고' | '출고' | '재고실사' | '온도대응' |'온도이탈' | '담당자변경' | '기타';
@@ -30,11 +31,9 @@ const normalizeLogType = (value?: string): LogType => {
   return '기타';
 };
 
-const formatTimestamp = (value?: string) => {
+const formatDate = (value?: string) => {
   if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('ko-KR');
+  return formatDateToYyyyMmDd(value);
 };
 
 const buildLogEntry = (entry: UnifiedLogEntry, index: number): LogEntry => {
@@ -166,7 +165,7 @@ export function LogViewerScreen() {
           <div className="flex items-center gap-1">
             <Clock className="w-3 h-3 text-gray-500" />
             <span className="text-gray-600">시간:</span>
-            <span className="font-semibold">{formatTimestamp(log.timestamp)}</span>
+            <span className="font-semibold">{formatDate(log.timestamp)}</span>
           </div>
           <div className="flex items-center gap-1">
             <User className="w-3 h-3 text-gray-500" />
@@ -419,7 +418,7 @@ export function LogViewerScreen() {
                 <div>
                   <h2 className="text-2xl font-bold">로그 상세</h2>
                   <p className="text-sm text-gray-600 mt-1">
-                    {selectedLog.title} · {formatTimestamp(selectedLog.timestamp)}
+                    {selectedLog.title} · {formatDate(selectedLog.timestamp)}
                   </p>
                 </div>
                 <button
@@ -455,7 +454,7 @@ export function LogViewerScreen() {
                   </div>
                   <div>
                     <span className="text-gray-600">시간:</span>
-                    <span className="font-semibold ml-2">{formatTimestamp(selectedLog.timestamp)}</span>
+                    <span className="font-semibold ml-2">{formatDate(selectedLog.timestamp)}</span>
                   </div>
                 </div>
               </div>

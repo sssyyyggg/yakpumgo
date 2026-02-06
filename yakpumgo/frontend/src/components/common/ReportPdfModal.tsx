@@ -27,15 +27,6 @@ export function ReportPdfModal({ open, title, url, onClose }: Props) {
               새 탭
             </a>
 
-            <a
-              href={url}
-              download
-              className="inline-flex items-center gap-2 px-3 py-2 mac-solid-blue text-white rounded-lg text-sm font-semibold"
-            >
-              <Download className="w-4 h-4" />
-              다운로드
-            </a>
-
             <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-50">
               <X className="w-5 h-5" />
             </button>

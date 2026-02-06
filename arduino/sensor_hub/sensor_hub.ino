@@ -40,9 +40,10 @@ const unsigned long SEND_INTERVAL_MS = 3000;
 unsigned long lastRfidPollMs = 0;
 const unsigned long RFID_POLL_MS = 80;
 
-String lastUid = "";
-unsigned long lastUidSeenMs = 0;
-const unsigned long UID_HOLD_MS = 5000;
+unsigned long lastRfidHealthMs = 0;
+const unsigned long RFID_HEALTH_MS = 2000;
+uint8_t rfidBadCount = 0;
+const uint8_t RFID_BAD_THRESHOLD = 3;
 
 String lastEventUid = "";
 unsigned long lastUidEventMs = 0;
@@ -83,57 +84,65 @@ static void openServo(uint8_t channel) {
   moveServo(channel, SERVO_OPEN_ANGLE);
   if (channel == SERVO_CH_1) servo0Open = true;
   if (channel == SERVO_CH_2) servo1Open = true;
-  Serial.print("SERVO OPEN CH=");
-  Serial.println(channel);
 }
 
 static void closeAllServos() {
   moveBothServos(SERVO_HOME_ANGLE);
   servo0Open = false;
   servo1Open = false;
-  Serial.println("SERVO HOME (door closed)");
+}
+
+static void logCmd(const char *cmd, const char *msg) {
+  Serial.print("CMD ");
+  Serial.print(cmd);
+  Serial.print(": ");
+  Serial.println(msg);
 }
 
 static void handlePiCommand(const char *cmd, bool doorClosed) {
   if (strcmp(cmd, "LOCK") == 0) {
     closeAllServos();
+    logCmd("LOCK", "close all");
     return;
   }
   if (strcmp(cmd, "UNLOCK") == 0) {
     if (!doorClosed) {
-      Serial.println("UNLOCK SKIPPED (door already open)");
+      logCmd("UNLOCK", "skipped (door open)");
       return;
     }
     if (servo0Open && servo1Open) {
-      Serial.println("UNLOCK SKIPPED (already open)");
+      logCmd("UNLOCK", "skipped (already open)");
       return;
     }
     if (!servo0Open) openServo(SERVO_CH_1);
     if (!servo1Open) openServo(SERVO_CH_2);
+    logCmd("UNLOCK", "opened");
     return;
   }
   if (strcmp(cmd, "UNLOCK0") == 0) {
     if (!doorClosed) {
-      Serial.println("UNLOCK0 SKIPPED (door already open)");
+      logCmd("UNLOCK0", "skipped (door open)");
       return;
     }
     if (servo0Open) {
-      Serial.println("UNLOCK0 SKIPPED (already open)");
+      logCmd("UNLOCK0", "skipped (already open)");
       return;
     }
     openServo(SERVO_CH_1);
+    logCmd("UNLOCK0", "opened");
     return;
   }
   if (strcmp(cmd, "UNLOCK1") == 0) {
     if (!doorClosed) {
-      Serial.println("UNLOCK1 SKIPPED (door already open)");
+      logCmd("UNLOCK1", "skipped (door open)");
       return;
     }
     if (servo1Open) {
-      Serial.println("UNLOCK1 SKIPPED (already open)");
+      logCmd("UNLOCK1", "skipped (already open)");
       return;
     }
     openServo(SERVO_CH_2);
+    logCmd("UNLOCK1", "opened");
     return;
   }
   Serial.print("PI CMD UNKNOWN: ");
@@ -153,6 +162,57 @@ static void pollPiCommands(bool doorClosed) {
     }
     if (piCmdLen < (sizeof(piCmdBuf) - 1)) {
       piCmdBuf[piCmdLen++] = c;
+    }
+  }
+}
+
+static bool isValidRfidVersion(byte v) {
+  return (v == 0x91 || v == 0x92);
+}
+
+static bool rfidReinit() {
+  SPI.beginTransaction(RC522_SPI);
+  mfrc522.PCD_Reset();
+  SPI.endTransaction();
+  delay(10);
+
+  SPI.beginTransaction(RC522_SPI);
+  mfrc522.PCD_Init();
+  SPI.endTransaction();
+  delay(10);
+
+  mfrc522.PCD_SetAntennaGain(mfrc522.RxGain_max);
+
+  SPI.beginTransaction(RC522_SPI);
+  byte v = mfrc522.PCD_ReadRegister(mfrc522.VersionReg);
+  SPI.endTransaction();
+
+  Serial.print("RC522 reinit VersionReg=");
+  Serial.println(v);
+  return isValidRfidVersion(v);
+}
+
+static void rfidHealthCheck() {
+  SPI.beginTransaction(RC522_SPI);
+  byte v = mfrc522.PCD_ReadRegister(mfrc522.VersionReg);
+  SPI.endTransaction();
+
+  if (isValidRfidVersion(v)) {
+    rfidBadCount = 0;
+    return;
+  }
+
+  rfidBadCount++;
+  Serial.print("RC522 VersionReg invalid: ");
+  Serial.println(v);
+
+  if (rfidBadCount >= RFID_BAD_THRESHOLD) {
+    Serial.println("RC522 reinit triggered");
+    if (rfidReinit()) {
+      rfidBadCount = 0;
+      Serial.println("RC522 reinit OK");
+    } else {
+      Serial.println("RC522 reinit failed");
     }
   }
 }
@@ -187,8 +247,8 @@ String readRfidUidIfPresentStable() {
 }
 
 void setup() {
-  Serial.begin(9600);
-  piSerial.begin(9600);
+  Serial.begin(19200);
+  piSerial.begin(19200);
 
   Wire.begin();
   pwm.begin();
@@ -227,7 +287,6 @@ void setup() {
   Serial.println("BOOT OK");
   Serial.print("RC522 VersionReg=");
   Serial.println(v);
-  Serial.println("RFID: tap a card to unlock; lock via PI command");
 }
 
 void loop() {
@@ -236,30 +295,25 @@ void loop() {
 
   pollPiCommands(doorClosed);
 
+  if (now - lastRfidHealthMs >= RFID_HEALTH_MS) {
+    lastRfidHealthMs = now;
+    rfidHealthCheck();
+  }
+
   if (!uartSending && (now - lastRfidPollMs >= RFID_POLL_MS)) {
     lastRfidPollMs = now;
 
     String uid = readRfidUidIfPresentStable();
     if (uid.length() > 0) {
-      lastUid = uid;
-      lastUidSeenMs = now;
-
       if (uid != lastEventUid || (now - lastUidEventMs) >= UID_EVENT_COOLDOWN_MS) {
         lastEventUid = uid;
         lastUidEventMs = now;
-
-        Serial.print("RFID UID=");
-        Serial.println(uid);
 
         piSerial.print("{\"type\":\"rfid_event\",\"uid\":\"");
         piSerial.print(uid);
         piSerial.println("\"}");
       }
     }
-  }
-
-  if (lastUid.length() > 0 && (now - lastUidSeenMs) > UID_HOLD_MS) {
-    lastUid = "";
   }
 
   if (now - lastSendMs >= SEND_INTERVAL_MS) {
@@ -292,16 +346,7 @@ void loop() {
     piSerial.print(",\"doorClosed\":");
     piSerial.print(doorClosed ? "true" : "false");
     piSerial.print("}");
-
-    piSerial.print(",\"rfid\":{\"uid\":");
-    if (lastUid.length() == 0) {
-      piSerial.print("null");
-    } else {
-      piSerial.print("\"");
-      piSerial.print(lastUid);
-      piSerial.print("\"");
-    }
-    piSerial.println("}}");
+    piSerial.println("}");
 
     uartSending = false;
   }

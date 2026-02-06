@@ -2,12 +2,21 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from typing import Any, Dict, Optional
 from urllib import request, error
 
 # Set your server base URL here or via env var.
 # Default is HTTP based on the current dev server setup.
-BASE_URL = os.getenv("BACKEND_BASE_URL", "https://ssafya101.duckdns.org/backend")
+# BASE_URL = os.getenv("BACKEND_BASE_URL", "https://ssafya101.duckdns.org/backend")
+BASE_URL = os.getenv("BACKEND_BASE_URL", "http://localhost:8000/backend")
+DEBUG_HTTP = os.getenv("BACKEND_DEBUG", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "y",
+    "on",
+)
 
 # Fill in endpoints you plan to use.
 ENDPOINTS = {
@@ -73,12 +82,33 @@ class BackendApiClient:
             method="POST",
             headers={"Content-Type": "application/json"},
         )
+        if DEBUG_HTTP:
+            print(f"[DEBUG] HTTP POST {url} payload={payload}")
+        t0 = time.time()
         try:
             with request.urlopen(req, timeout=self.timeout_s) as resp:
-                body = resp.read().decode("utf-8", errors="replace")
+                raw = resp.read()
+                body = raw.decode("utf-8", errors="replace") if raw else ""
+                if DEBUG_HTTP:
+                    dt_ms = (time.time() - t0) * 1000.0
+                    status = getattr(resp, "status", resp.getcode())
+                    print(
+                        f"[DEBUG] HTTP {status} {url} ms={dt_ms:.1f} body={body}"
+                    )
                 return json.loads(body) if body else {}
         except error.HTTPError as exc:
+            if DEBUG_HTTP:
+                dt_ms = (time.time() - t0) * 1000.0
+                body = self._read_http_error_body(exc)
+                print(
+                    f"[DEBUG] HTTP ERROR {exc.code} {url} ms={dt_ms:.1f} body={body}"
+                )
             raise RuntimeError(self._format_http_error(exc, url)) from exc
+        except error.URLError as exc:
+            if DEBUG_HTTP:
+                dt_ms = (time.time() - t0) * 1000.0
+                print(f"[DEBUG] HTTP URL ERROR {url} ms={dt_ms:.1f} err={exc}")
+            raise
 
     def health_check(self) -> Dict[str, Any]:
         return self.get(ENDPOINTS["health"])

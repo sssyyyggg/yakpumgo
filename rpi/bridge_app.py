@@ -22,7 +22,7 @@ from backend_api import BackendApiClient
 from sensor_bridge import SensorBridge
 
 PORT = "/dev/ttyAMA0"   # 당신 환경에서 검증된 포트
-BAUD = 9600
+BAUD = 19200
 ABNORMAL_LOW = 12.0 # 온도이상 최저기준
 ABNORMAL_HIGH = 28.0 # 온도이상 최고기준
 EVENT_THRESHOLD_S = 0.0 # 이벤트 전송 임계값(초)
@@ -43,6 +43,14 @@ RFID_USER_IDS = {
     "00029A7C": "3",
     "62F6162B": "4",
 }
+RFID_CACHE_REFRESH_S = 600.0
+RFID_CACHE_DEBUG = os.getenv("RFID_CACHE_DEBUG", "").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "y",
+    "on",
+)
 
 POLICY_LOCK = threading.Lock()
 SERIAL_SEND_LOCK = threading.Lock()
@@ -94,6 +102,57 @@ def _start_lookup_worker(
     t.start()
 
 
+def _refresh_user_cache(api: BackendApiClient, cache: dict, lock: threading.Lock, label: str) -> None:
+    ok = 0
+    fail = 0
+    for uid in RFID_USER_IDS.keys():
+        user_id = RFID_USER_IDS.get(uid)
+        if RFID_CACHE_DEBUG:
+            print(
+                f"[DEBUG] RFID cache {label} lookup start: uid={uid} user_id={user_id}"
+            )
+        info = _fetch_user_info(api, uid)
+        if RFID_CACHE_DEBUG:
+            role = info.get("role")
+            name = info.get("name")
+            err = info.get("error")
+            print(
+                f"[DEBUG] RFID cache {label} lookup done: uid={uid} "
+                f"user_id={user_id} role={role} name={name} err={err}"
+            )
+        if _is_lookup_failed(info):
+            with lock:
+                existing = cache.get(uid)
+                if existing and not _is_lookup_failed(existing.get("info")):
+                    existing["ts"] = time.time()
+                else:
+                    cache[uid] = {"info": info, "ts": time.time()}
+            fail += 1
+            continue
+        with lock:
+            cache[uid] = {"info": info, "ts": time.time()}
+        ok += 1
+    print(f"[INFO] RFID cache {label}: ok={ok} fail={fail}")
+
+
+def _start_user_cache_refresh_worker(
+    api: BackendApiClient,
+    cache: dict,
+    lock: threading.Lock,
+    interval_s: float = RFID_CACHE_REFRESH_S,
+) -> None:
+    def worker() -> None:
+        while True:
+            time.sleep(interval_s)
+            try:
+                _refresh_user_cache(api, cache, lock, "refreshed")
+            except Exception as exc:
+                print(f"[WARN] RFID cache refresh failed: {exc}")
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+
+
 def _request_lookup(
     uid: str,
     work_q: "queue.Queue[str]",
@@ -134,6 +193,12 @@ def _normalize_role(role) -> str | None:
     if isinstance(role, str):
         return role.strip().upper()
     return None
+
+
+def _is_lookup_failed(info: dict | None) -> bool:
+    if not info:
+        return False
+    return _normalize_role(info.get("role")) == "LOOKUP_FAILED"
 
 
 def _unlock_mode_for_role(role: str | None) -> str | None:
@@ -325,8 +390,8 @@ def _start_untag_http_server(bridge: SensorBridge) -> None:
             length = int(self.headers.get("Content-Length", "0"))
             client = self.client_address[0] if self.client_address else "unknown"
             print(
-                "[DEBUG] Untag request received: "
-                f"ts={_timestamp_utc()} client={client} path={self.path} len={length}"
+                "[INFO] Untag request received: "
+                f"ts={_timestamp_utc()} client={client} path={self.path}"
             )
             raw = self.rfile.read(length) if length > 0 else b""
             if not raw:
@@ -339,8 +404,6 @@ def _start_untag_http_server(bridge: SensorBridge) -> None:
                 print("[WARN] Untag request invalid JSON.")
                 self._write_json(400, {"ok": False, "error": "invalid_json"})
                 return
-            print(f"[DEBUG] Untag payload: {payload}")
-
             user_id = payload.get("user_id")
             if user_id is None:
                 user_id = payload.get("userId")
@@ -413,6 +476,8 @@ def run() -> None:
     cache_lock = threading.Lock()
     work_q: "queue.Queue[str]" = queue.Queue()
     _start_lookup_worker(api, work_q, user_cache, inflight, cache_lock)
+    _refresh_user_cache(api, user_cache, cache_lock, "primed")
+    _start_user_cache_refresh_worker(api, user_cache, cache_lock)
 
     abnormal_start_ts: float | None = None
     abnormal_start_log_id: int | None = None
@@ -429,27 +494,40 @@ def run() -> None:
         if obj.get("type") == "rfid_event":
             uid = obj.get("uid")
             if not uid:
-                print("RFID EVENT: uid=None")
+                print("[WARN] RFID event missing uid")
                 continue
+            print(f"[INFO] RFID event received: uid={uid}")
             _request_lookup(uid, work_q, user_cache, inflight, cache_lock)
             info = _get_cached_info(uid, user_cache, cache_lock)
             if not info:
-                print(f"RFID EVENT: uid={uid} lookup=PENDING")
-                continue
-            name = info.get("name")
+                t0 = time.time()
+                info = _fetch_user_info(api, uid)
+                dt_ms = (time.time() - t0) * 1000.0
+                print(f"[INFO] RFID lookup sync: uid={uid} ms={dt_ms:.1f}")
+                with cache_lock:
+                    user_cache[uid] = {"info": info, "ts": time.time()}
+                    inflight.discard(uid)
+            else:
+                print(f"[DEBUG] RFID cache hit: uid={uid}")
             role = info.get("role")
             user_id = info.get("user_id")
             if role == "UNAUTHORIZED":
-                print(f"RFID EVENT: uid={uid} user=UNAUTHORIZED")
+                print(f"[INFO] RFID unauthorized: uid={uid}")
             elif role == "LOOKUP_FAILED":
-                print(f"RFID EVENT: uid={uid} user_id={user_id} lookup=FAILED")
+                err = info.get("error")
+                if err:
+                    print(f"[WARN] RFID lookup failed: uid={uid} user_id={user_id} err={err}")
+                else:
+                    print(f"[WARN] RFID lookup failed: uid={uid} user_id={user_id}")
             else:
-                print(f"RFID EVENT: uid={uid} user_id={user_id} name={name} role={role}")
                 unlock_mode = _unlock_mode_for_role(role)
+                if not unlock_mode:
+                    print(f"[INFO] RFID no unlock mode: uid={uid} role={role}")
                 if unlock_mode:
                     now = time.time()
                     if uid != last_unlock_uid or (now - last_unlock_ts) >= UNLOCK_COOLDOWN_S:
                         try:
+                            print(f"[INFO] Unlock send start: uid={uid} mode={unlock_mode}")
                             if unlock_mode == "all":
                                 _send_unlock(bridge, "all")
                             elif unlock_mode == "servo1":
@@ -461,74 +539,26 @@ def run() -> None:
                             print(
                                 f"[WARN] Door unlock failed: uid={uid} mode={unlock_mode} err={exc}"
                             )
+                    else:
+                        remaining = UNLOCK_COOLDOWN_S - (now - last_unlock_ts)
+                        print(
+                            f"[INFO] Unlock cooldown active: uid={uid} "
+                            f"remaining={remaining:.2f}s mode={unlock_mode}"
+                        )
             continue
 
         if obj.get("type") == "telemetry":
-            ms = obj.get("ms")
             dht = obj.get("dht", [])
             reed = obj.get("reed", {})
-            rfid = obj.get("rfid", {})
 
             temps = [x.get("t") for x in dht if isinstance(x.get("t"), (int, float))]
-            hums = [x.get("h") for x in dht if isinstance(x.get("h"), (int, float))]
-            t_avg = sum(temps) / len(temps) if temps else None
-            h_avg = sum(hums) / len(hums) if hums else None
             t_avg_4 = _avg_first_four_temps(dht)
 
-            uid = rfid.get("uid")
-            info = None
-            if uid is not None:
-                _request_lookup(uid, work_q, user_cache, inflight, cache_lock)
-                info = _get_cached_info(uid, user_cache, cache_lock)
-                unlock_mode = _unlock_mode_for_role(info.get("role") if info else None)
-                if unlock_mode:
-                    now = time.time()
-                    if uid != last_unlock_uid or (now - last_unlock_ts) >= UNLOCK_COOLDOWN_S:
-                        try:
-                            if unlock_mode == "all":
-                                _send_unlock(bridge, "all")
-                            elif unlock_mode == "servo1":
-                                _send_unlock(bridge, "servo1")
-                            last_unlock_uid = uid
-                            last_unlock_ts = now
-                            print(
-                                f"[OK] Door unlock requested (telemetry): uid={uid} mode={unlock_mode}"
-                            )
-                        except Exception as exc:
-                            print(
-                                f"[WARN] Door unlock failed (telemetry): uid={uid} "
-                                f"mode={unlock_mode} err={exc}"
-                            )
-
-            print("=== TELEMETRY ===")
-            print(f"ms: {ms}")
-            for i, x in enumerate(dht, start=1):
-                print(f"  DHT{i}: T={x.get('t')}C  H={x.get('h')}%")
-            print(f"  AVG : T={t_avg}C  H={h_avg}%")
-            print(f"  AVG4: T={t_avg_4}C")
-            print(f"  REED: raw={reed.get('raw')} doorClosed={reed.get('doorClosed')}")
             door_closed = _coerce_bool(reed.get("doorClosed"))
             if door_closed is False:
                 _set_led(True)
             elif door_closed is True:
                 _set_led(False)
-            if uid is None:
-                print(f"  RFID: uid={uid}")
-            else:
-                if not info:
-                    print(f"  RFID: uid={uid} lookup=PENDING")
-                else:
-                    role = info.get("role")
-                    name = info.get("name")
-                    if role == "UNAUTHORIZED":
-                        print(f"  RFID: uid={uid} user=UNAUTHORIZED")
-                    elif role == "LOOKUP_FAILED":
-                        print(f"  RFID: uid={uid} user=LOOKUP_FAILED")
-                    elif name or role:
-                        print(f"  RFID: uid={uid} name={name} role={role}")
-                    else:
-                        print(f"  RFID: uid={uid}")
-            print()
 
             if t_avg_4 is None:
                 print("[WARN] Temperature device post skipped (need 4 sensor values).")
@@ -539,10 +569,6 @@ def run() -> None:
             temp_max = policy.get("temp_max", ABNORMAL_HIGH)
             temp_wait_s = policy.get("temp_wait_s", EVENT_THRESHOLD_S)
             policy_active = policy.get("is_active", True)
-            print(
-                "[DEBUG] Temperature policy thresholds: "
-                f"active={policy_active} min={temp_min} max={temp_max}"
-            )
 
             payload = {
                 "temperature": t_avg_4,
@@ -552,10 +578,7 @@ def run() -> None:
                 else (t_avg_4 <= temp_min or t_avg_4 >= temp_max),
             }
             try:
-                print(f"[DEBUG] Temperature device post payload: {payload}")
                 resp = api.post_temperature_device(payload)
-                print(f"[OK] Temperature device logged: {payload}")
-                print(f"[DEBUG] Temperature device post response: {resp}")
             except Exception as exc:
                 print(f"[WARN] Temperature device post failed: {exc}")
                 continue
@@ -577,11 +600,6 @@ def run() -> None:
                         continue
                     elapsed_normal = now - normal_start_ts
                     if elapsed_normal < temp_recovery_s:
-                        remaining = temp_recovery_s - elapsed_normal
-                        print(
-                            "[DEBUG] Temperature normal; waiting recovery window. "
-                            f"remaining={remaining:.1f}s"
-                        )
                         continue
                 if abnormal_start_ts is not None:
                     print(
@@ -611,17 +629,8 @@ def run() -> None:
 
             elapsed = now - abnormal_start_ts
             if abnormal_event_sent:
-                print(
-                    "[DEBUG] Abnormal already reported. "
-                    f"start_log_id={abnormal_start_log_id}"
-                )
                 continue
             if elapsed < temp_wait_s:
-                remaining = temp_wait_s - elapsed
-                print(
-                    "[DEBUG] Abnormal ongoing; waiting before alert. "
-                    f"remaining={remaining:.1f}s start_log_id={abnormal_start_log_id}"
-                )
                 continue
 
             if abnormal_start_log_id is None:

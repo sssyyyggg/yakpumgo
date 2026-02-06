@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.domains.sessions import repository as sessions_repository
 from app.domains.inbound import repository
-from app.domains.inbound.schemas import ValidationMessage
+from app.domains.inbound.schemas import ValidationMessage, InboundItemIn
 
 KST = ZoneInfo("Asia/Seoul")
 
@@ -178,13 +178,32 @@ def commit_inbound(db: Session, session_id: str, user_id: int, items):
                 raise HTTPException(status_code=400, detail="Validation failed")
 
             # Store expiry_date normalized to UTC.
-            expires_at = _to_utc(item.expiry_date)
+            initial_expires_at = _to_utc(item.expiry_date)
+            
+            calculated_expires_at = initial_expires_at
+            
+            # --- START: New logic for is_opened and paos_hours ---
+            if item.is_opened:
+                paos_hours = repository.fetch_paos_hours_by_item_id(db, item_info["item_id"])
+                if paos_hours is None:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "PAOS_HOURS_MISSING",
+                            "message": "paos_hours is required for opened items but not found in item_master",
+                            "index": items.index(item),
+                        },
+                    )
+                # Calculate expires_at based on current time + paos_hours
+                calculated_expires_at = datetime.now(timezone.utc) + timedelta(hours=paos_hours)
+            # --- END: New logic for is_opened and paos_hours ---
+
             instance_id = repository.insert_inbound_history(
                 db,
                 session_id=session_id,
                 item_id=item_info["item_id"],
                 barcode_id=item.raw_barcode,
-                expires_at=expires_at,
+                expires_at=calculated_expires_at,
                 remaining_value=item.quantity,
                 note=item.note,
             )
@@ -197,7 +216,7 @@ def commit_inbound(db: Session, session_id: str, user_id: int, items):
                 instance_id=instance_id,
                 item_id=item_info["item_id"],
                 barcode_id=item.raw_barcode,
-                expires_at=expires_at,
+                expires_at=calculated_expires_at,
                 remaining_value=item.quantity,
                 note=item.note,
                 is_opened=item.is_opened,
@@ -288,13 +307,31 @@ def commit_inbound_audit_no_commit(
                 raise HTTPException(status_code=400, detail="Validation failed")
 
             expires_at = _to_utc(item.expiry_date)
+            
+            calculated_expires_at = expires_at
+            
+            # --- START: New logic for is_opened and paos_hours ---
+            if item.is_opened:
+                paos_hours = repository.fetch_paos_hours_by_item_id(db, item_info["item_id"])
+                if paos_hours is None:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "PAOS_HOURS_MISSING",
+                            "message": "paos_hours is required for opened items but not found in item_master",
+                            "index": items.index(item),
+                        },
+                    )
+                # Calculate expires_at based on current time + paos_hours
+                calculated_expires_at = datetime.now(timezone.utc) + timedelta(hours=paos_hours)
+            # --- END: New logic for is_opened and paos_hours ---
 
             instance_id = repository.insert_inbound_history(
                 db,
                 session_id=session_id,
                 item_id=item_info["item_id"],
                 barcode_id=item.raw_barcode,
-                expires_at=expires_at,
+                expires_at=calculated_expires_at,
                 remaining_value=item.quantity,
                 note=item.note,
             )
@@ -306,7 +343,7 @@ def commit_inbound_audit_no_commit(
                 instance_id=instance_id,
                 item_id=item_info["item_id"],
                 barcode_id=item.raw_barcode,
-                expires_at=expires_at,
+                expires_at=calculated_expires_at,
                 remaining_value=item.quantity,
                 note=item.note,
                 is_opened=item.is_opened,

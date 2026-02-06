@@ -273,13 +273,13 @@ export function HandoverScreen() {
           <div className="p-6 text-center text-gray-500">인스턴스가 없습니다.</div>
         ) : (
           <div className="overflow-x-auto bg-white">
-            <table className="min-w-full text-sm">
+            <table className="min-w-full text-sm table-fixed">
               <thead className="bg-gray-100">
                 <tr>
-                  <th className="text-center p-2 border-b border-gray-200">유효기한</th>
-                  <th className="text-center p-2 border-b border-gray-200">개봉</th>
-                  <th className="text-center p-2 border-b border-gray-200">잔량</th>
-                  <th className="text-center p-2 border-b border-gray-200">메모</th>
+                  <th className="w-[25%] text-center p-2 border-b border-gray-200">유효기한</th>
+                  <th className="w-[25%] text-center p-2 border-b border-gray-200">개봉</th>
+                  <th className="w-[15%] text-center p-2 border-b border-gray-200">잔량</th>
+                  <th className="w-[35%] text-center p-2 border-b border-gray-200">메모</th>
                 </tr>
               </thead>
 
@@ -313,15 +313,15 @@ export function HandoverScreen() {
                         )}
                       </td>
 
-                      <td className="p-2 align-top whitespace-nowrap text-center">
+                      <td className="p-2 align-top text-center">
                         {ins.is_opened ? (
-                          <div>
+                          <div className="flex items-center justify-center gap-1">
                             <span className="inline-flex px-2 py-0.5 mac-tint-yellow text-yellow-800 text-xs font-bold rounded">
                               개봉
                             </span>
-                            <div className="text-xs text-gray-600 mt-1">
+                            <span className="text-xs text-gray-600">
                               {formatDateToYyyyMmDd(openedAt) || '-'}
-                            </div>
+                            </span>
                           </div>
                         ) : (
                           <span className="inline-flex px-2 py-0.5 mac-tint-green text-green-800 text-xs font-bold rounded">

@@ -15,6 +15,7 @@ import { startSession, finishSession } from "@/api/sessions";
 import { fetchMediItemByBarcode } from "@/api/medi";
 import { checkInventoryExistence } from "@/api/inventory";
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
+import { VideoStreamPreview } from '@/components/common/ui/VideoStreamPreview';
 
 const WS_ENV_URL = (import.meta.env.VITE_JETSON_WS_URL as string | undefined) || (import.meta.env.VITE_BARCODE_WS_URL as string | undefined) || "";
 
@@ -72,6 +73,8 @@ export function ReceivingScanScreen() {
 
   
   const reconnectTimerRef = useRef<number | null>(null);
+  const isValidatingRef = useRef(false);
+  const validateTimeoutRef = useRef<number | null>(null);
 
   const { commitItems, validateItems, commitIndexMap } = useMemo(() => {
     // validation payload는 스캔된 아이템 그룹별로 생성
@@ -107,10 +110,6 @@ export function ReceivingScanScreen() {
 
   const devLog = useCallback((...args: unknown[]) => { if (import.meta.env.DEV) console.debug("[입고]", ...args) }, []);
 
-  useEffect(() => {
-    setLastScanUpdate(Date.now());
-  }, [scannedItems]);
-
   const startMutation = useMutation({
     mutationFn: startSession,
     onSuccess: (data) => {
@@ -132,6 +131,10 @@ export function ReceivingScanScreen() {
   });
 
   const validateMutation = useMutation({ mutationFn: validateInbound });
+  const validateAsyncRef = useRef(validateMutation.mutateAsync);
+  useEffect(() => {
+    validateAsyncRef.current = validateMutation.mutateAsync;
+  }, [validateMutation.mutateAsync]);
   const commitMutation = useMutation({ mutationFn: commitInbound });
   const finishMutation = useMutation({ mutationFn: ({ sessionId, userId }: { sessionId: string; userId: number }) => finishSession(sessionId, { user_id: userId }) });
   const updateInventoryMutation = useMutation({ mutationFn: ({ instanceId, payload }: { instanceId: number; payload: InventoryUpdateIn }) => updateInventory(instanceId, payload) });
@@ -140,10 +143,22 @@ export function ReceivingScanScreen() {
     try {
       const data = await queryClient.fetchQuery({ queryKey: ["medi", barcode], queryFn: () => fetchMediItemByBarcode(barcode), staleTime: 1000 * 60 * 5 });
       const isControlled = data.method?.includes('PSYCHOTROPIC') ?? false;
-      setScannedItems(prev => prev.map(item => item.barcode === barcode ? { ...item, name: data.item_name, unit: data.unit, capacity: data.capacity, methods: data.method, isControlled, masterStatus: "found" } : item));
+      setScannedItems(prev => prev.map(item => {
+        if (item.barcode !== barcode) return item;
+        // Only update if data actually changed
+        if (item.masterStatus === "found" && item.name === data.item_name && item.unit === data.unit && JSON.stringify(item.methods) === JSON.stringify(data.method) && item.isControlled === isControlled) {
+          return item;
+        }
+        return { ...item, name: data.item_name, unit: data.unit, capacity: data.capacity, methods: data.method, isControlled, masterStatus: "found" };
+      }));
     } catch (err) {
       devLog("마스터 정보 조회 실패", err);
-      setScannedItems(prev => prev.map(item => item.barcode === barcode ? { ...item, name: item.name || "(미등록)", masterStatus: "missing", warningMessage: "마스터 정보를 찾을 수 없습니다." } : item));
+      setScannedItems(prev => prev.map(item => {
+        if (item.barcode !== barcode) return item;
+        // Only update if status changed
+        if (item.masterStatus === "missing") return item;
+        return { ...item, name: item.name || "(미등록)", masterStatus: "missing", warningMessage: "마스터 정보를 찾을 수 없습니다." };
+      }));
     }
   }, [devLog, queryClient, setScannedItems]);
   
@@ -156,7 +171,6 @@ export function ReceivingScanScreen() {
     try {
       const { exists } = await checkInventoryExistence(cleaned);
       if (exists) {
-        await playBeep();
         setIsDuplicateModalOpen(true); // This modal is for items already in the main inventory
         return;
       }
@@ -203,6 +217,9 @@ export function ReceivingScanScreen() {
     if (!isExpiryDateValid) {
         setItemToEdit(parsed.raw);
     }
+
+    // Update lastScanUpdate only when a new item is actually added
+    setLastScanUpdate(Date.now());
   }, [fetchMasterInfo, setScannedItems, setItemToEdit, scannedItems, setIsAlreadyInListModalOpen]);
   
   const parseBarcodePayload = (data: string) => {
@@ -223,13 +240,19 @@ export function ReceivingScanScreen() {
 
   const cleanupSocket = useCallback(() => {
     if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
+    if (validateTimeoutRef.current) window.clearTimeout(validateTimeoutRef.current);
     stopScanner();
   }, [stopScanner]);
 
   useEffect(() => {
     resetSession();
     if (currentUser?.id) startMutation.mutate({ user_id: currentUser.id, mode: "INBOUND" });
-  }, [currentUser]);
+    
+    // Cleanup: reset session on unmount
+    return () => {
+      resetSession();
+    };
+  }, [currentUser, resetSession]);
 
   useEffect(() => {
     if (sessionId) startScanner();
@@ -279,38 +302,68 @@ export function ReceivingScanScreen() {
     setLineErrors({});
   };
   
-  const handleValidate = async () => {
-    setLineErrors({});
-    if (validateItems.length === 0) return setModalAlert("검증할 항목이 없습니다.");
-    const preErrors: LineErrorMap = {};
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    scannedItems.forEach((item, index) => {
-      const expiryDate = new Date(item.expiryDate); expiryDate.setHours(0, 0, 0, 0);
-      if (expiryDate < today) preErrors[index] = "유효기간이 만료된 약품입니다.";
-      if (item.masterStatus === 'missing') preErrors[index] = "마스터에 등록되지 않은 약품입니다.";
-    });
-    if (Object.keys(preErrors).length > 0) {
-      setLineErrors(preErrors);
-      setModalAlert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
+  // Auto-validate whenever scannedItems changes (with single-flight guard and debounce)
+  useEffect(() => {
+    if (scannedItems.length === 0) {
+      setLineErrors({});
+      setLastValidatedAt(0);
       return;
     }
-    try {
-      const result = await validateMutation.mutateAsync({ items: validateItems });
-      if (result.errors?.length) {
-        const newErrors: LineErrorMap = {};
-        result.errors.forEach((e: any) => {
-          const itemIndex = commitIndexMap[e.index];
-          if (itemIndex !== undefined) newErrors[itemIndex] = e.message;
+
+    // Clear any pending validation timeout
+    if (validateTimeoutRef.current) {
+      window.clearTimeout(validateTimeoutRef.current);
+    }
+
+    const performAutoValidate = async () => {
+      // Single-flight guard: exit if validation is already in progress
+      if (isValidatingRef.current) return;
+      isValidatingRef.current = true;
+
+      try {
+        setLineErrors({});
+        const preErrors: LineErrorMap = {};
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        scannedItems.forEach((item, index) => {
+          const expiryDate = new Date(item.expiryDate); expiryDate.setHours(0, 0, 0, 0);
+          if (expiryDate < today) preErrors[index] = "유효기간이 만료된 약품입니다.";
+          if (item.masterStatus === 'missing') preErrors[index] = "마스터에 등록되지 않은 약품입니다.";
         });
-        setLineErrors(newErrors);
-        setModalAlert("오류가 발견되었습니다. 각 항목을 확인해주세요.");
-        setLastValidatedAt(0);
-      } else {
-        setModalAlert("모든 항목이 성공적으로 검증되었습니다.");
-        setLastValidatedAt(Date.now());
+        if (Object.keys(preErrors).length > 0) {
+          setLineErrors(preErrors);
+          setLastValidatedAt(0);
+          return;
+        }
+        const result = await validateAsyncRef.current({ items: validateItems });
+        if (result.errors?.length) {
+          const newErrors: LineErrorMap = {};
+          result.errors.forEach((e: any) => {
+            const itemIndex = commitIndexMap[e.index];
+            if (itemIndex !== undefined) newErrors[itemIndex] = e.message;
+          });
+          setLineErrors(newErrors);
+          setLastValidatedAt(0);
+        } else {
+          setLastValidatedAt(Date.now());
+        }
+      } catch (err: any) {
+        console.error('자동 검증 오류:', err);
+      } finally {
+        isValidatingRef.current = false;
       }
-    } catch (err: any) { setModalAlert(`검증 중 오류 발생: ${err.message ?? '알 수 없는 오류'}`) }
-  };
+    };
+
+    // Debounce validation by 150ms to collapse rapid state changes
+    validateTimeoutRef.current = window.setTimeout(() => {
+      performAutoValidate();
+    }, 150);
+
+    return () => {
+      if (validateTimeoutRef.current) {
+        window.clearTimeout(validateTimeoutRef.current);
+      }
+    };
+  }, [scannedItems, validateItems, commitIndexMap]);
 
   const handleSaveItemEdit = async () => {
     if (editingItemIndex === null || editingInstanceId === null) return;
@@ -379,8 +432,8 @@ export function ReceivingScanScreen() {
       return [];
     });
     if (barcodesToForget.length > 0) sendForget(barcodesToForget);
-    resetSession();
-  }, [scannedItems, resetSession, sendForget]);
+    // Do NOT call resetSession() here — it's called on unmount
+  }, [scannedItems, sendForget]);
 
   const handleConfirm = () => {
     if (errorCount > 0) return setModalAlert('오류가 있는 항목을 먼저 해결해주세요.');
@@ -465,11 +518,18 @@ export function ReceivingScanScreen() {
     }
   };
 
+  const goHome = useCallback(() => {
+    cleanupSocket();
+    navigate('/', { replace: true });
+  }, [cleanupSocket, navigate]);
+
   const handleBack = () => {
-    if (scannedItems.length > 0) setIsBackConfirmModalOpen(true);
-    else { 
-      handleResetAndForget();
-      navigate('/'); 
+    if (scannedItems.length === 0) {
+      // Reset happens on unmount; avoid clearing session before navigation
+      // to prevent the "tag again" fallback from flashing.
+      goHome();
+    } else {
+      setIsBackConfirmModalOpen(true);
     }
   };
 
@@ -515,31 +575,58 @@ export function ReceivingScanScreen() {
   if (showSummary) return <ReceivingSummaryScreen onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-180px)]">
-      <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-6">
-        <div className="flex items-center gap-4">
-          <button onClick={handleBack} className="p-3 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"><ArrowLeft className="w-6 h-6 text-gray-700" /></button>
-          <div className="flex items-center justify-between flex-1">
-            <div><div className="text-sm text-gray-600 mb-1">진행 중 세션</div><div className="font-bold text-lg">입고 업무 - {format(new Date(sessionStartedAt || Date.now()), 'yyyy-MM-dd HH:mm')}</div></div>
-            <div className="flex items-center gap-6">
-              <div className="text-center"><div className="text-2xl font-bold text-blue-600">{successCount}건</div><div className="text-xs text-gray-600">정상</div></div>
-              {errorCount > 0 && (<><div className="h-10 w-px bg-gray-300" /><div className="text-center"><div className="text-2xl font-bold text-red-600">{errorCount}건</div><div className="text-xs text-gray-600">오류</div></div></>)}
+    <div className="flex h-[calc(100vh-180px)] gap-4">
+      {/* Left Sidebar: Back + Stats + Camera */}
+      <div className="w-64 flex-shrink-0 flex flex-col gap-3 overflow-y-auto p-2">
+        {/* Back Button */}
+        <button onClick={handleBack} className="p-3 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors self-start"><ArrowLeft className="w-6 h-6 text-gray-700" /></button>
+        
+        {/* Stats Card */}
+        <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-3">
+          <div className="text-center">
+            <div className="text-3xl font-bold text-blue-600">{scannedItems.length}건</div>
+            <div className="text-xs text-gray-600 mt-2">총 항목</div>
+          </div>
+          <div className="flex items-center gap-3 mt-3">
+            <div className="flex-1 text-center">
+              <div className="text-lg font-bold text-blue-600">{successCount}</div>
+              <div className="text-xs text-gray-600">정상</div>
             </div>
+            {errorCount > 0 && (
+              <>
+                <div className="h-8 w-px bg-gray-300" />
+                <div className="flex-1 text-center">
+                  <div className="text-lg font-bold text-red-600">{errorCount}</div>
+                  <div className="text-xs text-gray-600">비정상</div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+        
+        {/* Video Preview - Larger */}
+        <div className="flex justify-center flex-1 min-h-0">
+          <div className="w-full">
+            <VideoStreamPreview width={240} height={300} />
           </div>
         </div>
       </div>
-      
-      <div className="flex-1 overflow-y-auto mb-4">
-        {scannedItems.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center text-center text-gray-400 py-12"><QrCode className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">바코드 스캐너를 사용하여 약품을 스캔하세요.</p><p className="text-sm">입고할 약품 목록이 여기에 표시됩니다.</p></div>
-        ) : (
-          <><h3 className="text-lg font-bold mb-3">입고 리스트 ({scannedItems.length}건)</h3><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{scannedItems.map((item, index) => renderItemCard(item, index))}</div></>
-        )}
-      </div>
 
-      <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
-        <button onClick={handleValidate} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-gray-100 hover:bg-gray-200 rounded-lg font-bold text-lg"><RefreshCw className="w-6 h-6" />전체 유효성 검사</button>
-        <button onClick={handleConfirm} disabled={scannedItems.length === 0 || commitMutation.isPending || !isValidated} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"><Check className="w-6 h-6" />입고 확정 ({successCount}건)</button>
+      {/* Right Content Area: List + Button */}
+      <div className="flex-1 flex flex-col gap-4">
+        {/* Items List */}
+        <div className="flex-1 overflow-y-auto">
+          {scannedItems.length === 0 ? (
+            <div className="flex flex-col items-center justify-center text-center text-gray-400 py-12"><QrCode className="w-16 h-16 mb-4" /><p className="text-lg font-semibold">바코드 스캐너를 사용하여 약품을 스캔하세요.</p><p className="text-sm">입고할 약품 목록이 여기에 표시됩니다.</p></div>
+          ) : (
+            <><h3 className="text-lg font-bold mb-3">입고 리스트 ({scannedItems.length}건)</h3><div className="grid grid-cols-2 md:grid-cols-3 gap-3">{scannedItems.map((item, index) => renderItemCard(item, index))}</div></>
+          )}
+        </div>
+
+        {/* Bottom Button - Only Confirm */}
+        <div className="bg-white border-t-2 border-gray-200 pt-4 flex gap-4">
+          <button onClick={handleConfirm} disabled={scannedItems.length === 0 || commitMutation.isPending || !isValidated} className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-lg disabled:bg-gray-300 disabled:cursor-not-allowed"><Check className="w-6 h-6" />입고 확정 ({successCount}건)</button>
+        </div>
       </div>
 
       <AlertDialog open={isBackConfirmModalOpen} onOpenChange={setIsBackConfirmModalOpen}>
@@ -547,7 +634,7 @@ export function ReceivingScanScreen() {
           <AlertDialogHeader><div className="flex items-start gap-4"><div className="flex-shrink-0 p-3 bg-red-100 rounded-full"><AlertTriangle className="w-6 h-6 text-red-600" /></div><div className="flex-1"><AlertDialogTitle className="text-xl font-bold">업무를 중단하시겠습니까?</AlertDialogTitle><AlertDialogDescription className="mt-2 text-base text-gray-600">현재 스캔한 입고 목록이 모두 삭제됩니다. 정말로 뒤로 가시겠습니까?</AlertDialogDescription></div></div></AlertDialogHeader>
           <AlertDialogFooter className="mt-6 sm:justify-end gap-3">
             <AlertDialogCancel className="w-full sm:w-auto px-8 py-3 text-lg">취소</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { handleResetAndForget(); navigate('/'); }} className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800">확인</AlertDialogAction>
+            <AlertDialogAction onClick={() => { setIsBackConfirmModalOpen(false); goHome(); }} className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800">확인</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -714,8 +801,7 @@ export function ReceivingScanScreen() {
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => {
               if (modalAlert === "입고 처리가 성공적으로 완료되었습니다.") {
-                setShowSummary(false); // Re-added here
-                handleResetAndForget();
+                setShowSummary(false);
                 navigate('/');
               }
               setModalAlert(null);
@@ -735,7 +821,6 @@ export function ReceivingScanScreen() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => {
-              handleResetAndForget();
               navigate('/');
             }}>확인</AlertDialogAction>
           </AlertDialogFooter>

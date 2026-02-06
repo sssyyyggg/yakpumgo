@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Mic, X, MicOff, Upload, Volume2 } from "lucide-react";
+import { Mic, X, MicOff, Volume2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { useAuthStore } from "@/store/authStore";
 
 type ChatMessage = {
   id: string;
@@ -10,10 +11,10 @@ type ChatMessage = {
   audioUrl?: string;
 };
 
-const buildChatUrl = () => {
+const resolveChatBase = () => {
   const direct = import.meta.env.VITE_CHAT_ENDPOINT as string | undefined;
   if (direct && direct.length > 0) {
-    return direct;
+    return direct.replace(/\/chat\/?$/, "").replace(/\/+$/, "");
   }
 
   const base =
@@ -22,10 +23,20 @@ const buildChatUrl = () => {
     "";
 
   if (base) {
-    return `${base.replace(/\/+$/, "")}/chat`;
+    return base.replace(/\/+$/, "");
   }
 
-  return "http://localhost:8000/chat";
+  return "http://localhost:8000";
+};
+
+const buildChatUrl = (sessionId?: string) => {
+  const base = resolveChatBase();
+  if (!sessionId) {
+    return `${base}/chat`;
+  }
+  const url = new URL(`${base}/chat`);
+  url.searchParams.set("session_id", sessionId);
+  return url.toString();
 };
 
 const isProbablyBase64 = (value: string) =>
@@ -41,6 +52,7 @@ const base64ToBlob = (base64: string, contentType: string) => {
 };
 
 export function ChatbotButton() {
+  const currentUser = useAuthStore((state) => state.currentUser);
   const [isOpen, setIsOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -90,6 +102,14 @@ export function ChatbotButton() {
     setMessages((prev) => [...prev, message]);
   };
 
+  const updateMessage = (id: string, updates: Partial<ChatMessage>) => {
+    setMessages((prev) =>
+      prev.map((message) =>
+        message.id === id ? { ...message, ...updates } : message
+      )
+    );
+  };
+
   const handleError = (message: string) => {
     setError(message);
     addMessage({
@@ -100,11 +120,19 @@ export function ChatbotButton() {
   };
 
   const chatMutation = useMutation({
-    mutationFn: async ({ blob, filename }: { blob: Blob; filename: string }) => {
+    mutationFn: async ({
+      blob,
+      filename,
+      sessionId,
+    }: {
+      blob: Blob;
+      filename: string;
+      sessionId: number | string;
+    }) => {
       const formData = new FormData();
       formData.append("file", blob, filename);
 
-      const response = await fetch(buildChatUrl(), {
+      const response = await fetch(buildChatUrl(String(sessionId)), {
         method: "POST",
         headers: {
           Accept: "application/json",
@@ -120,7 +148,24 @@ export function ChatbotButton() {
 
       if (contentType.includes("application/json")) {
         const payload = await response.json();
-        const text = typeof payload.text === "string" ? payload.text : undefined;
+        const text =
+          typeof payload.agent_msg === "string"
+            ? payload.agent_msg
+            : typeof payload.text === "string"
+            ? payload.text
+            : undefined;
+        const userText =
+          typeof payload.user_msg === "string"
+            ? payload.user_msg
+            : typeof payload.user_text === "string"
+            ? payload.user_text
+            : typeof payload.userText === "string"
+            ? payload.userText
+            : typeof payload.transcript === "string"
+            ? payload.transcript
+            : typeof payload.stt_text === "string"
+            ? payload.stt_text
+            : undefined;
         let audioUrl: string | undefined;
 
         if (typeof payload.audio === "string") {
@@ -134,7 +179,12 @@ export function ChatbotButton() {
           }
         }
 
-        return { text: text || "Empty text response.", audioUrl, revoke: audioUrl?.startsWith("blob:") };
+        return {
+          text: text || "Empty text response.",
+          audioUrl,
+          userText,
+          revoke: audioUrl?.startsWith("blob:"),
+        };
       }
 
       if (contentType.startsWith("audio/")) {
@@ -215,27 +265,33 @@ export function ChatbotButton() {
     setIsRecording(true);
   };
 
-  const handleFileSelect = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setError(null);
-    await sendAudio(file, file.name);
-    event.target.value = "";
-  };
-
   const sendAudio = async (blob: Blob, filename: string) => {
     setIsBusy(true);
+    if (!currentUser) {
+      handleError("사용자 정보를 찾을 수 없습니다. 다시 로그인해 주세요.");
+      setIsBusy(false);
+      return;
+    }
+    const userMessageId = `${Date.now()}-user`;
     addMessage({
-      id: `${Date.now()}-user`,
+      id: userMessageId,
       role: "user",
       text: `음성이 전달되었습니다.`,
     });
 
     try {
-      const result = await chatMutation.mutateAsync({ blob, filename });
+      const result = await chatMutation.mutateAsync({
+        blob,
+        filename,
+        sessionId: currentUser.id,
+      });
 
       if (result.audioUrl && result.revoke) {
         objectUrlsRef.current.push(result.audioUrl);
+      }
+
+      if (result.userText) {
+        updateMessage(userMessageId, { text: result.userText });
       }
 
       const assistantId = `${Date.now()}-assistant`;

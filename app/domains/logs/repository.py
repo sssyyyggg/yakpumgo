@@ -21,7 +21,7 @@ SELECT
     actor_name,
     title,
     log_level,
-    detail,
+    COALESCE(detail, '') AS detail,
     summary,
     COUNT(*) OVER() AS total_count
 FROM ypg_view_layer.v_integrated_log_stream

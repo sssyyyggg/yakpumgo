@@ -25,6 +25,7 @@ export interface ScannedItem {
   is_opened?: boolean;
   opened_at?: string;
   expires_at?: string;
+  paos_hours?: number | null;
 }
 
 interface ReceivingState {

@@ -1,14 +1,14 @@
 import asyncio
 import json
+import logging
+import cv2
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 from contextlib import asynccontextmanager
+
 from utils.camera import CameraStream
 from utils.scanner import ScannerLogic
-import logging
-from fastapi.responses import StreamingResponse
-import time
-import io
-import cv2
 
 # 로깅 설정 (에러 추적용)
 logging.basicConfig(level=logging.INFO)
@@ -137,20 +137,36 @@ async def handle_receive(websocket: WebSocket, scanner: ScannerLogic):
         # 여기서 에러가 나면 상위 루프(receive_task.done())에서 감지됨
         logger.info("[WS] 수신 루프 종료")
 
-# 카메라 영상 확인용 엔드포인트
-def generate_frames():
-    while True:
-        frame = camera_stream.get_frame()
-        if frame is not None:
-            # 이미지를 jpg로 인코딩
-            _, buffer = cv2.imencode('.jpg', frame)
-            frame_bytes = buffer.tobytes()
-            # MJPEG 포맷으로 전송
-            yield (b'--frame\r\n'
-                   b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
-        time.sleep(0.05)
 
+# ==========================================
+#  WebSocket 스트리밍 엔드포인트
+# ==========================================
+@app.websocket("/ws/video")
+async def video_stream(websocket: WebSocket):
+    await websocket.accept()
+    try:
 
-@app.get("/video")
-async def video_feed():
-    return StreamingResponse(generate_frames(), media_type="multipart/x-mixed-replace; boundary=frame")
+        logger.info(f"[WS/video] 클라이언트 연결 성공")
+        while True:
+            # 1. 카메라에서 프레임 가져오기
+            frame = camera_stream.get_frame()
+
+            if frame is not None:
+                # 2. 리사이즈 (전송량 감소 = 속도 향상)
+                frame = cv2.resize(frame, (320, 240))
+
+                # 3. JPEG 인코딩 (압축률 70% 추천)
+                # WebRTC처럼 복잡한 인코딩을 안 해서 CPU 부하가 매우 적음
+                _, buffer = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 50])
+
+                # 4. 바이너리 데이터 전송
+                await websocket.send_bytes(buffer.tobytes())
+
+            # 5. 프레임 조절 (0.03초 = 약 30FPS)
+            # 이 대기 시간이 없으면 CPU가 100%를 찍을 수 있음
+            await asyncio.sleep(0.15)
+
+    except WebSocketDisconnect:
+        logger.info(f"[WS/video] 클라이언트 연결 종료")
+    except Exception as e:
+        logger.info(f"[WS/video] 에러 발생: {e}")

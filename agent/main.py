@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from openai import OpenAI
@@ -68,32 +68,56 @@ async def run_stt(file: UploadFile) -> str:
     return transcript.text
 
 # --- 예외 처리 적용된 N8N 실행 로직 ---
-async def run_agent_workflow(user_text: str) -> str:
-    """n8n 워크플로우 실행"""
+async def run_agent_workflow(user_text: str, session_id: str) -> str:
+    """
+    n8n 워크플로우 실행 및 구조화된 데이터 반환
+    Returns:
+        dict: { "text": str, "tables": list }
+    """
     logger.info(f"🤖 n8n 요청 시작")
-    payload = {"user_msg": user_text}
+    payload = {
+        "user_msg": user_text,
+        "session_id": session_id
+    }
 
     async with httpx.AsyncClient() as http_client:
         n8n_start = time.time()
-        response = await http_client.post(n8n_url, json=payload, timeout=120.0) # 타임아웃 120초
-        response.raise_for_status()  # 4xx, 5xx 에러 시 예외 발생
+        try:
+            response = await http_client.post(n8n_url, json=payload, timeout=120.0)
+            response.raise_for_status()
 
-        result = response.json()
-        agent_msg = result.get("agent_msg")
+            result = response.json()
 
-        if not agent_msg:
-            raise ValueError("n8n 응답에 agent_msg 키가 없습니다.")
-        n8n_end = time.time()
-        logger.info(f"✅ n8n 응답 수신 완료: {n8n_end - n8n_start:.2f}초)")
+            # n8n의 변경된 응답 구조 파싱
+            # 구조: { "agent_msg": { "type": "text", "content": "..." }, "table_refs": [...] }
 
-        return agent_msg
+            agent_msg = result.get("agent_msg", '')
+            table_refs = result.get("table_refs", [])
+
+            if agent_msg == '':
+                logger.warning("⚠️ n8n 응답에 텍스트 내용이 없습니다.")
+                # 빈 문자열이라도 반환 (에러 raise 대신 안내 멘트 처리 가능)
+
+            n8n_end = time.time()
+            logger.info(f"✅ n8n 응답 수신 완료: {n8n_end - n8n_start:.2f}초")
+
+            return {
+                "text": agent_msg,  # TTS 및 채팅창 표시용 텍스트
+                "tables": table_refs  # HTML 테이블 데이터 배열
+            }
+
+        except Exception as e:
+            logger.error(f"❌ n8n 통신 오류: {e}")
+            raise e
+
 
 # --- 메인 엔드포인트 ---
 @app.post("/chat")
-async def voice_chat(file: UploadFile = File(...)):
+async def voice_chat(session_id: str, file: UploadFile = File(...)):
     start_total = time.time()
-
-    final_text = ""
+    user_text = "(음성 인식 실패)"
+    final_text = "(요청 실패)"
+    table_data = []  # 테이블 데이터 초기화
     status = "success"
 
     try:
@@ -105,14 +129,22 @@ async def voice_chat(file: UploadFile = File(...)):
         if not user_text.strip():
             final_text = "말씀하신 내용을 잘 듣지 못했습니다. 다시 한 번 말씀해주세요."
         else:
-            final_text = await run_agent_workflow(user_text)
+            agent_result = await run_agent_workflow(user_text=user_text, session_id=session_id)
+
+            final_text = agent_result.get("text", "")
+            table_data = agent_result.get("tables", [])
+
+        if final_text == '':
+            final_text = ERROR_MESSAGE_TEXT
 
         logger.info(f"🤖 에이전트 응답: {final_text}")
+        logger.info(f"📊 포함된 테이블 수: {len(table_data)}")
 
     except Exception as e:
         logger.error(f"❌ 에러 발생: {e}", exc_info=True)
         final_text = ERROR_MESSAGE_TEXT
         status = "error"
+        table_data = []  # 에러 시 테이블 비움
 
     end_total = time.time()
 
@@ -141,6 +173,44 @@ async def voice_chat(file: UploadFile = File(...)):
     # JSON 응답 반환
     return JSONResponse(content={
         "status": status,
-        "text": final_text,  # 원본 텍스트
+        "user_msg": user_text,
+        "agent_msg": final_text,  # 원본 텍스트
+        "table_data": table_data,  # 프론트엔드 렌더링용 테이블 배열
         "audio": audio_base64  # 오디오 데이터 (Base64 String)
     })
+
+@app.get("/chat/reset-memory")
+async def reset_chat_memory(session_id: str):
+    """
+    특정 세션의 대화 기억을 초기화하기 위해 n8n Webhook을 호출합니다.
+    """
+    logger.info(f"🤖 n8n 메모리 삭제: session_id = {session_id}")
+    params = {
+        "session_id": session_id
+    }
+
+    try:
+        async with httpx.AsyncClient() as http_client:
+            response = await http_client.get(n8n_url + "/reset-memory", params=params, timeout=5.0)  # 타임아웃 5초
+            response.raise_for_status()  # 4xx, 5xx 에러 시 예외 발생
+
+            result = response.json()
+            agent_msg = result.get("agent_msg")
+
+        # n8n 응답 상태 확인
+        if response.status_code == 200:
+            return {
+                "status": "success",
+                "message": f"Session {session_id} memory cleared successfully."
+            }
+        else:
+            # n8n 쪽에서 에러가 난 경우
+            raise HTTPException(
+                status_code=response.status_code,
+                detail=f"Failed to clear memory via n8n. Code: {response.status_code}"
+            )
+
+    except httpx.RequestError as exc:
+        # 네트워크 에러 등 연결 실패 시
+        print(f"Connection error to n8n: {exc}")
+        raise HTTPException(status_code=500, detail="Failed to connect to n8n server.")

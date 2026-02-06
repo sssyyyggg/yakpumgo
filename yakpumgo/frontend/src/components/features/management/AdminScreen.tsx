@@ -1,7 +1,7 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient, useQueries } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Settings, FileText, BarChart3, Save, Thermometer, Bell, Calendar, AlertTriangle, Download, ArrowLeft } from 'lucide-react';
+import { Settings, FileText, BarChart3, Save, Thermometer, Calendar, AlertTriangle, Download, ArrowLeft } from 'lucide-react';
 import {
   createPolicy,
   fetchAdminLogs,
@@ -24,7 +24,8 @@ type AdminTab = 'policy' | 'logs' | 'reports';
 interface PolicySettings {
   tempMin: number;
   tempMax: number;
-  doorOpenWarningTime: number;
+  tempWaitingSeconds: number;
+  tempRecoverySeconds: number;
   expiryWarningDays: number;
   expiryDangerDays: number;
 }
@@ -32,7 +33,14 @@ interface PolicySettings {
 const applyPolicyToState = (policy: AdminPolicy, fallback: PolicySettings): PolicySettings => ({
   tempMin: typeof policy.tempMin === 'number' && Number.isFinite(policy.tempMin) ? policy.tempMin : fallback.tempMin,
   tempMax: typeof policy.tempMax === 'number' && Number.isFinite(policy.tempMax) ? policy.tempMax : fallback.tempMax,
-  doorOpenWarningTime: fallback.doorOpenWarningTime,
+  tempWaitingSeconds:
+    typeof policy.tempWaitingSeconds === 'number' && Number.isFinite(policy.tempWaitingSeconds)
+      ? policy.tempWaitingSeconds
+      : fallback.tempWaitingSeconds,
+  tempRecoverySeconds:
+    typeof policy.tempRecoverySeconds === 'number' && Number.isFinite(policy.tempRecoverySeconds)
+      ? policy.tempRecoverySeconds
+      : fallback.tempRecoverySeconds,
   expiryWarningDays:
     typeof policy.expiryWarnDays === 'number' && Number.isFinite(policy.expiryWarnDays)
       ? policy.expiryWarnDays
@@ -47,9 +55,9 @@ const buildPolicyPayload = (
 ): AdminPolicyCreatePayload => ({
   tempMin: policies.tempMin,
   tempMax: policies.tempMax,
-  tempWaitingSeconds: latestPolicy?.tempWaitingSeconds ?? 0,
-  tempRecoverySeconds: latestPolicy?.tempRecoverySeconds ?? 0,
-  expiryWarnDays: latestPolicy?.expiryWarnDays ?? policies.expiryWarningDays,
+  tempWaitingSeconds: policies.tempWaitingSeconds,
+  tempRecoverySeconds: policies.tempRecoverySeconds,
+  expiryWarnDays: policies.expiryWarningDays,
   isActive: latestPolicy?.isActive ?? true,
   createdBy,
 });
@@ -79,6 +87,102 @@ const downloadBlob = (blob: Blob, filename: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
+interface NumberStepperProps {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  step?: number;
+  min?: number;
+  max?: number;
+  unit?: string;
+  description?: string;
+  precision?: number;
+}
+
+const clampValue = (value: number, min?: number, max?: number) => {
+  let next = value;
+  if (typeof min === 'number') next = Math.max(next, min);
+  if (typeof max === 'number') next = Math.min(next, max);
+  return next;
+};
+
+const formatValue = (value: number, precision?: number) =>
+  typeof precision === 'number' ? value.toFixed(precision) : String(value);
+
+const NumberStepper = ({
+  label,
+  value,
+  onChange,
+  step = 1,
+  min,
+  max,
+  unit,
+  description,
+  precision,
+}: NumberStepperProps) => {
+  const intervalRef = useRef<number | null>(null);
+
+  const handleAdjust = (delta: number) => {
+    const raw = value + delta;
+    const normalized = typeof precision === 'number' ? Number(raw.toFixed(precision)) : raw;
+    onChange(clampValue(normalized, min, max));
+  };
+
+  const stopContinuousAdjust = () => {
+    if (intervalRef.current !== null) {
+      window.clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+  };
+
+  const startContinuousAdjust = (delta: number) => {
+    stopContinuousAdjust();
+    handleAdjust(delta);
+    intervalRef.current = window.setInterval(() => handleAdjust(delta), 120);
+  };
+
+  useEffect(() => () => stopContinuousAdjust(), []);
+
+  return (
+    <div>
+      <label className="block text-sm font-semibold text-gray-700 mb-2">{label}</label>
+      <div className="relative flex items-center border-2 border-gray-300 rounded-lg overflow-hidden">
+        <button
+          type="button"
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            startContinuousAdjust(-step);
+          }}
+          onPointerUp={stopContinuousAdjust}
+          onPointerLeave={stopContinuousAdjust}
+          onPointerCancel={stopContinuousAdjust}
+          className="w-14 h-12 flex items-center justify-center text-xl font-bold border-r-2 border-gray-300 bg-gray-50"
+        >
+          -
+        </button>
+        <div className="flex-1 text-center px-4 py-3 text-lg font-semibold">
+          {formatValue(value, precision)}
+          {unit ? ` ${unit}` : ''}
+        </div>
+        <button
+          type="button"
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            startContinuousAdjust(step);
+          }}
+          onPointerUp={stopContinuousAdjust}
+          onPointerLeave={stopContinuousAdjust}
+          onPointerCancel={stopContinuousAdjust}
+          className="w-14 h-12 flex items-center justify-center text-xl font-bold border-l-2 border-gray-300 bg-gray-50"
+        >
+          +
+        </button>
+      </div>
+      {description && <p className="text-xs text-gray-600 mt-2">{description}</p>}
+    </div>
+  );
+};
+
 export function AdminScreen() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -87,7 +191,8 @@ export function AdminScreen() {
   const [policies, setPolicies] = useState<PolicySettings>({
     tempMin: 2,
     tempMax: 8,
-    doorOpenWarningTime: 5,
+    tempWaitingSeconds: 0,
+    tempRecoverySeconds: 0,
     expiryWarningDays: 30,
     expiryDangerDays: 7,
   });
@@ -253,70 +358,55 @@ export function AdminScreen() {
           </div>
 
           <div className="grid grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                최저 온도 (°C)
-              </label>
-              <input
-                type="number"
-                value={policies.tempMin}
-                onChange={(e) => setPolicies({ ...policies, tempMin: parseFloat(e.target.value) })}
-                className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
-                step="0.1"
-              />
-            </div>
+            <NumberStepper
+              label="최저 온도 (°C)"
+              value={policies.tempMin}
+              onChange={(value) => setPolicies({ ...policies, tempMin: value })}
+              step={1}
+              precision={1}
+              unit="°C"
+            />
 
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                최고 온도 (°C)
-              </label>
-              <input
-                type="number"
-                value={policies.tempMax}
-                onChange={(e) => setPolicies({ ...policies, tempMax: parseFloat(e.target.value) })}
-                className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
-                step="0.1"
-              />
-            </div>
+            <NumberStepper
+              label="최고 온도 (°C)"
+              value={policies.tempMax}
+              onChange={(value) => setPolicies({ ...policies, tempMax: value })}
+              step={1}
+              precision={1}
+              unit="°C"
+            />
 
+            <NumberStepper
+              label="온도이상 감지 시간 (초)"
+              value={policies.tempWaitingSeconds}
+              onChange={(value) => setPolicies({ ...policies, tempWaitingSeconds: value })}
+              step={1}
+              min={0}
+              unit="초"
+              description="설정한 시간 동안 온도 범위를 벗어나면 경고로 표시됩니다."
+            />
+
+            <NumberStepper
+              label="정상 복구 확정 대기 시간 (초)"
+              value={policies.tempRecoverySeconds}
+              onChange={(value) => setPolicies({ ...policies, tempRecoverySeconds: value })}
+              step={1}
+              min={0}
+              unit="초"
+              description="정상 온도 복구 후 설정한 시간 동안 정상 온도가 유지되어야 복구로 처리됩니다."
+            />
           </div>
 
           <div className="mt-4 p-4 mac-tint-blue border-2 mac-border-blue rounded-lg">
             <p className="text-sm text-blue-800">
-              <strong>현재 설정:</strong> 범위 {policies.tempMin}~{policies.tempMax}°C
+              <strong>현재 설정:</strong> 범위 {policies.tempMin}~{policies.tempMax}°C · 대기 {policies.tempWaitingSeconds}
+              초 · 복구 {policies.tempRecoverySeconds}초
             </p>
           </div>
         </div>
 
-        {/* 오른쪽: 알림 정책 & 유효기간 정책 */}
+        {/* 오른쪽: 유효기간 정책 */}
         <div className="w-1/2 space-y-6">
-          {/* 알림 정책 */}
-          <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-2 mac-tint-yellow rounded-lg">
-                <Bell className="w-6 h-6 mac-text-yellow" />
-              </div>
-              <h3 className="text-xl font-bold">알림 정책</h3>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  문 열림 경고 시간 (분)
-                </label>
-                <input
-                  type="number"
-                  value={policies.doorOpenWarningTime}
-                  onChange={(e) => setPolicies({ ...policies, doorOpenWarningTime: parseInt(e.target.value) })}
-                  className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg text-lg font-semibold"
-                />
-                <p className="text-xs text-gray-600 mt-1">
-                  냉장고 문이 일정 시간 이상 열려있으면 알림이 발생합니다.
-                </p>
-              </div>
-            </div>
-          </div>
-
           {/* 유효기간 관리 정책 */}
           <div className="bg-white border-2 border-gray-300 rounded-lg p-6">
             <div className="flex items-center gap-3 mb-4">
@@ -327,35 +417,25 @@ export function AdminScreen() {
             </div>
 
             <div className="grid grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  경고 기준 (일)
-                </label>
-                <input
-                  type="number"
-                  value={policies.expiryWarningDays}
-                  onChange={(e) => setPolicies({ ...policies, expiryWarningDays: parseInt(e.target.value) })}
-                  className="w-full px-4 py-3 border-2 mac-border-yellow rounded-lg text-lg font-semibold"
-                />
-                <p className="text-xs text-gray-600 mt-1">
-                  유효기간이 기준 일수 이내이면 경고로 표시됩니다.
-                </p>
-              </div>
+              <NumberStepper
+                label="경고 기준 (일)"
+                value={policies.expiryWarningDays}
+                onChange={(value) => setPolicies({ ...policies, expiryWarningDays: value })}
+                step={1}
+                min={0}
+                unit="일"
+                description="유효기간이 기준 일수 이내이면 경고로 표시됩니다."
+              />
 
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  위험 기준 (일)
-                </label>
-                <input
-                  type="number"
-                  value={policies.expiryDangerDays}
-                  onChange={(e) => setPolicies({ ...policies, expiryDangerDays: parseInt(e.target.value) })}
-                  className="w-full px-4 py-3 border-2 mac-border-red rounded-lg text-lg font-semibold"
-                />
-                <p className="text-xs text-gray-600 mt-1">
-                  유효기간이 기준 일수 이내이면 위험으로 표시됩니다.
-                </p>
-              </div>
+              <NumberStepper
+                label="위험 기준 (일)"
+                value={policies.expiryDangerDays}
+                onChange={(value) => setPolicies({ ...policies, expiryDangerDays: value })}
+                step={1}
+                min={0}
+                unit="일"
+                description="유효기간이 기준 일수 이내이면 위험으로 표시됩니다."
+              />
             </div>
           </div>
         </div>

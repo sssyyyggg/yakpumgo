@@ -12,6 +12,7 @@ import { motion } from "motion/react";
 import { validateHandoverScan, reconcileHandoverAudit, type HandoverScanValidateOut, type HandoverReconcileOut,} from "@/api/handover";
 import beepSound from "@/assets/sound/short-beep.mp3";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,} from "@/components/common/ui/alert-dialog";
+import { VideoStreamPreview } from "@/components/common/ui/VideoStreamPreview";
 
 const WS_ENV_URL =
   (import.meta.env.VITE_JETSON_WS_URL as string | undefined) ||
@@ -22,7 +23,7 @@ type ScreenState = "setup" | "audit" | "reconcile" | "summary" | "handover-tag" 
 
 type AuditItem = {
   barcode_id: string;
-  status: "OK" | "NOT_FOUND" | "UNKNOWN" | "DUPLICATE";
+  status: "OK" | "NOT_FOUND" | "UNKNOWN" | "DUPLICATE" | "LOADING";
 
   instance_id: number | null;
 
@@ -839,6 +840,35 @@ export function HandoverChangeScreen() {
     });
   }, []);
 
+  const addOptimisticAuditItem = useCallback((barcodeId: string) => {
+    setAuditItems((prev) => {
+      if (prev.some((x) => x.barcode_id === barcodeId)) return prev;
+      const next: AuditItem = {
+        barcode_id: barcodeId,
+        status: "LOADING",
+        instance_id: null,
+        item_id: null,
+        item_name: "\uC2A4\uCE94\uB428",
+        unit: null,
+        expires_at: null,
+        parsed_expires_at: null,
+        is_opened: null,
+        opened_at: null,
+        remaining_value: 100,
+        note: null,
+        is_controlled: false,
+        method: null,
+        is_expired: false,
+        is_expiring: false,
+        is_disposal_pending: false,
+        gtin: null,
+        lot: null,
+        serial: null,
+      };
+      return [...prev, next];
+    });
+  }, []);
+
   const handleAuditBarcodeStable = useCallback(
     async (rawBarcode: string) => {
       const cleaned = rawBarcode.trim();
@@ -857,6 +887,7 @@ export function HandoverChangeScreen() {
       }
 
       inflightRef.current.add(cleaned);
+      addOptimisticAuditItem(cleaned);
       try {
         const res = await validateMutation.mutateAsync({
           barcode_id: cleaned,
@@ -864,7 +895,14 @@ export function HandoverChangeScreen() {
         });
 
         if (res.status === "DUPLICATE") {
-          pushAlert(res.message ?? "중복 스캔");
+          pushAlert(res.message ?? "\uC911\uBCF5 \uC2A4\uCE94");
+          removeAuditItem(cleaned);
+          return;
+        }
+
+        if (res.status === "UNKNOWN") {
+          setModalAlert("\uC54C \uC218 \uC5C6\uB294 \uBC14\uCF54\uB4DC\uC785\uB2C8\uB2E4.");
+          removeAuditItem(cleaned);
           return;
         }
 
@@ -877,7 +915,7 @@ export function HandoverChangeScreen() {
         inflightRef.current.delete(cleaned);
       }
     },
-    [playBeep, pushAlert, upsertAuditItem, validateMutation]
+    [addOptimisticAuditItem, playBeep, pushAlert, removeAuditItem, setModalAlert, upsertAuditItem, validateMutation]
   );
 
   const barcodeHandlerRef = useRef<(code: string) => void>(() => {});
@@ -1113,7 +1151,7 @@ export function HandoverChangeScreen() {
       memoText,
 
       totalCount: (reconcile as any)?.system_total_count ?? auditTotalCount ?? scanned.length,
-      controlledCount: auditItems.filter((x) => x.is_controlled).length,
+      controlledCount: auditItems.filter((x) => isPsychotropic(x.method)).length,
 
       scannedBarcodeIds: scanned,
       remainingUpdates: remainingUpdatesNow,
@@ -1208,6 +1246,7 @@ export function HandoverChangeScreen() {
       const isExpired_ = item.is_expired;
       const isNotFound = item.status === "NOT_FOUND";
       const isUnknown = item.status === "UNKNOWN";
+      const isLoading = item.status === "LOADING";
 
       return (
         <div
@@ -1220,7 +1259,7 @@ export function HandoverChangeScreen() {
             <div>
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="min-w-0">
-                  <h4 className="font-bold text-base leading-tight line-clamp-2">{item.item_name ?? "알 수 없는 약품"}</h4>
+                  <h4 className="font-bold text-base leading-tight line-clamp-2">{isLoading ? "\uC870\uD68C \uC911..." : item.item_name ?? ""}</h4>
                   <div className="text-[11px] text-gray-500 mt-0.5 break-all">{item.barcode_id}</div>
                 </div>
 
@@ -1250,7 +1289,7 @@ export function HandoverChangeScreen() {
             <div className="flex-1" />
 
             <div className="mt-2 flex flex-wrap gap-1 pr-10">
-              {item.is_controlled && (
+              {isPsychotropic(item.method) && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                   <Shield className="w-2.5 h-2.5" />
                   향정
@@ -1261,6 +1300,13 @@ export function HandoverChangeScreen() {
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                   <XCircle className="w-2.5 h-2.5" />
                   경과
+                </span>
+              )}
+
+              {isLoading && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-200 text-gray-700 text-xs font-bold rounded">
+                  <CircleHelp className="w-2.5 h-2.5" />
+                  검증 중...
                 </span>
               )}
 
@@ -1469,40 +1515,54 @@ export function HandoverChangeScreen() {
 
     return (
       <FullWidth>
-        <div className="flex flex-col h-[calc(100vh-180px)]">
-          <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xs text-gray-600 mb-1">담당자 변경 진행 중</div>
-                <h2 className="font-bold text-lg">{responsibleUser?.user_name ?? "담당자"} → 신규 담당자</h2>
+        <div className="flex h-[calc(100vh-180px)] gap-4">
+          <div className="w-64 flex-shrink-0 flex flex-col gap-3 overflow-y-auto p-2">
+            <button
+              onClick={() => {
+                if (auditItems.length > 0) setIsBackConfirmModalOpen(true);
+                else goPrevStep();
+              }}
+              className="p-3 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors self-start"
+            >
+              <ArrowLeft className="w-6 h-6 text-gray-700" />
+            </button>
+ 
+            <div className="bg-purple-50 border-2 border border-purple-200 rounded-lg p-3">
+              <div className="text-xs text-gray-600 mb-1">담당자 변경 진행 중</div>
+              <div className="font-bold text-sm text-gray-900">{responsibleUser?.user_name ?? "담당자"} → 신규 담당자</div>
+
+              <div className="flex items-center gap-3 mt-3">
+                <div className="flex-1 text-center">
+                  <div className="text-lg font-bold text-blue-600">{okCount}</div>
+                  <div className="text-xs text-gray-600">등록</div>
+                </div>
+                <div className="h-8 w-px bg-gray-300" />
+                <div className="flex-1 text-center">
+                  <div className="text-lg font-bold text-red-600">{notFoundCount}</div>
+                  <div className="text-xs text-gray-600">미등록</div>
+                </div>
+                <div className="h-8 w-px bg-gray-300" />
+                <div className="flex-1 text-center">
+                  <div className="text-lg font-bold text-gray-700">{unknownCount}</div>
+                  <div className="text-xs text-gray-600">알수없음</div>
+                </div>
               </div>
+              {totalDb ? (
+                <div className="mt-2 text-center text-xs text-gray-600">
+                  재고수량 <span className="font-semibold text-gray-700">{totalDb}</span>
+                </div>
+              ) : null}
+            </div>
 
-              <div className="flex items-center gap-5">
-                <div className="text-center">
-                  <div className="text-xl font-bold text-purple-600">{okCount}</div>
-                  <div className="text-[11px] text-gray-600">등록</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-xl font-bold mac-text-yellow">{notFoundCount}</div>
-                  <div className="text-[11px] text-gray-600">미등록</div>
-                </div>
-                <div className="text-center">
-                  <div className="text-xl font-bold text-gray-700">{unknownCount}</div>
-                  <div className="text-[11px] text-gray-600">알수없음</div>
-                </div>
-
-                {totalDb ? (
-                  <>
-                    <div className="h-9 w-px bg-gray-300" />
-                    <div className="text-center">
-                      <div className="text-xl font-bold text-gray-600">{totalDb}</div>
-                      <div className="text-[11px] text-gray-600">재고수량</div>
-                    </div>
-                  </>
-                ) : null}
+            <div className="flex justify-center flex-1 min-h-0">
+              <div className="w-full">
+                <VideoStreamPreview width={240} height={300} />
               </div>
             </div>
           </div>
+
+          <div className="flex-1 flex flex-col gap-4">
+          
 
           <RecentAlerts alerts={alerts} onClear={clearAlerts} />
 
@@ -1534,18 +1594,7 @@ export function HandoverChangeScreen() {
             )}
           </div>
 
-          <div className="bg-white border-t border-gray-200 pt-3 grid grid-cols-2 gap-3">
-            <button
-              onClick={() => {
-                if (auditItems.length > 0) setIsBackConfirmModalOpen(true);
-                else goPrevStep();
-              }}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base "
-            >
-              <ArrowLeft className="w-5 h-5" />
-              이전: 메모 입력
-            </button>
-
+          <div className="bg-white border-t border-gray-200 pt-3">
             <button
               onClick={handleAuditToReconcile}
               disabled={reconcileLoading || auditItems.length === 0}
@@ -1554,6 +1603,7 @@ export function HandoverChangeScreen() {
               <Wrench className="w-5 h-5" />
               다음: 재고조정 목록
             </button>
+          </div>
           </div>
         </div>
 
@@ -1719,7 +1769,7 @@ export function HandoverChangeScreen() {
                           expiresAt={it.expires_at ?? it.parsed_expires_at}
                           unit={it.unit}
                           remainingPercent={Number(it.remaining_value ?? 100)}
-                          isControlled={Boolean(it.is_controlled)}
+                          isControlled={Boolean(it.method?.includes("PSYCHOTROPIC"))}
                           isExpired={Boolean(it.is_expired)}
                           isExpiring={Boolean(it.is_expiring)}
                           badgeText="잔량"
@@ -1768,7 +1818,7 @@ export function HandoverChangeScreen() {
                             expiresAt={x.expires_at}
                             unit={x.unit}
                             remainingPercent={100}
-                            isControlled={x.is_controlled}
+                            isControlled={isPsychotropic(x.method)}
                             isExpired={x.is_expired}
                             isExpiring={x.is_expiring}
                             badgeText="출고"
@@ -1813,7 +1863,7 @@ export function HandoverChangeScreen() {
                             expiresAt={d.expires_at}
                             unit={null}
                             remainingPercent={100}
-                            isControlled={Boolean(d.is_controlled)}
+                            isControlled={isPsychotropic(d.method)}
                             isExpired={true}
                             badgeText="폐기"
                             footer={
@@ -2232,7 +2282,7 @@ export function HandoverChangeScreen() {
                   </div>
                   <div>
                     <span className="text-gray-600">향정:</span>
-                    <span className="font-semibold ml-1 mac-text-red">{auditItems.filter((x) => x.is_controlled).length}개</span>
+                    <span className="font-semibold ml-1 mac-text-red">{auditItems.filter((x) => isPsychotropic(x.method)).length}개</span>
                   </div>
                 </div>
 
@@ -2269,6 +2319,10 @@ export function HandoverChangeScreen() {
 }
 
 // ===== helpers =====
+function isPsychotropic(method?: string | null) {
+  return Boolean(method && method.includes("PSYCHOTROPIC"));
+}
+
 function fmtDateKR(iso?: string | null) {
   if (!iso) return null;
   const d = new Date(iso);

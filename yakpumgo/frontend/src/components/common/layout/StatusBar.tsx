@@ -12,12 +12,40 @@ interface StatusBarProps {
   temperatureStatus: "normal" | "danger";
   lastCollectedAt: Date;
   pendingTasksCount: number;
-  onLogout: () => void;
+  onLogout: () => void | Promise<void>;
   isTagged: boolean;
   onHome?: () => void;
   hasTemperatureAlert?: boolean;
   onAlertClick?: () => void; // Added for modal opening
 }
+
+const resolveChatBase = () => {
+  const direct = import.meta.env.VITE_CHAT_ENDPOINT as string | undefined;
+  if (direct && direct.length > 0) {
+    return direct.replace(/\/chat\/?$/, "").replace(/\/+$/, "");
+  }
+
+  const base =
+    (import.meta.env.VITE_CHAT_BASE as string | undefined) ||
+    (import.meta.env.VITE_BACKEND_BASE as string | undefined) ||
+    "";
+
+  if (base) {
+    return base.replace(/\/+$/, "");
+  }
+
+  return "http://localhost:8000";
+};
+
+const buildChatResetUrl = (sessionId?: string) => {
+  const base = resolveChatBase();
+  if (!sessionId) {
+    return `${base}/chat/reset-memory`;
+  }
+  const url = new URL(`${base}/chat/reset-memory`);
+  url.searchParams.set("session_id", sessionId);
+  return url.toString();
+};
 
 export function StatusBar({
   manager,
@@ -46,8 +74,22 @@ export function StatusBar({
 
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    onLogout();
+  const handleLogout = async () => {
+    const sessionId = currentWorker?.id;
+    if (sessionId !== null && sessionId !== undefined) {
+      try {
+        await fetch(buildChatResetUrl(String(sessionId)), {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+          },
+        });
+      } catch (error) {
+        console.error("Failed to reset chat memory:", error);
+      }
+    }
+
+    await Promise.resolve(onLogout());
     navigate("/login", { replace: true });
   };
 

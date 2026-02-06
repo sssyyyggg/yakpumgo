@@ -773,13 +773,17 @@ export function HandoverChangeScreen() {
     });
   }, [screenState, userId, isTagged, sessionId, startSession, forceFinish, clearSession]);
 
-  // remaining adjust helpers
   const adjustRemainingQuick = useCallback((barcodeId: string, delta: number) => {
     setAuditItems((prev) =>
       prev.map((it) => {
         if (it.barcode_id !== barcodeId) return it;
-        const nextVal = clampPercent((it.remaining_value ?? 0) + delta);
-        return { ...it, remaining_value: nextVal };
+
+        const next = clampPercent(Number(it.remaining_value ?? 100) + delta);
+        return {
+          ...it,
+          remaining_value: next,
+          is_opened: next !== 100 ? true : (it.is_opened ?? false),
+        };
       })
     );
   }, []);
@@ -788,10 +792,17 @@ export function HandoverChangeScreen() {
     setAuditItems((prev) =>
       prev.map((it) => {
         if (it.barcode_id !== barcodeId) return it;
-        return { ...it, remaining_value: clampPercent(value) };
+
+        const next = clampPercent(value);
+        return {
+          ...it,
+          remaining_value: next,
+          is_opened: next !== 100 ? true : (it.is_opened ?? false),
+        };
       })
     );
   }, []);
+
 
   const upsertAuditItem = useCallback((res: HandoverScanValidateOut) => {
     const nextTotal = Number(res.total_count ?? 0);
@@ -1116,6 +1127,7 @@ export function HandoverChangeScreen() {
         remaining_percent: clampPercent(inboundRemaining[x.barcode_id] ?? 100),
         note: null as string | null,
         enabled: true,
+        is_opened: clampPercent(inboundRemaining[x.barcode_id] ?? 100) !== 100,
       }));
 
     const adjustOutboundNow = outboundCards

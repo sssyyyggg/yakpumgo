@@ -1,0 +1,10 @@
+services:
+  # 'services:' 아래에 스페이스 2칸 들여쓰기
+  frontend:
+    # 'frontend:' 아래에 스페이스 2칸 들여쓰기
+    build:
+      context: ./frontend
+    # 'frontend:' 아래에 스페이스 2칸 들여쓰기 (build와 같은 레벨)
+    ports:
+      # 'ports:' 아래에 스페이스 2칸 들여쓰기 후 하이픈(-)
+      - "80:80"

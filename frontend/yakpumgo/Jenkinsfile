@@ -1,0 +1,57 @@
+pipeline {
+    agent any
+
+    environment {
+        DOCKER_IMAGE_NAME = "yakpumgo-frontend"
+        DOCKER_IMAGE_TAG = "latest" // 필요에 따라 변경 가능 (예: Git 커밋 SHA)
+        CONTAINER_NAME = "yakpumgo-frontend" // 컨테이너 이름 (Nginx Proxy Manager가 참조하는 이름과 동일하게)
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                // 깃허브에서 코드 가져오기 (젠킨스 설정에서 자동 처리되므로 생략 가능하나 명시적 확인용)
+                checkout scm
+            }
+        }
+        
+        stage('Build Docker Image') {
+            steps {
+                script {
+                sh '''
+                    rm -rf /tmp/yakpumgo_front_build
+                    mkdir -p /tmp/yakpumgo_front_build
+                    cp -R yakpumgo/frontend/* /tmp/yakpumgo_front_build/
+                '''
+                withCredentials([file(credentialsId: 'front_env', variable: 'ENV_FILE')]) {
+                    sh '''
+                    cp "$ENV_FILE" /tmp/yakpumgo_front_build/.env.production
+                    '''
+                }
+                sh "docker build -t ${env.DOCKER_IMAGE_NAME}:${env.DOCKER_IMAGE_TAG} /tmp/yakpumgo_front_build"
+                }
+            }
+        }
+        
+        stage('Deploy') {
+            steps {
+                script {
+                    // 1. 기존에 실행 중인 컨테이너가 있으면 삭제 (|| true로 에러 무시)
+                    sh "docker rm -f ${env.CONTAINER_NAME} || true"
+                    
+                    // 2. 새 컨테이너 실행
+                    // --name: 컨테이너 이름 (NPM이 이걸로 찾아감)
+                    // --network npm: NPM과 같은 네트워크 사용 (중요!)
+                    // --restart always: 서버 재부팅 시 자동 실행
+                    sh '''
+                        docker run -d \
+                        --name ''' + "${env.CONTAINER_NAME}" + ''' \
+                        --network npm \
+                        --restart always \
+                        ''' + "${env.DOCKER_IMAGE_NAME}:${env.DOCKER_IMAGE_TAG}" + '''
+                    '''
+                }
+            }
+        }
+    }
+}

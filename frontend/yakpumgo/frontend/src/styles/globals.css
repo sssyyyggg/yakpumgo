@@ -1,0 +1,198 @@
+@import "tailwindcss";
+
+/* macOS-inspired soft UI system (pastel, high legibility) */
+@theme {
+  /* macOS 3-color (base) */
+  --color-macos-red: #d93a3a;
+  --color-macos-yellow: #d89a2b;
+  --color-macos-green: #2e9a5f;
+  --color-macos-blue: #5a7ccf;
+  /* Neutrals */
+  --color-macos-white: #f5f5f5;
+  --color-macos-light-silver: #e1dfe1;
+  --color-macos-argent: #c0bfc0;
+
+  /* Pastel tints for backgrounds/borders */
+  --color-carbon-red-10: #ffe9e9;
+  --color-carbon-red-40: #f2b4b4;
+  --color-carbon-red-60: #d93a3a;
+
+  --color-carbon-orange-10: #fff3e0;
+  --color-carbon-orange-40: #f3d3a0;
+  --color-carbon-orange-50: #d89a2b;
+
+  --color-carbon-green-10: #e7f6ef;
+  --color-carbon-green-40: #bfe3d2;
+  --color-carbon-green-60: #2e9a5f;
+
+  --color-carbon-blue-10: #eef2fb;
+  --color-carbon-blue-40: #cfd9f0;
+  --color-carbon-blue-60: #5a7ccf;
+
+  /* Map emphasis tokens to macOS colors */
+  --color-safety-blue: #5a7ccf;
+  --color-safety-red: #d93a3a;
+  --color-safety-green: #2e9a5f;
+  --color-safety-yellow: #d89a2b;
+  --color-safety-white: #f5f5f5;
+  --color-safety-black: #111111;
+
+  --color-primary: #5a7ccf;
+  --color-primary-foreground: #ffffff;
+  --color-destructive: #d93a3a;
+  --color-destructive-foreground: #ffffff;
+  --color-success: #2e9a5f;
+  --color-warning: #d89a2b;
+}
+
+:root {
+  --mac-radius: 22px;
+  --mac-bg: #f4f6f9;
+  --mac-bg-2: #eceff4;
+  --mac-surface: rgba(255, 255, 255, 0.96);
+  --mac-panel: rgba(255, 255, 255, 0.92);
+  --mac-glass: rgba(255, 255, 255, 0.82);
+  --mac-border: rgba(15, 23, 42, 0.12);
+  --mac-shadow: 0 14px 28px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --mac-text: #0f172a;
+  --mac-muted: #475569;
+  --mac-subtle: #94a3b8;
+  --mac-red: #d93a3a;
+  --mac-red-soft: #ffe9e9;
+  --mac-red-border: #f2b4b4;
+  --mac-yellow: #d89a2b;
+  --mac-yellow-soft: #fff3e0;
+  --mac-yellow-border: #f3d3a0;
+  --mac-green: #2e9a5f;
+  --mac-green-soft: #e7f6ef;
+  --mac-green-border: #bfe3d2;
+  --mac-blue: #5a7ccf;
+  --mac-blue-soft: #eef2fb;
+  --mac-blue-border: #cfd9f0;
+}
+
+body {
+  font-family: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "Noto Sans KR", "Apple SD Gothic Neo", "Helvetica Neue", Arial, sans-serif;
+  color: var(--mac-text);
+  background: linear-gradient(180deg, #f7f9fc 0%, var(--mac-bg) 45%, var(--mac-bg-2) 100%);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* macOS-style surfaces */
+.mac-card {
+  background: var(--mac-surface);
+  border: 1px solid var(--mac-border);
+  border-radius: var(--mac-radius);
+  box-shadow: var(--mac-shadow);
+}
+
+.mac-panel {
+  background: var(--mac-panel);
+  border: 1px solid var(--mac-border);
+  border-radius: var(--mac-radius);
+}
+
+.mac-glass {
+  background: var(--mac-glass);
+  border: 1px solid var(--mac-border);
+  border-radius: var(--mac-radius);
+  backdrop-filter: blur(10px) saturate(110%);
+  -webkit-backdrop-filter: blur(10px) saturate(110%);
+}
+
+/* macOS-style accents */
+.mac-accent-red { --mac-accent: var(--mac-red); --mac-accent-soft: var(--mac-red-soft); --mac-accent-border: var(--mac-red-border); }
+.mac-accent-yellow { --mac-accent: var(--mac-yellow); --mac-accent-soft: var(--mac-yellow-soft); --mac-accent-border: var(--mac-yellow-border); }
+.mac-accent-green { --mac-accent: var(--mac-green); --mac-accent-soft: var(--mac-green-soft); --mac-accent-border: var(--mac-green-border); }
+.mac-accent-blue { --mac-accent: var(--mac-blue); --mac-accent-soft: var(--mac-blue-soft); --mac-accent-border: var(--mac-blue-border); }
+
+.mac-accent-strip {
+  position: relative;
+  padding-left: 12px;
+}
+
+.mac-accent-strip::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--mac-accent, #5b8cff);
+  opacity: 0.9;
+}
+
+.mac-tint-red { background: var(--mac-red-soft); }
+.mac-tint-yellow { background: var(--mac-yellow-soft); }
+.mac-tint-green { background: var(--mac-green-soft); }
+.mac-tint-blue { background: var(--mac-blue-soft); }
+.mac-border-red { border-color: var(--mac-red-border); }
+.mac-border-yellow { border-color: var(--mac-yellow-border); }
+.mac-border-green { border-color: var(--mac-green-border); }
+.mac-border-blue { border-color: var(--mac-blue-border); }
+.mac-text-red { color: var(--mac-red); }
+.mac-text-yellow { color: #7a4b00; }
+.mac-text-green { color: var(--mac-green); }
+.mac-text-blue { color: var(--mac-blue); }
+
+/* Softer title accents (lower saturation/brightness, high legibility) */
+.mac-title-red { color: #a23a3a; }
+.mac-title-yellow { color: #6b4a10; }
+.mac-title-green { color: #2a6f52; }
+.mac-title-blue { color: #445f97; }
+
+/* Solid fills for icons/badges/buttons */
+.mac-solid-red { background: var(--mac-red); color: #ffffff; }
+.mac-solid-yellow { background: var(--mac-yellow); color: #4b3a00; }
+.mac-solid-green { background: var(--mac-green); color: #ffffff; }
+.mac-solid-blue { background: var(--mac-blue); color: #ffffff; }
+
+/* macOS-style buttons */
+.mac-button {
+  border-radius: 14px;
+  border: 1px solid var(--mac-border);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+.mac-button-primary { background: var(--mac-blue); color: #ffffff; }
+.mac-button-danger { background: var(--mac-red); color: #ffffff; }
+.mac-button-success { background: var(--mac-green); color: #ffffff; }
+.mac-button-warning { background: var(--mac-yellow); color: #4b3a00; }
+
+/* Focus helper (touch-friendly) */
+.focus-mac-border-blue:focus {
+  border-color: var(--mac-blue);
+  box-shadow: 0 0 0 3px rgba(91, 140, 255, 0.18);
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden; /* 전체 스크롤 방지 */
+}
+
+/* #root를 Flex 컨테이너로 만들어 자식들이 높이를 100% 쓸 수 있게 함 */
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes pulse-custom {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.animate-pulse-custom {
+  animation: pulse-custom 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}

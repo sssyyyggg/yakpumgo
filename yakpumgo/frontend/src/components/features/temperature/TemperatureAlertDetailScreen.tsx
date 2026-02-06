@@ -21,6 +21,7 @@ import {
   type ActionType,
   type ActionStatus,
 } from "@/api/temperatureAction";
+import { formatDateToYyyyMmDd } from "@/components/common/ui/utils";
 
 type AlertLevel = "warning" | "danger";
 type ScreenState = "input" | "summary";
@@ -153,7 +154,7 @@ export function TemperatureAlertDetailScreen() {
       level,
       currentTemp: startTemp,
       threshold: eventType === "TEMP_HIGH" ? 8 : 2,
-      startTime: startAt.toLocaleString("ko-KR"),
+      startTime: formatDateToYyyyMmDd(startAt),
       duration: formatDuration(durationSec),
     };
   }, [detailQuery.data]);

@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
 import { useAuth } from "@/providers/AuthProvider";
+import { formatDateToYyyyMmDd } from "@/components/common/ui/utils";
 
 type EventType = "TEMP_HIGH" | "TEMP_LOW";
 type AlertStatus = "ONGOING" | "CONFIRMED" | "RESOLVED";
@@ -185,7 +186,7 @@ export function TemperatureAlertModal() {
                           <div>
                             <div className="text-xs text-gray-500">발생 시각</div>
                             <div className="font-semibold">
-                              {new Date(alert.start_recorded_at).toLocaleString("ko-KR")}
+                              {formatDateToYyyyMmDd(alert.start_recorded_at)}
                             </div>
                           </div>
                         </div>

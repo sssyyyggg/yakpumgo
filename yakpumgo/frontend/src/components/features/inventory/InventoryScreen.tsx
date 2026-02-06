@@ -42,6 +42,226 @@ const formatNumber = (value?: number | null) => {
   return value.toLocaleString("en-US");
 };
 
+
+const HANGUL_L_TABLE = ["?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?"];
+const HANGUL_V_TABLE = ["?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?"];
+const HANGUL_T_TABLE = ["", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?", "?"];
+
+const HANGUL_L_INDEX = new Map(HANGUL_L_TABLE.map((value, index) => [value, index] as const));
+const HANGUL_V_INDEX = new Map(HANGUL_V_TABLE.map((value, index) => [value, index] as const));
+const HANGUL_T_INDEX = new Map(HANGUL_T_TABLE.map((value, index) => [value, index] as const));
+
+const V_COMBINE: Record<string, string> = {
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+};
+
+const V_SPLIT: Record<string, string> = {
+  "?": "?",
+  "?": "?",
+  "?": "?",
+  "?": "?",
+  "?": "?",
+  "?": "?",
+  "?": "?",
+  "?": "?",
+  "?": "?",
+  "?": "?",
+  "?": "?",
+};
+
+const T_COMBINE: Record<string, string> = {
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+};
+
+const T_SPLIT: Record<string, [string, string]> = {
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+  "?": ["?", "?"],
+};
+
+const L_DOUBLE: Record<string, string> = {
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+  "??": "?",
+};
+
+const isHangulSyllable = (char: string) => {
+  if (!char) return false;
+  const code = char.charCodeAt(0);
+  return code >= 0xac00 && code <= 0xd7a3;
+};
+
+const composeSyllable = (l: string, v: string, t: string = "") => {
+  const lIndex = HANGUL_L_INDEX.get(l);
+  const vIndex = HANGUL_V_INDEX.get(v);
+  const tIndex = HANGUL_T_INDEX.get(t ?? "");
+  if (lIndex === undefined || vIndex === undefined || tIndex === undefined) return l + v + (t ?? "");
+  const code = 0xac00 + (lIndex * 21 + vIndex) * 28 + tIndex;
+  return String.fromCharCode(code);
+};
+
+const decomposeSyllable = (char: string) => {
+  const code = char.charCodeAt(0) - 0xac00;
+  const lIndex = Math.floor(code / (21 * 28));
+  const vIndex = Math.floor((code % (21 * 28)) / 28);
+  const tIndex = code % 28;
+  return {
+    l: HANGUL_L_TABLE[lIndex],
+    v: HANGUL_V_TABLE[vIndex],
+    t: HANGUL_T_TABLE[tIndex],
+  };
+};
+
+const applyHangulInput = (prev: string, input: string) => {
+  if (!input) return prev;
+  const last = prev.slice(-1);
+  const isConsonant = HANGUL_L_INDEX.has(input) || HANGUL_T_INDEX.has(input);
+  const isVowel = HANGUL_V_INDEX.has(input);
+
+  if (!isConsonant && !isVowel) {
+    return prev + input;
+  }
+
+  const replaceLast = (next: string) => prev.slice(0, -1) + next;
+
+  if (isConsonant) {
+    if (!last) return prev + input;
+
+    if (isHangulSyllable(last)) {
+      const { l, v, t } = decomposeSyllable(last);
+      if (!t) {
+        if (HANGUL_T_INDEX.has(input)) {
+          return replaceLast(composeSyllable(l, v, input));
+        }
+      } else {
+        const combined = T_COMBINE[`${t}${input}`];
+        if (combined) {
+          return replaceLast(composeSyllable(l, v, combined));
+        }
+      }
+      return prev + input;
+    }
+
+    if (HANGUL_L_INDEX.has(last)) {
+      const combined = L_DOUBLE[`${last}${input}`];
+      if (combined) {
+        return replaceLast(combined);
+      }
+    }
+
+    return prev + input;
+  }
+
+  if (!last) return prev + composeSyllable("?", input);
+
+  if (isHangulSyllable(last)) {
+    const { l, v, t } = decomposeSyllable(last);
+    if (!t) {
+      const combinedVowel = V_COMBINE[`${v}${input}`];
+      if (combinedVowel) {
+        return replaceLast(composeSyllable(l, combinedVowel));
+      }
+      return prev + composeSyllable("?", input);
+    }
+
+    if (t) {
+      const split = T_SPLIT[t];
+      if (split) {
+        const [first, second] = split;
+        const left = composeSyllable(l, v, first);
+        const right = composeSyllable(second, input);
+        return prev.slice(0, -1) + left + right;
+      }
+      const left = composeSyllable(l, v, "");
+      const right = composeSyllable(t, input);
+      return prev.slice(0, -1) + left + right;
+    }
+  }
+
+  if (HANGUL_L_INDEX.has(last)) {
+    return replaceLast(composeSyllable(last, input));
+  }
+
+  if (HANGUL_V_INDEX.has(last)) {
+    const combined = V_COMBINE[`${last}${input}`];
+    if (combined) return replaceLast(combined);
+  }
+
+  return prev + composeSyllable("?", input);
+};
+
+const applyHangulBackspace = (prev: string) => {
+  if (!prev) return prev;
+  const last = prev.slice(-1);
+
+  if (isHangulSyllable(last)) {
+    const { l, v, t } = decomposeSyllable(last);
+    if (t) {
+      return prev.slice(0, -1) + composeSyllable(l, v);
+    }
+    const simplifiedVowel = V_SPLIT[v];
+    if (simplifiedVowel) {
+      return prev.slice(0, -1) + composeSyllable(l, simplifiedVowel);
+    }
+    return prev.slice(0, -1) + l;
+  }
+
+  if (HANGUL_V_INDEX.has(last)) {
+    const simplifiedVowel = V_SPLIT[last];
+    if (simplifiedVowel) {
+      return prev.slice(0, -1) + simplifiedVowel;
+    }
+    return prev.slice(0, -1);
+  }
+
+  return prev.slice(0, -1);
+};
+
+const KEYBOARD_LAYOUTS = {
+  en: [
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+    ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+    ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+    ["z", "x", "c", "v", "b", "n", "m"],
+  ],
+  kr: [
+    ["?", "?", "?", "?", "?", "?", "?", "?", "?", "?"],
+    ["?", "?", "?", "?", "?", "?", "?", "?", "?"],
+    ["?", "?", "?", "?", "?", "?", "?"],
+    ["?", "?", "?", "?", "?"],
+  ],
+} as const;
+
 export function InventoryScreen() {
   const navigate = useNavigate();
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -49,6 +269,8 @@ export function InventoryScreen() {
 
   const [searchValue, setSearchValue] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [keyboardMode, setKeyboardMode] = useState<"en" | "kr">("en");
   const [filters, setFilters] = useState<Record<FilterKey, boolean>>({
     disposalPending: false,
     narcotic: false,
@@ -119,6 +341,22 @@ export function InventoryScreen() {
     listRef.current?.scrollTo({ top: 0 });
   };
 
+  const keyboardRows = KEYBOARD_LAYOUTS[keyboardMode];
+
+  const handleKeyboardInput = (value: string) => {
+    setSearchValue((prev) => {
+      if (keyboardMode === "kr") return applyHangulInput(prev, value);
+      return `${prev}${value}`;
+    });
+  };
+
+  const handleKeyboardBackspace = () => {
+    setSearchValue((prev) => {
+      if (keyboardMode === "kr") return applyHangulBackspace(prev);
+      return prev.slice(0, -1);
+    });
+  };
+
   const toggleFilter = (key: FilterKey) => {
     setFilters((prev) => ({ ...prev, [key]: !prev[key] }));
     setResetToken((prev) => prev + 1);
@@ -161,7 +399,9 @@ export function InventoryScreen() {
             <div className="flex-1 min-w-[220px]">
               <input
                 value={searchValue}
-                onChange={(e) => setSearchValue(e.target.value)}
+                readOnly
+                inputMode="none"
+                onClick={() => setIsKeyboardOpen(true)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleApply();
                 }}
@@ -191,6 +431,73 @@ export function InventoryScreen() {
               </button>
             </div>
           </div>
+          {isKeyboardOpen && (
+            <div className="border-2 border-gray-200 rounded-lg p-3 bg-gray-50">
+              <div className="space-y-2">
+                {keyboardRows.map((row) => (
+                  <div key={row.join("")} className="flex flex-wrap gap-2">
+                    {row.map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => handleKeyboardInput(key)}
+                        className="min-w-[44px] px-3 py-2 bg-white border-2 border-gray-300 rounded-md font-semibold"
+                      >
+                        {keyboardMode === "en" ? key.toUpperCase() : key}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setKeyboardMode((prev) => (prev === "en" ? "kr" : "en"))}
+                    className="min-w-[90px] px-3 py-2 bg-white border-2 border-gray-300 rounded-md font-semibold"
+                  >
+                    {keyboardMode === "en" ? "?" : "?"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleKeyboardInput(" " )}
+                    className="flex-1 min-w-[140px] px-3 py-2 bg-white border-2 border-gray-300 rounded-md font-semibold"
+                  >
+                    SPACE
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleKeyboardBackspace}
+                    className="min-w-[90px] px-3 py-2 bg-white border-2 border-gray-300 rounded-md font-semibold"
+                  >
+                    BACK
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchValue("")}
+                    className="min-w-[90px] px-3 py-2 bg-white border-2 border-gray-300 rounded-md font-semibold"
+                  >
+                    CLEAR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleApply();
+                      setIsKeyboardOpen(false);
+                    }}
+                    className="min-w-[90px] px-3 py-2 mac-solid-blue text-white rounded-md font-semibold"
+                  >
+                    ??
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsKeyboardOpen(false)}
+                    className="min-w-[90px] px-3 py-2 bg-gray-200 text-gray-700 rounded-md font-semibold"
+                  >
+                    ??
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <button
               onClick={() => toggleFilter("disposalPending")}

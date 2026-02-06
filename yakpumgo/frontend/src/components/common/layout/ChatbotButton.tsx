@@ -240,7 +240,7 @@ export function ChatbotButton() {
     <>
       <motion.button
         onClick={() => setIsOpen((prev) => !prev)}
-        className="fixed bottom-6 right-6 p-4 bg-blue-600 text-white rounded-full shadow-lg hover:bg-blue-700 z-50"
+        className="fixed bottom-6 right-6 p-4 mac-solid-blue text-white rounded-full shadow-lg  z-50"
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.96 }}
       >
@@ -256,7 +256,7 @@ export function ChatbotButton() {
             transition={{ duration: 0.18 }}
             className="fixed bottom-24 right-6 w-96 h-[520px] bg-white rounded-lg shadow-2xl border-2 border-gray-300 z-50 flex flex-col"
           >
-            <div className="bg-blue-600 text-white p-4 rounded-t-lg">
+            <div className="mac-solid-blue text-white p-4 rounded-t-lg">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <Volume2 className="w-6 h-6" />
@@ -269,7 +269,7 @@ export function ChatbotButton() {
                 </div>
                 <button
                   onClick={() => setIsOpen(false)}
-                  className="p-1 hover:bg-blue-700 rounded"
+                  className="p-1  rounded"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -285,16 +285,16 @@ export function ChatbotButton() {
                   }`}
                 >
                   {message.role !== "user" && (
-                    <div className="p-2 bg-blue-600 rounded-full flex-shrink-0">
+                    <div className="p-2 mac-solid-blue rounded-full flex-shrink-0">
                       <Mic className="w-4 h-4 text-white" />
                     </div>
                   )}
                   <div
                     className={`rounded-lg p-3 max-w-[80%] border-2 ${
                       message.role === "user"
-                        ? "bg-blue-100 border-blue-300 text-blue-900"
+                        ? "mac-tint-blue mac-border-blue text-blue-900"
                         : message.role === "system"
-                        ? "bg-yellow-50 border-yellow-200 text-yellow-800"
+                        ? "mac-tint-yellow mac-border-yellow text-yellow-800"
                         : "bg-white border-gray-200 text-gray-800"
                     }`}
                   >
@@ -321,8 +321,8 @@ export function ChatbotButton() {
                   disabled={isBusy}
                   className={`relative w-16 h-16 rounded-full flex items-center justify-center transition-all ${
                     isRecording
-                      ? "bg-red-600 hover:bg-red-700"
-                      : "bg-blue-600 hover:bg-blue-700"
+                      ? "mac-solid-red "
+                      : "mac-solid-blue "
                   } ${isBusy ? "opacity-60 cursor-not-allowed" : ""}`}
                   whileHover={{ scale: isBusy ? 1 : 1.04 }}
                   whileTap={{ scale: isBusy ? 1 : 0.96 }}
@@ -365,14 +365,14 @@ export function ChatbotButton() {
                     )}
                   </p>
                   {error && (
-                    <p className="text-xs text-red-600 mt-1">{error}</p>
+                    <p className="text-xs mac-text-red mt-1">{error}</p>
                   )}
                 </div>
 
                 {/* <button
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isBusy}
-                  className={`p-3 rounded-lg border-2 border-gray-300 text-gray-600 hover:bg-gray-100 ${
+                  className={`p-3 rounded-lg border-2 border-gray-300 text-gray-600  ${
                     isBusy ? "opacity-60 cursor-not-allowed" : ""
                   }`}
                 >

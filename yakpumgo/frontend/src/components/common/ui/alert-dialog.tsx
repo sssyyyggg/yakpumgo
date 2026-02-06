@@ -133,7 +133,7 @@ function AlertDialogAction({
       // 2. 만약 그래도 안 변한다면 bg-slate-900 등 직접 배경색 클래스를 추가합니다.
       className={cn(
         buttonVariants({ variant: "default" }), 
-        "bg-slate-900 text-white hover:bg-slate-800", // 검은색 배경 강제 적용
+        "bg-slate-900 text-white ", // 검은색 배경 강제 적용
         className
       )}
       {...props}

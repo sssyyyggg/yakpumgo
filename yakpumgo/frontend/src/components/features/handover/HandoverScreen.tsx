@@ -14,7 +14,6 @@ import {
   CheckCircle,
   Shield,
   ArrowLeft,
-  ChevronsRight,
   Clock,
 } from "lucide-react";
 
@@ -53,7 +52,9 @@ function UnitLabel(unit: string): string {
   return unit;
 }
 
-function sortInstancesByExpiryAsc(instances: HandoverInventoryInstance[]): HandoverInventoryInstance[] {
+function sortInstancesByExpiryAsc(
+  instances: HandoverInventoryInstance[]
+): HandoverInventoryInstance[] {
   return [...instances].sort((a, b) => {
     if (!a.expires_at && !b.expires_at) return 0;
     if (!a.expires_at) return 1; // 없는 건 뒤로
@@ -61,6 +62,29 @@ function sortInstancesByExpiryAsc(instances: HandoverInventoryInstance[]): Hando
     return new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime();
   });
 }
+
+function extractGtinFromBarcode(raw?: string | null): string | null {
+  if (!raw) return null;
+
+  const s = String(raw).trim();
+  if (!s) return null;
+
+  let m = s.match(/\(01\)\s*([0-9]{14})/);
+  if (m?.[1]) return m[1];
+
+  m = s.match(/(?:^|[^0-9])01([0-9]{14})/);
+  if (m?.[1]) return m[1];
+
+  const digits = s.replace(/\D/g, "");
+  const idx = digits.indexOf("01");
+  if (idx >= 0 && digits.length >= idx + 2 + 14) {
+    const gtin = digits.slice(idx + 2, idx + 2 + 14);
+    if (/^[0-9]{14}$/.test(gtin)) return gtin;
+  }
+
+  return null;
+}
+
 
 export function HandoverScreen() {
   const navigate = useNavigate();
@@ -70,7 +94,6 @@ export function HandoverScreen() {
   const [size, setSize] = useState(20);
 
   const [selectedHandoverId, setSelectedHandoverId] = useState<number | null>(null);
-
   const [expandedItemId, setExpandedItemId] = useState<number | null>(null);
 
   const listQuery = useQuery({
@@ -105,124 +128,121 @@ export function HandoverScreen() {
           setSelectedHandoverId(record.handover_id);
           setExpandedItemId(null);
         }}
-        className="w-full bg-white border-2 border-gray-200 rounded-lg p-3 flex flex-col h-52 hover:border-blue-400 hover:shadow-md transition-all text-left"
+        className="bg-white border-2 border-gray-200 rounded-lg p-3 shadow-sm transition-all text-left w-full"
       >
-        <div className="flex-1 min-h-0 flex flex-col">
-          {/* 상단 정보 */}
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <Calendar className="w-4 h-4 text-gray-500 shrink-0" />
-              <span className="font-bold text-lg">{date}</span>
-            </div>
+        {/* 상단: 제목/뱃지 */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-semibold text-sm line-clamp-2">
+              {record.from_user_name ?? "-"} → {record.to_user_name}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {date} · {time}
+            </p>
+          </div>
 
-            <div className="space-y-1 text-sm">
-              <div className="flex items-center gap-2">
-                <Clock className="w-3 h-3 text-gray-500 shrink-0" />
-                <span className="text-gray-600">시간:</span>
-                <span className="font-semibold">{time}</span>
-              </div>
+          {/* 상태 뱃지 영역 */}
+          <div className="flex flex-wrap gap-1 mt-2 max-h-10 overflow-hidden">
+            <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs font-bold rounded">
+              {shift}
+            </span>
+          </div>
+        </div>
 
-              <div className="flex items-center gap-2">
-                <User className="w-3 h-3 text-gray-500 shrink-0" />
-                <span className="text-gray-600">인계자:</span>
-                <span className="font-semibold truncate">{record.from_user_name ?? "-"}</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <User className="w-3 h-3 text-gray-500 shrink-0" />
-                <span className="text-gray-600">인수자:</span>
-                <span className="font-semibold truncate">{record.to_user_name}</span>
-              </div>
-            </div>
-
-            {/* 뱃지 */}
-            <div className="flex flex-wrap gap-1 mt-2 max-h-10 overflow-hidden">
-              <span className="px-1.5 py-0.5 bg-purple-100 text-purple-700 text-xs font-bold rounded">
-                {shift}
-              </span>
-
+        <div className="mt-2 h-[28px] flex items-start">
+          {(record.controlled_count > 0 || record.pending_count > 0) ? (
+            <div className="flex flex-wrap gap-1">
               {record.controlled_count > 0 && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                   <Shield className="w-2.5 h-2.5" />
                   향정 {record.controlled_count}건
                 </span>
               )}
-
-              {record.pending_count > 0 && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-600 text-white text-xs font-bold rounded">
-                  <AlertTriangle className="w-2.5 h-2.5" />
-                  미완료 {record.pending_count}건
-                </span>
-              )}
             </div>
-          </div>
-
-          <div className="mt-2">
-            <div className="bg-blue-50 rounded px-2 py-1 h-[44px]">
-              {record.memo_preview ? (
-                <p className="text-blue-700 text-xs font-semibold line-clamp-2 break-words leading-snug">
-                  {record.memo_preview}
-                </p>
-              ) : (
-                <p className="text-gray-400 text-xs leading-snug">메모 없음</p>
-              )}
-            </div>
-          </div>
+          ) : (
+            <span className="invisible text-xs">placeholder</span>
+          )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2 mt-2">
-          <CheckCircle className="w-4 h-4 text-green-600 shrink-0" />
-          <ChevronRight className="w-5 h-5 text-gray-400 shrink-0" />
+        {/* 본문: 메모 프리뷰 (InventoryScreen의 method badge 느낌 박스) */}
+        <div className="mt-2">
+          {record.memo_preview ? (
+            <div className="mac-tint-blue rounded-lg px-2 py-2">
+              <p className="mac-text-blue text-xs font-semibold line-clamp-2 break-words leading-snug">
+                {record.memo_preview}
+              </p>
+            </div>
+          ) : (
+            <div className="bg-gray-50 border border-gray-200 rounded-lg px-2 py-2">
+              <p className="text-gray-400 text-xs leading-snug">메모 없음</p>
+            </div>
+          )}
+        </div>
+
+        {/* 하단: 상태 + 화살표(재고 카드에는 없지만, 동일 톤으로 작게) */}
+        <div className="mt-3 flex items-center justify-end gap-2 text-xs text-gray-500">
+          {record.pending_count > 0 ? (
+            <>
+              <AlertTriangle className="w-4 h-4 text-yellow-600" />
+              <span className="font-semibold">확인 필요</span>
+            </>
+          ) : (
+            <>
+              <CheckCircle className="w-4 h-4 mac-text-green" />
+              <span className="font-semibold">완료</span>
+            </>
+          )}
+          <ChevronRight className="w-5 h-5 text-gray-300" />
         </div>
       </button>
     );
-
   };
+
 
   const renderInventoryItemCard = (item: HandoverInventoryItem) => {
     const firstInstance = item.instances?.[0] ?? null;
     const instanceCount = item.instances?.length ?? 0;
     const isSelected = expandedItemId === item.item_id;
 
+    const representativeBarcode = firstInstance?.barcode_id ?? "-";
+    const rawBarcode = firstInstance?.barcode_id ?? null;
+    const representativeGtin = extractGtinFromBarcode(rawBarcode) ?? "-";
+
     return (
       <button
         type="button"
         onClick={() => setExpandedItemId((prev) => (prev === item.item_id ? null : item.item_id))}
-        className={`w-full border-2 rounded-lg p-3 text-left shadow-sm transition-all ${
-          item.is_controlled ? "border-red-300 bg-red-50" : "border-gray-200 bg-white"
-        } ${isSelected ? "ring-2 ring-blue-400" : "hover:border-blue-300"}`}
+        className={`w-full border-2 rounded-lg p-4 text-left shadow-sm transition-all ${
+          item.is_controlled ? "mac-border-red mac-tint-red" : "border-gray-200 bg-white"
+        } ${isSelected ? "ring-2 ring-blue-400" : ""}`}
+        title={representativeBarcode !== "-" ? representativeBarcode : undefined}
       >
         <div className="flex items-start justify-between gap-2">
-          <h4 className="font-bold text-base leading-snug line-clamp-2">{item.item_name}</h4>
+          <div className="min-w-0">
+            <h4 className="font-bold text-base leading-snug line-clamp-2">{item.item_name}</h4>
+            <p className="text-xs text-gray-500 mt-1">
+              인스턴스 {instanceCount}건
+            </p>
+          </div>
+
           {item.is_controlled && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-600 text-white text-xs font-bold rounded shrink-0">
+            <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-[10px] font-bold rounded shrink-0">
               <Shield className="w-3 h-3" />
-              향정
+              특별관리
             </span>
           )}
         </div>
 
-        <div className="mt-2 text-sm text-gray-700 space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-gray-600 shrink-0">수량:</span>
-            <span className="font-semibold">
-              {item.quantity} ({UnitLabel(item.unit)})
+        <div className="mt-3 text-sm text-gray-700 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-gray-600 shrink-0 whitespace-nowrap">GTIN</span>
+            <span className="font-semibold min-w-0 truncate text-right" title={representativeGtin !== "-" ? representativeGtin : undefined}>
+              {representativeGtin}
             </span>
           </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-gray-600 shrink-0">인스턴스:</span>
-            <span className="font-semibold">{instanceCount}건</span>
-          </div>
-
-          {firstInstance?.barcode_id && (
-            <div className="text-gray-600 truncate">
-              바코드: <span className="font-semibold">{firstInstance.barcode_id}</span>
-            </div>
-          )}
         </div>
 
-        <div className="mt-3 text-xs font-semibold text-blue-700">
+        <div className="mt-3 text-xs font-semibold mac-text-blue">
           {isSelected ? "상세 닫기" : "상세 보기"}
         </div>
       </button>
@@ -245,7 +265,7 @@ export function HandoverScreen() {
             </div>
             <button
               onClick={() => setExpandedItemId(null)}
-              className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white hover:border-blue-400"
+              className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white"
             >
               닫기
             </button>
@@ -273,7 +293,6 @@ export function HandoverScreen() {
                   const expMs = exp ? exp.getTime() : null;
                   const isExpired = expMs !== null ? expMs < nowMs : false;
                   const isEmpty = ins.remaining_value === 0;
-
                   const openedAt = ins.opened_at ? new Date(ins.opened_at) : null;
 
                   return (
@@ -290,11 +309,11 @@ export function HandoverScreen() {
                       <td className="p-2 align-top whitespace-nowrap">
                         {exp ? (
                           <div className="flex items-center gap-2">
-                            <span className={`font-semibold ${isExpired ? "text-red-600" : ""}`}>
+                            <span className={`font-semibold ${isExpired ? "mac-text-red" : ""}`}>
                               {exp.toLocaleString("ko-KR")}
                             </span>
                             {isExpired && (
-                              <span className="inline-flex px-2 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                              <span className="inline-flex px-2 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                                 만료
                               </span>
                             )}
@@ -307,7 +326,7 @@ export function HandoverScreen() {
                       <td className="p-2 align-top whitespace-nowrap">
                         {ins.is_opened ? (
                           <div>
-                            <span className="inline-flex px-2 py-0.5 bg-yellow-100 text-yellow-800 text-xs font-bold rounded">
+                            <span className="inline-flex px-2 py-0.5 mac-tint-yellow text-yellow-800 text-xs font-bold rounded">
                               개봉
                             </span>
                             <div className="text-xs text-gray-600 mt-1">
@@ -315,17 +334,15 @@ export function HandoverScreen() {
                             </div>
                           </div>
                         ) : (
-                          <span className="inline-flex px-2 py-0.5 bg-green-100 text-green-800 text-xs font-bold rounded">
+                          <span className="inline-flex px-2 py-0.5 mac-tint-green text-green-800 text-xs font-bold rounded">
                             미개봉
                           </span>
                         )}
                       </td>
 
                       <td className="p-2 align-top whitespace-nowrap">
-                        <span className={`font-bold ${isEmpty ? "text-gray-400" : ""}`}>
-                          {ins.remaining_value}
-                        </span>{" "}
-                        <span className="text-gray-500">{UnitLabel(item.unit)}</span>
+                        <span className={`font-bold ${isEmpty ? "text-gray-400" : ""}`}>{ins.remaining_value}</span>{" "}
+                        <span className="text-gray-500">%</span>
                         {isEmpty && <div className="text-xs text-gray-500 mt-1">잔량 없음</div>}
                       </td>
 
@@ -357,7 +374,7 @@ export function HandoverScreen() {
         <div className="flex items-center gap-3">
           <button
             onClick={() => navigate(-1)}
-            className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
+            className="p-2 bg-white border-2 border-gray-300 rounded-lg transition-colors"
           >
             <ArrowLeft className="w-6 h-6 text-gray-700" />
           </button>
@@ -368,9 +385,7 @@ export function HandoverScreen() {
 
           <div>
             <h2 className="font-bold text-xl mb-1">인수인계</h2>
-            <p className="text-sm text-gray-600">
-              교대 근무 시 인수인계 기록을 조회합니다.
-            </p>
+            <p className="text-sm text-gray-600">교대 근무 시 인수인계 기록을 조회합니다.</p>
           </div>
         </div>
       </div>
@@ -409,7 +424,7 @@ export function HandoverScreen() {
                   <button
                     onClick={() => canPrev && setPage(page - 1)}
                     disabled={!canPrev || listQuery.isFetching}
-                    className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white disabled:opacity-50 disabled:cursor-not-allowed hover:border-blue-400"
+                    className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     이전
                   </button>
@@ -421,7 +436,7 @@ export function HandoverScreen() {
                   <button
                     onClick={() => canNext && setPage(page + 1)}
                     disabled={!canNext || listQuery.isFetching}
-                    className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white disabled:opacity-50 disabled:cursor-not-allowed hover:border-blue-400"
+                    className="px-3 py-1 border-2 border-gray-200 rounded-lg text-sm font-semibold bg-white disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     다음
                   </button>
@@ -430,7 +445,7 @@ export function HandoverScreen() {
             })()}
 
             {listQuery.isLoading && <span className="text-sm text-gray-500 ml-2">불러오는 중…</span>}
-            {listQuery.isError && <span className="text-sm text-red-600 ml-2">리스트 조회 실패</span>}
+            {listQuery.isError && <span className="text-sm mac-text-red ml-2">리스트 조회 실패</span>}
           </div>
         </div>
 
@@ -460,7 +475,7 @@ export function HandoverScreen() {
                   </div>
                 </div>
 
-                <button onClick={closeModal} className="p-2 hover:bg-gray-100 rounded">
+                <button onClick={closeModal} className="p-2 rounded">
                   <X className="w-6 h-6" />
                 </button>
               </div>
@@ -468,10 +483,8 @@ export function HandoverScreen() {
 
             {/* 모달 내용 */}
             <div className="p-6 space-y-6">
-              {detailQuery.isLoading && (
-                <div className="text-center text-gray-600">상세 정보를 불러오는 중…</div>
-              )}
-              {detailQuery.isError && <div className="text-center text-red-600">상세 조회 실패</div>}
+              {detailQuery.isLoading && <div className="text-center text-gray-600">상세 정보를 불러오는 중…</div>}
+              {detailQuery.isError && <div className="text-center mac-text-red">상세 조회 실패</div>}
 
               {selectedDetail && (
                 <>
@@ -495,12 +508,12 @@ export function HandoverScreen() {
 
                       <div className="flex items-center gap-2">
                         <span className="text-gray-600">향정</span>
-                        <span className="font-semibold text-red-600">{selectedDetail.controlled_count}개</span>
+                        <span className="font-semibold mac-text-red">{selectedDetail.controlled_count}개</span>
                       </div>
 
                       <div className="flex items-center gap-2">
                         <span className="text-gray-600">온도</span>
-                        <span className="font-semibold text-green-700">
+                        <span className="font-semibold mac-text-green">
                           {selectedDetail.temperature !== null && selectedDetail.temperature !== undefined
                             ? `${selectedDetail.temperature}°C`
                             : "-"}
@@ -509,26 +522,25 @@ export function HandoverScreen() {
 
                       <div className="flex items-center gap-2 ml-auto">
                         <span className="text-gray-600">상태</span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-800 text-xs font-bold rounded">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 mac-tint-green text-green-800 text-xs font-bold rounded">
                           완료
                         </span>
                       </div>
                     </div>
                   </div>
 
-
                   {/* 미완료 업무 및 특이사항/요약 */}
                   {(selectedDetail.pending_tasks?.length > 0) || selectedDetail.memo || selectedDetail.summary ? (
                     <div className="flex flex-wrap gap-4">
                       {selectedDetail.pending_tasks?.length > 0 && (
-                        <div className="flex-1 bg-orange-50 border-2 border-orange-300 rounded-lg p-4">
+                        <div className="flex-1 mac-tint-yellow border-2 mac-border-yellow rounded-lg p-4">
                           <div className="flex items-center gap-2 mb-3">
-                            <AlertTriangle className="w-5 h-5 text-orange-600" />
+                            <AlertTriangle className="w-5 h-5 mac-text-yellow" />
                             <h3 className="font-bold text-orange-800">미완료 업무</h3>
                           </div>
                           <ul className="space-y-2">
                             {selectedDetail.pending_tasks.map((task, index) => (
-                              <li key={index} className="flex items-start gap-2 text-sm text-orange-700">
+                              <li key={index} className="flex items-start gap-2 text-sm mac-text-yellow">
                                 <span className="mt-1">•</span>
                                 <span>{task}</span>
                               </li>
@@ -538,9 +550,9 @@ export function HandoverScreen() {
                       )}
 
                       {selectedDetail.memo && (
-                        <div className="flex-1 bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+                        <div className="flex-1 mac-tint-blue border-2 mac-border-blue rounded-lg p-4">
                           <h3 className="font-bold text-blue-800 mb-2">특이사항</h3>
-                          <p className="text-sm text-blue-700 whitespace-pre-wrap">{selectedDetail.memo}</p>
+                          <p className="text-sm mac-text-blue whitespace-pre-wrap">{selectedDetail.memo}</p>
                         </div>
                       )}
 
@@ -563,7 +575,8 @@ export function HandoverScreen() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-3">
+                    {/* ✅ 모달에서 카드 폭 확보 (대표 바코드 줄바꿈 방지에 도움) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                       {(selectedDetail.inventory_items ?? []).map((item) => renderInventoryItemCard(item))}
                     </div>
 
@@ -579,10 +592,7 @@ export function HandoverScreen() {
 
             {/* 모달 하단 */}
             <div className="p-6 border-t-2 border-gray-200 bg-gray-50">
-              <button
-                onClick={closeModal}
-                className="w-full px-6 py-3 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700"
-              >
+              <button onClick={closeModal} className="w-full px-6 py-3 mac-solid-blue text-white rounded-lg font-bold">
                 닫기
               </button>
             </div>

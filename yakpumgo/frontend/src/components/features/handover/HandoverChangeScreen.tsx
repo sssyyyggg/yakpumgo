@@ -101,7 +101,7 @@ function TabButton({
       className={`h-11 px-4 rounded-lg border font-extrabold text-sm transition-colors ${
         active
           ? "bg-purple-600 text-white border-purple-600 shadow"
-          : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+          : "bg-white text-gray-700 border-gray-300 "
       }`}
     >
       {label}
@@ -127,7 +127,7 @@ function ActionToggle({
       className={`w-full h-10 rounded-md border text-sm font-extrabold transition ${
         enabled
           ? "bg-emerald-600 text-white border-emerald-600"
-          : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+          : "bg-white text-gray-700 border-gray-200 "
       }`}
     >
       {enabled ? enabledText : disabledText}
@@ -160,8 +160,8 @@ function ScanStyleCard({
 }) {
   const remain = clampPercent(remainingPercent);
 
-  const borderTone = isExpired ? "border-red-400 bg-red-50" : "border-gray-200 bg-white";
-  const expireTone = isExpired ? "text-red-600" : "text-gray-900";
+  const borderTone = isExpired ? "mac-border-red mac-tint-red" : "border-gray-200 bg-white";
+  const expireTone = isExpired ? "mac-text-red" : "text-gray-900";
 
   return (
     <div className={`relative border-2 rounded-lg p-3 shadow-md transition-all min-h-[10.5rem] ${borderTone}`}>
@@ -186,7 +186,7 @@ function ScanStyleCard({
 
           <div className="text-right shrink-0">
             <div className="text-[11px] text-gray-500">잔량</div>
-            <div className="text-xl font-extrabold text-blue-600">{remain}%</div>
+            <div className="text-xl font-extrabold mac-text-blue">{remain}%</div>
           </div>
         </div>
 
@@ -195,19 +195,19 @@ function ScanStyleCard({
         <div className="mt-2">
           <div className="flex flex-wrap gap-1">
             {isControlled ? (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                 <Shield className="w-2.5 h-2.5" />
                 향정
               </span>
             ) : null}
 
             {isExpired ? (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                 <XCircle className="w-2.5 h-2.5" />
                 경과
               </span>
             ) : isExpiring ? (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-600 text-white text-xs font-bold rounded">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-yellow text-xs font-bold rounded">
                 <AlertTriangle className="w-2.5 h-2.5" />
                 임박
               </span>
@@ -244,7 +244,7 @@ function RemainingControl({ barcodeId, value, onDelta, onPreset,}: {
           <button
             type="button"
             onClick={() => onDelta(barcodeId, -5)}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-[0.98] transition"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700  active:scale-[0.98] transition"
             aria-label="minus 5"
           >
             <Minus className="w-4 h-4" />
@@ -252,13 +252,13 @@ function RemainingControl({ barcodeId, value, onDelta, onPreset,}: {
 
           <div className="min-w-[56px] text-center">
             <div className="text-[11px] text-gray-500 leading-none">현재</div>
-            <div className="text-base font-extrabold text-blue-700 leading-tight">{remaining}%</div>
+            <div className="text-base font-extrabold mac-text-blue leading-tight">{remaining}%</div>
           </div>
 
           <button
             type="button"
             onClick={() => onDelta(barcodeId, +5)}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-[0.98] transition"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700  active:scale-[0.98] transition"
             aria-label="plus 5"
           >
             <Plus className="w-4 h-4" />
@@ -275,7 +275,7 @@ function RemainingControl({ barcodeId, value, onDelta, onPreset,}: {
               type="button"
               onClick={() => onPreset(barcodeId, v)}
               className={`h-9 rounded-md border text-xs font-extrabold transition ${
-                active ? "bg-blue-600 text-white border-blue-600 shadow-sm" : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                active ? "mac-solid-blue text-white mac-border-blue shadow-sm" : "bg-white text-gray-700 border-gray-200 "
               }`}
             >
               {v}%
@@ -1213,7 +1213,7 @@ export function HandoverChangeScreen() {
         <div
           key={item.barcode_id}
           className={`relative border-2 rounded-lg p-3 shadow-md transition-all min-h-[10.5rem] ${
-            isExpired_ ? "border-red-400 bg-red-50" : "border-gray-200 bg-white"
+            isExpired_ ? "mac-border-red mac-tint-red" : "border-gray-200 bg-white"
           }`}
         >
           <div className="h-full flex flex-col">
@@ -1226,7 +1226,7 @@ export function HandoverChangeScreen() {
 
                 <div className="text-right shrink-0">
                   <div className="text-[11px] text-gray-500">잔량</div>
-                  <div className="text-xl font-extrabold text-blue-600">{remaining}%</div>
+                  <div className="text-xl font-extrabold mac-text-blue">{remaining}%</div>
                 </div>
               </div>
 
@@ -1234,7 +1234,7 @@ export function HandoverChangeScreen() {
                 <div className="flex items-center gap-1">
                   <Calendar className="w-3 h-3 text-gray-500" />
                   <span className="text-gray-600">유효기한:</span>
-                  <span className={`font-semibold ${isExpired_ ? "text-red-600" : "text-gray-900"}`}>
+                  <span className={`font-semibold ${isExpired_ ? "mac-text-red" : "text-gray-900"}`}>
                     {fmtDateKR(item.expires_at ?? item.parsed_expires_at) ?? "-"}
                   </span>
                 </div>
@@ -1251,21 +1251,21 @@ export function HandoverChangeScreen() {
 
             <div className="mt-2 flex flex-wrap gap-1 pr-10">
               {item.is_controlled && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                   <Shield className="w-2.5 h-2.5" />
                   향정
                 </span>
               )}
 
               {isExpired_ && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded">
                   <XCircle className="w-2.5 h-2.5" />
                   경과
                 </span>
               )}
 
               {isNotFound && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-orange-600 text-white text-xs font-bold rounded">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-yellow text-xs font-bold rounded">
                   <CircleHelp className="w-2.5 h-2.5" />
                   미등록(입고후보)
                 </span>
@@ -1282,7 +1282,7 @@ export function HandoverChangeScreen() {
             <button
               type="button"
               onClick={() => removeAuditItem(item.barcode_id)}
-              className="absolute right-2 bottom-2 h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-red-600 active:scale-[0.98] transition"
+              className="absolute right-2 bottom-2 h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-600   active:scale-[0.98] transition"
               aria-label="remove scanned item"
               title="삭제"
             >
@@ -1304,7 +1304,7 @@ export function HandoverChangeScreen() {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => navigate(-1)}
-                className="p-2 bg-white border-2 border-gray-300 rounded-lg hover:bg-gray-100 hover:border-gray-400 transition-colors"
+                className="p-2 bg-white border-2 border-gray-300 rounded-lg   transition-colors"
               >
                 <ArrowLeft className="w-6 h-6 text-gray-700" />
               </button>
@@ -1326,7 +1326,7 @@ export function HandoverChangeScreen() {
                 <div className="space-y-4">
                   <div className="bg-white border border-gray-200 rounded-lg p-4">
                     <h3 className="font-bold text-base mb-2">현재 담당자 (인계자)</h3>
-                    <div className="inline-block px-3 py-2 bg-blue-100 border border-blue-300 rounded-md">
+                    <div className="inline-block px-3 py-2 mac-tint-blue border mac-border-blue rounded-md">
                       <span className="text-sm font-bold text-blue-800">{responsibleUser?.user_name ?? "담당자 없음"}</span>
                     </div>
                   </div>
@@ -1338,10 +1338,10 @@ export function HandoverChangeScreen() {
                         <button
                           key={reason}
                           onClick={() => setChangeReason(reason)}
-                          className={`px-4 py-3 rounded-md font-semibold text-sm border shadow-sm hover:shadow transition-all ${
+                          className={`px-4 py-3 rounded-md font-semibold text-sm border shadow-sm  transition-all ${
                             changeReason === reason
                               ? "bg-purple-600 text-white border-purple-600"
-                              : "bg-white text-gray-700 border-gray-200 hover:border-purple-300"
+                              : "bg-white text-gray-700 border-gray-200 "
                           }`}
                         >
                           {reason}
@@ -1350,12 +1350,12 @@ export function HandoverChangeScreen() {
                     </div>
                   </div>
 
-                  <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                  <div className="p-3 mac-tint-yellow border mac-border-yellow rounded-lg">
                     <div className="flex items-start gap-2">
-                      <AlertTriangle className="w-4 h-4 text-yellow-600 flex-shrink-0 mt-0.5" />
+                      <AlertTriangle className="w-4 h-4 mac-text-yellow flex-shrink-0 mt-0.5" />
                       <div>
                         <p className="font-bold text-yellow-800 text-sm mb-1">담당자 변경 절차</p>
-                        <ul className="text-xs text-yellow-700 list-disc list-inside space-y-1">
+                        <ul className="text-xs mac-text-yellow list-disc list-inside space-y-1">
                           <li>음성 메모 입력</li>
                           <li>전수조사 및 재고조정</li>
                           <li>요약 확인</li>
@@ -1387,9 +1387,9 @@ export function HandoverChangeScreen() {
                         <motion.div
                           animate={{ scale: [1, 1.06, 1] }}
                           transition={{ duration: 1, repeat: Infinity }}
-                          className="shrink-0 p-2 bg-red-100 rounded-full"
+                          className="shrink-0 p-2 mac-tint-red rounded-full"
                         >
-                          <Mic className="w-5 h-5 text-red-600" />
+                          <Mic className="w-5 h-5 mac-text-red" />
                         </motion.div>
                       ) : (
                         <div className="shrink-0 p-2 bg-gray-100 rounded-full">
@@ -1400,7 +1400,7 @@ export function HandoverChangeScreen() {
                       <div className="min-w-0">
                         {isRecording ? (
                           <>
-                            <p className="text-sm font-bold text-red-600 leading-none">녹음 중...</p>
+                            <p className="text-sm font-bold mac-text-red leading-none">녹음 중...</p>
                             <p className="text-sm font-semibold text-gray-800 leading-none">{formatTime(recordingTime)}</p>
                           </>
                         ) : (
@@ -1413,7 +1413,7 @@ export function HandoverChangeScreen() {
                       <button
                         onClick={handleStartRecording}
                         disabled={sttUploading}
-                        className="shrink-0 h-[52px] min-w-[120px] inline-flex items-center justify-center gap-2 px-4 bg-red-600 text-white rounded-md font-bold text-sm hover:bg-red-700 leading-none whitespace-nowrap disabled:bg-gray-300"
+                        className="shrink-0 h-[52px] min-w-[120px] inline-flex items-center justify-center gap-2 px-4 mac-solid-red text-white rounded-md font-bold text-sm  leading-none whitespace-nowrap disabled:bg-gray-300"
                       >
                         <Mic className="w-4 h-4" />
                         {sttUploading ? "변환 중..." : "녹음 시작"}
@@ -1421,7 +1421,7 @@ export function HandoverChangeScreen() {
                     ) : (
                       <button
                         onClick={handleStopRecording}
-                        className="shrink-0 h-[52px] min-w-[120px] inline-flex items-center justify-center gap-2 px-4 bg-gray-700 text-white rounded-md font-bold text-sm hover:bg-gray-800 leading-none whitespace-nowrap"
+                        className="shrink-0 h-[52px] min-w-[120px] inline-flex items-center justify-center gap-2 px-4 bg-gray-700 text-white rounded-md font-bold text-sm  leading-none whitespace-nowrap"
                       >
                         <MicOff className="w-4 h-4" />
                         {sttUploading ? "변환 중..." : "중지"}
@@ -1436,7 +1436,7 @@ export function HandoverChangeScreen() {
                     className="w-full flex-1 min-h-0 p-3 border border-gray-200 rounded-md text-sm resize-none"
                   />
 
-                  <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <div className="mt-3 p-3 mac-tint-blue border mac-border-blue rounded-lg">
                     <div className="text-xs text-blue-800">
                       <strong>안내:</strong> 특이사항/미완료 업무/주의사항 등을 입력하세요.
                     </div>
@@ -1450,7 +1450,7 @@ export function HandoverChangeScreen() {
             <button
               onClick={handleGoAudit}
               disabled={!canGoAudit}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base  disabled:bg-gray-300 disabled:cursor-not-allowed"
             >
               <Users className="w-5 h-5" /> 다음: 전수조사(스캔)
             </button>
@@ -1483,7 +1483,7 @@ export function HandoverChangeScreen() {
                   <div className="text-[11px] text-gray-600">등록</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-xl font-bold text-orange-600">{notFoundCount}</div>
+                  <div className="text-xl font-bold mac-text-yellow">{notFoundCount}</div>
                   <div className="text-[11px] text-gray-600">미등록</div>
                 </div>
                 <div className="text-center">
@@ -1540,7 +1540,7 @@ export function HandoverChangeScreen() {
                 if (auditItems.length > 0) setIsBackConfirmModalOpen(true);
                 else goPrevStep();
               }}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base "
             >
               <ArrowLeft className="w-5 h-5" />
               이전: 메모 입력
@@ -1549,7 +1549,7 @@ export function HandoverChangeScreen() {
             <button
               onClick={handleAuditToReconcile}
               disabled={reconcileLoading || auditItems.length === 0}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base  disabled:bg-gray-300 disabled:cursor-not-allowed"
             >
               <Wrench className="w-5 h-5" />
               다음: 재고조정 목록
@@ -1561,8 +1561,8 @@ export function HandoverChangeScreen() {
           <AlertDialogContent>
             <AlertDialogHeader>
               <div className="flex items-start gap-4">
-                <div className="flex-shrink-0 p-3 bg-red-100 rounded-full">
-                  <AlertTriangle className="w-6 h-6 text-red-600" />
+                <div className="flex-shrink-0 p-3 mac-tint-red rounded-full">
+                  <AlertTriangle className="w-6 h-6 mac-text-red" />
                 </div>
                 <div className="flex-1">
                   <AlertDialogTitle className="text-xl font-bold">업무를 중단하시겠습니까?</AlertDialogTitle>
@@ -1582,7 +1582,7 @@ export function HandoverChangeScreen() {
                   setIsBackConfirmModalOpen(false);
                   goPrevStep();
                 }}
-                className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800"
+                className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white "
               >
                 확인
               </AlertDialogAction>
@@ -1837,7 +1837,7 @@ export function HandoverChangeScreen() {
           <div className="mt-3 bg-white border-t border-gray-200 pt-3 grid grid-cols-2 gap-3">
             <button
               onClick={goPrevStep}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base "
             >
               <ArrowLeft className="w-5 h-5" />
               이전: 전수조사(스캔)
@@ -1845,7 +1845,7 @@ export function HandoverChangeScreen() {
 
             <button
               onClick={handleReconcileComplete}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700"
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base "
             >
               <ListChecks className="w-5 h-5" />
               다음: 요약 확인
@@ -1889,14 +1889,14 @@ export function HandoverChangeScreen() {
                   </span>
                 </span>
 
-                <span className="flex items-center gap-1 text-blue-700 font-bold">
+                <span className="flex items-center gap-1 mac-text-blue font-bold">
                   출고 {outboundSelected.length}
                   <span className="text-gray-400 font-normal">
                     / {outboundCards.length}
                   </span>
                 </span>
 
-                <span className="flex items-center gap-1 text-red-700 font-bold">
+                <span className="flex items-center gap-1 mac-text-red font-bold">
                   폐기 {disposalSelected.length}
                   <span className="text-gray-400 font-normal">
                     / {disposalCandidates.length}
@@ -1963,19 +1963,19 @@ export function HandoverChangeScreen() {
             </div>
           </div>
 
-          <div className="mt-3 bg-blue-50 border border-blue-300 rounded-lg p-3 flex items-start gap-3">
+          <div className="mt-3 mac-tint-blue border mac-border-blue rounded-lg p-3 flex items-start gap-3">
             <input
               type="checkbox"
               checked={summaryConfirmed}
               onChange={(e) => setSummaryConfirmed(e.target.checked)}
-              className="mt-0.5 h-5 w-5 rounded border-gray-400 text-blue-600 focus:ring-blue-500"
+              className="mt-0.5 h-5 w-5 rounded border-gray-400 mac-text-blue focus:ring-blue-500"
             />
 
             <div>
               <div className="font-bold text-blue-900 text-sm">
                 요약 로그 확인 완료
               </div>
-              <div className="text-xs text-blue-700">
+              <div className="text-xs mac-text-blue">
                 원인, 조치, 점검 항목을 모두 확인했습니다.
               </div>
             </div>
@@ -1984,7 +1984,7 @@ export function HandoverChangeScreen() {
           <div className="mt-3 bg-white border-t border-gray-200 pt-3 grid grid-cols-2 gap-3">
             <button
               onClick={goPrevStep}
-              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
+              className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base "
             >
               <ArrowLeft className="w-5 h-5" />
               이전: 재고조정
@@ -1995,7 +1995,7 @@ export function HandoverChangeScreen() {
               disabled={!summaryConfirmed}
               className={`w-full flex items-center justify-center gap-2 px-6 py-4 rounded-lg font-bold text-base
                 ${summaryConfirmed
-                  ? "bg-purple-600 text-white hover:bg-purple-700"
+                  ? "bg-purple-600 text-white "
                   : "bg-gray-300 text-gray-500 cursor-not-allowed"
                 }`}
             >
@@ -2032,7 +2032,7 @@ export function HandoverChangeScreen() {
                   <CreditCard className="w-14 h-14 mx-auto mb-3 text-purple-600 animate-pulse" />
                   <p className="text-xl font-bold mb-1">카드 인식 대기...</p>
                   <p className="text-gray-600 text-sm">RFID 카드를 태깅하고 있습니다</p>
-                  {lastError && <p className="mt-3 text-sm font-semibold text-red-600">{lastError}</p>}
+                  {lastError && <p className="mt-3 text-sm font-semibold mac-text-red">{lastError}</p>}
                 </div>
               </div>
             )}
@@ -2053,14 +2053,14 @@ export function HandoverChangeScreen() {
 
                     <div className="mb-4">
                       {isHandoverTagged ? (
-                        <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
-                          <div className="flex items-center gap-2 text-sm font-semibold text-green-700">
+                        <div className="p-3 mac-tint-green border mac-border-green rounded-lg">
+                          <div className="flex items-center gap-2 text-sm font-semibold mac-text-green">
                             <CheckCircle className="w-5 h-5" />
                             인계자 태깅 완료
                           </div>
                         </div>
                       ) : (
-                        <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                        <div className="p-3 mac-tint-yellow border mac-border-yellow rounded-lg">
                           <div className="flex items-center gap-2 text-sm font-semibold text-yellow-800">
                             <AlertTriangle className="w-5 h-5" />
                             인계자 태깅 대기
@@ -2070,24 +2070,24 @@ export function HandoverChangeScreen() {
                     </div>
 
                     {lastError && (
-                      <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 font-semibold">
+                      <div className="mb-4 p-3 mac-tint-red border mac-border-red rounded-lg text-sm mac-text-red font-semibold">
                         {lastError}
                       </div>
                     )}
 
-                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg mb-5">
+                    <div className="p-3 mac-tint-blue border mac-border-blue rounded-lg mb-5">
                       <h4 className="font-bold text-blue-800 text-sm mb-2">완료된 절차</h4>
-                      <div className="space-y-2 text-xs text-blue-700">
+                      <div className="space-y-2 text-xs mac-text-blue">
                         <div className="flex items-center gap-2">
-                          <CheckCircle className="w-4 h-4 text-green-600" />
+                          <CheckCircle className="w-4 h-4 mac-text-green" />
                           <span>메모 입력 완료</span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <CheckCircle className="w-4 h-4 text-green-600" />
+                          <CheckCircle className="w-4 h-4 mac-text-green" />
                           <span>전수조사 완료 ({auditItems.length}개 약품 스캔)</span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <CheckCircle className="w-4 h-4 text-green-600" />
+                          <CheckCircle className="w-4 h-4 mac-text-green" />
                           <span>세션 시작: {sessionId ? "OK" : "대기"}</span>
                         </div>
                       </div>
@@ -2096,7 +2096,7 @@ export function HandoverChangeScreen() {
                     <button
                       onClick={handleHandoverTag}
                       disabled={isTagging || isHandoverTagged}
-                      className="mt-auto w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700 disabled:bg-gray-300"
+                      className="mt-auto w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base  disabled:bg-gray-300"
                     >
                       <CreditCard className="w-6 h-6" />
                       {isHandoverTagged ? "인계자 태깅 완료" : "인계자 카드 태깅"}
@@ -2107,8 +2107,8 @@ export function HandoverChangeScreen() {
                 <div className="h-full overflow-y-auto pl-1">
                   <div className={`bg-white border border-gray-200 rounded-lg p-6 h-full flex flex-col ${canTakeover ? "" : "opacity-60"}`}>
                     <div className="text-center mb-5">
-                      <div className="inline-block p-3 bg-blue-100 rounded-lg mb-3">
-                        <Users className="w-12 h-12 text-blue-600" />
+                      <div className="inline-block p-3 mac-tint-blue rounded-lg mb-3">
+                        <Users className="w-12 h-12 mac-text-blue" />
                       </div>
                       <h3 className="text-xl font-bold mb-1">인수자 카드를 태깅하세요</h3>
                       <p className="text-gray-600 text-sm">인수인계 확정 및 신규 담당자 매핑을 위해 인수자의 RFID 카드를 태깅합니다</p>
@@ -2116,9 +2116,9 @@ export function HandoverChangeScreen() {
 
                     <div className="mb-4">
                       {canTakeover ? (
-                        <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                        <div className="p-3 mac-tint-blue border mac-border-blue rounded-lg">
                           <div className="flex items-center gap-2 text-sm font-semibold text-blue-800">
-                            <CheckCircle className="w-5 h-5 text-blue-600" />
+                            <CheckCircle className="w-5 h-5 mac-text-blue" />
                             인수자 태깅 대기
                           </div>
                         </div>
@@ -2141,7 +2141,7 @@ export function HandoverChangeScreen() {
                         </div>
                         <div>
                           <span className="text-gray-600">인수자:</span>
-                          <span className="font-semibold ml-1 text-blue-600">카드 태깅 시 매핑</span>
+                          <span className="font-semibold ml-1 mac-text-blue">카드 태깅 시 매핑</span>
                         </div>
                         <div>
                           <span className="text-gray-600">변경 사유:</span>
@@ -2157,7 +2157,7 @@ export function HandoverChangeScreen() {
                     <button
                       onClick={handleTakeoverTag}
                       disabled={isTagging || !canTakeover}
-                      className="mt-auto w-full flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-base hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+                      className="mt-auto w-full flex items-center justify-center gap-2 px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-base  disabled:bg-gray-300 disabled:cursor-not-allowed"
                     >
                       <CreditCard className="w-6 h-6" />
                       인수자 카드 태깅
@@ -2171,7 +2171,7 @@ export function HandoverChangeScreen() {
               <button
                 onClick={goPrevStep}
                 disabled={isTagging}
-                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50 disabled:opacity-60"
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base  disabled:opacity-60"
               >
                 <ArrowLeft className="w-5 h-5" />
                 이전: 요약 확인
@@ -2188,9 +2188,9 @@ export function HandoverChangeScreen() {
     <div className="w-full -mx-6">
       <div className="px-6">
         <div className="flex flex-col h-[calc(100vh-180px)]">
-          <div className="bg-green-50 border border-green-200 rounded-lg p-5 mb-4">
+          <div className="mac-tint-green border mac-border-green rounded-lg p-5 mb-4">
             <div className="flex items-center gap-3">
-              <CheckCircle className="w-9 h-9 text-green-600" />
+              <CheckCircle className="w-9 h-9 mac-text-green" />
               <div>
                 <h2 className="font-bold text-xl mb-0.5">담당자 변경 완료</h2>
                 <p className="text-gray-600 text-sm">인수인계가 완료되었습니다</p>
@@ -2201,7 +2201,7 @@ export function HandoverChangeScreen() {
           <div className="flex-1 overflow-y-auto">
             <div className="bg-white border border-gray-200 rounded-lg p-6 mb-4">
               <div className="text-center mb-5">
-                <CheckCircle className="w-14 h-14 mx-auto mb-3 text-green-600" />
+                <CheckCircle className="w-14 h-14 mx-auto mb-3 mac-text-green" />
                 <h3 className="text-xl font-bold mb-1">인수인계가 완료되었습니다</h3>
                 <p className="text-gray-600 text-sm">{newWorker?.name ?? toUser?.name ?? "인수자"}님이 담당자로 지정됩니다</p>
               </div>
@@ -2232,7 +2232,7 @@ export function HandoverChangeScreen() {
                   </div>
                   <div>
                     <span className="text-gray-600">향정:</span>
-                    <span className="font-semibold ml-1 text-red-600">{auditItems.filter((x) => x.is_controlled).length}개</span>
+                    <span className="font-semibold ml-1 mac-text-red">{auditItems.filter((x) => x.is_controlled).length}개</span>
                   </div>
                 </div>
 
@@ -2248,7 +2248,7 @@ export function HandoverChangeScreen() {
             <div className="grid grid-cols-2 gap-3">
               <button
                 onClick={goPrevStep}
-                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base hover:bg-gray-50"
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-white border border-gray-300 text-gray-700 rounded-lg font-bold text-base "
               >
                 <ArrowLeft className="w-5 h-5" />
                 이전
@@ -2256,7 +2256,7 @@ export function HandoverChangeScreen() {
 
               <button
                 onClick={handleFinish}
-                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base hover:bg-purple-700"
+                className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-purple-600 text-white rounded-lg font-bold text-base "
               >
                 완료 - 홈으로
               </button>
@@ -2312,13 +2312,13 @@ function RecentAlerts({ alerts, onClear }: { alerts: string[]; onClear: () => vo
   if (alerts.length === 0) return null;
 
   return (
-    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-3">
+    <div className="mac-tint-yellow border mac-border-yellow rounded-lg p-3 mb-3">
       <div className="flex items-center justify-between gap-3">
         <button className="flex items-center gap-2 text-sm font-semibold text-yellow-900" onClick={() => setOpen((v) => !v)}>
-          <AlertTriangle className="w-4 h-4 text-yellow-700" />
+          <AlertTriangle className="w-4 h-4 mac-text-yellow" />
           최근 알림 {alerts.length}건
         </button>
-        <button onClick={onClear} className="text-xs font-semibold text-yellow-800 hover:underline">
+        <button onClick={onClear} className="text-xs font-semibold text-yellow-800 ">
           모두 지우기
         </button>
       </div>

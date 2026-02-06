@@ -56,20 +56,20 @@ export function TemperatureAlertModal() {
     if (eventType === "TEMP_HIGH") {
       return {
         title: "고온",
-        bg: "bg-red-50",
-        border: "border-red-300",
+        bg: "mac-tint-red",
+        border: "mac-border-red",
         text: "text-red-800",
-        badge: "bg-red-600",
-        button: "bg-red-600 hover:bg-red-700",
+        badge: "mac-solid-red",
+        button: "mac-solid-red ",
       };
     }
     return {
       title: "저온",
-      bg: "bg-blue-50",
-      border: "border-blue-300",
+      bg: "mac-tint-blue",
+      border: "mac-border-blue",
       text: "text-blue-800",
-      badge: "bg-blue-600",
-      button: "bg-blue-600 hover:bg-blue-700",
+      badge: "mac-solid-blue",
+      button: "mac-solid-blue ",
     };
   };
 
@@ -89,7 +89,7 @@ export function TemperatureAlertModal() {
         border: "border-gray-300",
         text: "text-gray-800",
         badge: "bg-gray-700",
-        button: "bg-gray-700 hover:bg-gray-800",
+        button: "bg-gray-700 ",
       };
 
   return (
@@ -121,7 +121,7 @@ export function TemperatureAlertModal() {
               </div>
             </div>
 
-            <button onClick={close} className="p-2 rounded-lg hover:bg-black/5">
+            <button onClick={close} className="p-2 rounded-lg ">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -223,7 +223,7 @@ export function TemperatureAlertModal() {
           <div className="p-5 border-t border-gray-200 bg-white/60">
             <button
               onClick={close}
-              className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 font-bold"
+              className="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white  font-bold"
             >
               닫기
             </button>

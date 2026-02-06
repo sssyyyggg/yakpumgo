@@ -70,9 +70,9 @@ export function NarcoticLockerScreen() {
   if (screenState === 'permission-check') {
     return (
       <div className="flex flex-col h-[calc(100vh-180px)]">
-        <div className="bg-red-50 border-2 border-red-200 rounded-lg p-8 mb-6">
+        <div className="mac-tint-red border-2 mac-border-red rounded-lg p-8 mb-6">
           <div className="flex items-center gap-4">
-            <div className="p-3 bg-red-600 rounded-lg">
+            <div className="p-3 mac-solid-red rounded-lg">
               <Shield className="w-12 h-12 text-white" />
             </div>
             <div>
@@ -91,25 +91,25 @@ export function NarcoticLockerScreen() {
                   transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                   className="inline-block mb-4"
                 >
-                  <Shield className="w-20 h-20 text-blue-600" />
+                  <Shield className="w-20 h-20 mac-text-blue" />
                 </motion.div>
                 <p className="text-2xl font-bold mb-2">권한 확인 중...</p>
                 <p className="text-gray-600 text-lg">사용자 권한을 확인하고 있습니다</p>
               </>
             ) : hasPermission ? (
               <>
-                <CheckCircle className="w-20 h-20 mx-auto mb-4 text-green-600" />
-                <p className="text-2xl font-bold mb-2 text-green-600">권한 확인 완료</p>
+                <CheckCircle className="w-20 h-20 mx-auto mb-4 mac-text-green" />
+                <p className="text-2xl font-bold mb-2 mac-text-green">권한 확인 완료</p>
                 <p className="text-gray-600 text-lg">향정 락커 접근이 허용되었습니다</p>
               </>
             ) : (
               <>
-                <AlertTriangle className="w-20 h-20 mx-auto mb-4 text-red-600" />
-                <p className="text-2xl font-bold mb-2 text-red-600">접근 권한 없음</p>
+                <AlertTriangle className="w-20 h-20 mx-auto mb-4 mac-text-red" />
+                <p className="text-2xl font-bold mb-2 mac-text-red">접근 권한 없음</p>
                 <p className="text-gray-600 text-lg mb-6">향정 락커 접근 권한이 없습니다</p>
                 <button
                   onClick={() => navigate('/')}
-                  className="px-6 py-3 bg-gray-600 text-white rounded-lg font-bold hover:bg-gray-700"
+                  className="px-6 py-3 bg-gray-600 text-white rounded-lg font-bold "
                 >
                   돌아가기
                 </button>
@@ -129,16 +129,16 @@ export function NarcoticLockerScreen() {
         {isTagging && (
           <div className="fixed inset-0 bg-white bg-opacity-95 flex items-center justify-center z-50">
             <div className="text-center">
-              <CreditCard className="w-20 h-20 mx-auto mb-4 text-blue-600 animate-pulse" />
+              <CreditCard className="w-20 h-20 mx-auto mb-4 mac-text-blue animate-pulse" />
               <p className="text-2xl font-bold mb-2">카드 인식 중...</p>
               <p className="text-gray-600 text-lg">RFID 카드를 태깅하고 있습니다</p>
             </div>
           </div>
         )}
 
-        <div className="bg-red-50 border-2 border-red-200 rounded-lg p-8 mb-6">
+        <div className="mac-tint-red border-2 mac-border-red rounded-lg p-8 mb-6">
           <div className="flex items-center gap-4">
-            <div className="p-3 bg-red-600 rounded-lg">
+            <div className="p-3 mac-solid-red rounded-lg">
               <Shield className="w-12 h-12 text-white" />
             </div>
             <div>
@@ -152,8 +152,8 @@ export function NarcoticLockerScreen() {
           <div className="max-w-2xl w-full">
             <div className="bg-white border-2 border-gray-300 rounded-lg p-8 mb-6">
               <div className="text-center mb-6">
-                <div className="inline-block p-4 bg-red-100 rounded-lg mb-4">
-                  <Lock className="w-16 h-16 text-red-600" />
+                <div className="inline-block p-4 mac-tint-red rounded-lg mb-4">
+                  <Lock className="w-16 h-16 mac-text-red" />
                 </div>
                 <h3 className="text-2xl font-bold mb-2">락커 잠김</h3>
                 <p className="text-gray-600">
@@ -161,12 +161,12 @@ export function NarcoticLockerScreen() {
                 </p>
               </div>
 
-              <div className="p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg mb-6">
+              <div className="p-4 mac-tint-yellow border-2 mac-border-yellow rounded-lg mb-6">
                 <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-5 h-5 mac-text-yellow flex-shrink-0 mt-0.5" />
                   <div>
                     <p className="font-bold text-yellow-800 mb-1">중요 안내</p>
-                    <ul className="text-sm text-yellow-700 list-disc list-inside space-y-1">
+                    <ul className="text-sm mac-text-yellow list-disc list-inside space-y-1">
                       <li>향정신성의약품은 별도 보관이 법적으로 의무화되어 있습니다</li>
                       <li>락커 접근 기록은 모두 저장되며 추적 가능합니다</li>
                       <li>작업 완료 후 락커를 반드시 닫아주세요</li>
@@ -178,14 +178,14 @@ export function NarcoticLockerScreen() {
               <button
                 onClick={handleCardTag}
                 disabled={isTagging}
-                className="w-full flex items-center justify-center gap-3 px-8 py-5 bg-red-600 text-white rounded-lg font-bold text-xl hover:bg-red-700 disabled:bg-gray-300"
+                className="w-full flex items-center justify-center gap-3 px-8 py-5 mac-solid-red text-white rounded-lg font-bold text-xl  disabled:bg-gray-300"
               >
                 <CreditCard className="w-8 h-8" />
                 카드 태깅하고 락커 열기
               </button>
             </div>
 
-            <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+            <div className="p-4 mac-tint-blue border-2 mac-border-blue rounded-lg">
               <div className="text-sm text-blue-800">
                 <strong>접근 정보:</strong>
                 <br />
@@ -202,10 +202,10 @@ export function NarcoticLockerScreen() {
   if (screenState === 'opened') {
     return (
       <div className="flex flex-col h-[calc(100vh-180px)]">
-        <div className="bg-green-50 border-2 border-green-300 rounded-lg p-8 mb-6">
+        <div className="mac-tint-green border-2 mac-border-green rounded-lg p-8 mb-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div className="p-3 bg-green-600 rounded-lg">
+              <div className="p-3 mac-solid-green rounded-lg">
                 <Unlock className="w-12 h-12 text-white" />
               </div>
               <div>
@@ -218,7 +218,7 @@ export function NarcoticLockerScreen() {
                 <Clock className="w-5 h-5" />
                 <span className="text-sm">경과 시간</span>
               </div>
-              <div className="text-4xl font-bold text-green-600">
+              <div className="text-4xl font-bold mac-text-green">
                 {formatTime(elapsedTime)}
               </div>
             </div>
@@ -227,20 +227,20 @@ export function NarcoticLockerScreen() {
 
         <div className="flex-1 flex items-center justify-center">
           <div className="max-w-2xl w-full">
-            <div className="bg-white border-2 border-green-300 rounded-lg p-8 mb-6">
+            <div className="bg-white border-2 mac-border-green rounded-lg p-8 mb-6">
               <div className="text-center mb-6">
                 <motion.div
                   animate={{ scale: [1, 1.05, 1] }}
                   transition={{ duration: 2, repeat: Infinity }}
-                  className="inline-block p-4 bg-green-100 rounded-lg mb-4"
+                  className="inline-block p-4 mac-tint-green rounded-lg mb-4"
                 >
-                  <Unlock className="w-16 h-16 text-green-600" />
+                  <Unlock className="w-16 h-16 mac-text-green" />
                 </motion.div>
-                <h3 className="text-2xl font-bold mb-2 text-green-600">락커가 열렸습니다</h3>
+                <h3 className="text-2xl font-bold mb-2 mac-text-green">락커가 열렸습니다</h3>
                 <p className="text-gray-600 text-lg mb-4">
                   필요한 작업을 진행하세요
                 </p>
-                <div className="inline-block px-4 py-2 bg-green-100 border border-green-300 rounded-lg">
+                <div className="inline-block px-4 py-2 mac-tint-green border mac-border-green rounded-lg">
                   <p className="text-sm text-green-800">
                     <strong>열림 시간:</strong> {openedAt?.toLocaleTimeString('ko-KR')}
                   </p>
@@ -248,19 +248,19 @@ export function NarcoticLockerScreen() {
               </div>
 
               <div className="space-y-4 mb-6">
-                <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+                <div className="p-4 mac-tint-blue border-2 mac-border-blue rounded-lg">
                   <h4 className="font-bold text-blue-800 mb-2">작업 안내</h4>
-                  <ul className="text-sm text-blue-700 list-disc list-inside space-y-1">
+                  <ul className="text-sm mac-text-blue list-disc list-inside space-y-1">
                     <li>향정 약품 입고, 출고, 재고 확인 등 필요한 작업을 수행하세요</li>
                     <li>모든 약품 이동은 자동으로 기록됩니다</li>
                     <li>작업 완료 후 락커 문을 닫아주세요</li>
                   </ul>
                 </div>
 
-                <div className="p-4 bg-yellow-50 border-2 border-yellow-300 rounded-lg">
+                <div className="p-4 mac-tint-yellow border-2 mac-border-yellow rounded-lg">
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
-                    <div className="text-sm text-yellow-700">
+                    <AlertTriangle className="w-5 h-5 mac-text-yellow flex-shrink-0 mt-0.5" />
+                    <div className="text-sm mac-text-yellow">
                       <strong>주의:</strong> 락커가 5분 이상 열려있으면 자동으로 알림이 발생합니다
                     </div>
                   </div>
@@ -269,7 +269,7 @@ export function NarcoticLockerScreen() {
 
               <button
                 onClick={handleClose}
-                className="w-full px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
+                className="w-full px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg "
               >
                 작업 완료 - 락커 닫힘 확인
               </button>
@@ -299,7 +299,7 @@ export function NarcoticLockerScreen() {
         <div className="max-w-2xl w-full">
           <div className="bg-white border-2 border-gray-300 rounded-lg p-8 mb-6">
             <div className="text-center mb-6">
-              <CheckCircle className="w-20 h-20 mx-auto mb-4 text-green-600" />
+              <CheckCircle className="w-20 h-20 mx-auto mb-4 mac-text-green" />
               <h3 className="text-2xl font-bold mb-2">락커가 안전하게 닫혔습니다</h3>
               <p className="text-gray-600">
                 작업 세션이 완료되었습니다
@@ -328,10 +328,10 @@ export function NarcoticLockerScreen() {
               </div>
             </div>
 
-            <div className="p-4 bg-green-50 border-2 border-green-200 rounded-lg mb-6">
+            <div className="p-4 mac-tint-green border-2 mac-border-green rounded-lg mb-6">
               <div className="flex items-start gap-3">
-                <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
-                <div className="text-sm text-green-700">
+                <CheckCircle className="w-5 h-5 mac-text-green flex-shrink-0 mt-0.5" />
+                <div className="text-sm mac-text-green">
                   <strong>완료:</strong> 모든 접근 기록이 저장되었습니다. 향정 약품 관리 규정에 따라 추적 가능합니다.
                 </div>
               </div>
@@ -339,7 +339,7 @@ export function NarcoticLockerScreen() {
 
             <button
               onClick={handleComplete}
-              className="w-full px-6 py-4 bg-blue-600 text-white rounded-lg font-bold text-lg hover:bg-blue-700"
+              className="w-full px-6 py-4 mac-solid-blue text-white rounded-lg font-bold text-lg "
             >
               완료
             </button>

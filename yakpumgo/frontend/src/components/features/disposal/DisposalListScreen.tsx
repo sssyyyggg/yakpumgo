@@ -132,14 +132,14 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
   return (
     <div className="flex flex-col h-[calc(100vh-180px)]">
       {/* 헤더 */}
-      <div className="bg-red-50 border-2 border-red-200 rounded-lg p-4 mb-6">
+      <div className="mac-tint-red border-2 mac-border-red rounded-lg p-4 mb-6">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-bold text-xl mb-1">폐기 처리</h2>
             <p className="text-sm text-gray-600">폐기할 약품을 선택하고 사유를 입력하세요</p>
           </div>
           <div className="text-center">
-            <div className="text-2xl font-bold text-red-600">{disposalList.length}건</div>
+            <div className="text-2xl font-bold mac-text-red">{disposalList.length}건</div>
             <div className="text-xs text-gray-600">폐기 대기</div>
           </div>
         </div>
@@ -164,21 +164,21 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
                     onClick={() => handleSelectItem(item)}
                     className={`w-full text-left border-2 rounded-lg p-3 transition-all ${
                       selectedItem?.id === item.id
-                        ? 'border-blue-500 bg-blue-50'
-                        : 'border-gray-200 hover:border-gray-400 bg-white'
+                        ? 'mac-border-blue mac-tint-blue'
+                        : 'border-gray-200  bg-white'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-bold">{item.medicineName}</span>
                       <div className="flex items-center gap-2">
                         {item.isNarcotic && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-xs font-bold rounded">
                             <Shield className="w-3 h-3" />
                             향정
                           </span>
                         )}
                         {isExpired && (
-                          <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
+                          <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-xs font-bold rounded">
                             만료
                           </span>
                         )}
@@ -189,7 +189,7 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
                       <div>잔량: <span className="font-semibold text-gray-900">{item.remainingPercent}%</span></div>
                       <div className="col-span-2 flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
-                        유효기한: <span className={`font-semibold ${isExpired ? 'text-red-600' : 'text-gray-900'}`}>{item.expiryDate}</span>
+                        유효기한: <span className={`font-semibold ${isExpired ? 'mac-text-red' : 'text-gray-900'}`}>{item.expiryDate}</span>
                       </div>
                       {item.lotNumber && (
                         <div className="col-span-2">LOT: <span className="font-semibold text-gray-900">{item.lotNumber}</span></div>
@@ -211,13 +211,13 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
               
               <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg mb-4">
                 <p className="font-bold text-sm mb-1">선택된 약품</p>
-                <p className="text-lg font-bold text-blue-600">{selectedItem.medicineName}</p>
+                <p className="text-lg font-bold mac-text-blue">{selectedItem.medicineName}</p>
               </div>
 
               <div className="space-y-3">
                 <div>
                   <label className="block text-sm font-semibold mb-2">
-                    폐기 사유 <span className="text-red-600">*</span>
+                    폐기 사유 <span className="mac-text-red">*</span>
                   </label>
                   <select
                     value={disposalReason}
@@ -235,7 +235,7 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
 
                 <button
                   onClick={handleAddToDisposalList}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-3 mac-solid-red text-white rounded-lg font-bold "
                 >
                   <Plus className="w-5 h-5" />
                   폐기 리스트에 추가
@@ -257,14 +257,14 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
                 {disposalList.map((item, index) => (
                   <div
                     key={`${item.id}-${index}`}
-                    className="bg-white border-2 border-red-200 rounded-lg p-3"
+                    className="bg-white border-2 mac-border-red rounded-lg p-3"
                   >
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-2">
                           <span className="font-bold">{item.medicineName}</span>
                           {item.isNarcotic && (
-                            <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-600 text-white text-xs font-bold rounded">
+                            <span className="inline-flex items-center gap-1 px-2 py-1 mac-solid-red text-white text-xs font-bold rounded">
                               <Shield className="w-3 h-3" />
                               향정
                             </span>
@@ -280,13 +280,13 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
                             <Calendar className="w-3 h-3" />
                             <span>유효기한: <span className="font-semibold text-gray-900">{item.expiryDate}</span></span>
                           </div>
-                          <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded">
+                          <div className="mt-2 p-2 mac-tint-red border mac-border-red rounded">
                             <div className="flex items-start gap-2">
-                              <AlertTriangle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+                              <AlertTriangle className="w-4 h-4 mac-text-red flex-shrink-0 mt-0.5" />
                               <div className="text-xs">
                                 <p className="font-semibold text-red-800">폐기 사유: {item.disposalReason}</p>
                                 {item.disposalMemo && (
-                                  <p className="text-red-700 mt-1">{item.disposalMemo}</p>
+                                  <p className="mac-text-red mt-1">{item.disposalMemo}</p>
                                 )}
                               </div>
                             </div>
@@ -295,9 +295,9 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
                       </div>
                       <button
                         onClick={() => handleRemoveFromList(item.id)}
-                        className="ml-3 p-2 bg-red-100 hover:bg-red-200 rounded"
+                        className="ml-3 p-2 mac-tint-red  rounded"
                       >
-                        <X className="w-5 h-5 text-red-600" />
+                        <X className="w-5 h-5 mac-text-red" />
                       </button>
                     </div>
                   </div>
@@ -312,14 +312,14 @@ export function DisposalListScreen({ onBack, onConfirm }: DisposalListScreenProp
       <div className="bg-white border-t-2 border-gray-200 pt-4 mt-4 flex gap-4">
         <button
           onClick={onBack}
-          className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg hover:bg-gray-100"
+          className="flex-1 px-6 py-4 bg-white border-2 border-gray-300 rounded-lg font-bold text-lg "
         >
           취소
         </button>
         <button
           onClick={handleConfirm}
           disabled={disposalList.length === 0}
-          className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-red-600 text-white rounded-lg font-bold text-lg hover:bg-red-700 disabled:bg-gray-300 disabled:cursor-not-allowed"
+          className="flex-1 flex items-center justify-center gap-2 px-6 py-4 mac-solid-red text-white rounded-lg font-bold text-lg  disabled:bg-gray-300 disabled:cursor-not-allowed"
         >
           <Check className="w-6 h-6" />
           폐기 확정 ({disposalList.length}건)

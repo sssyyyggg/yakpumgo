@@ -547,31 +547,31 @@ export function ReceivingScanScreen() {
     const hasError = !!lineError;
     
     return (
-      <div key={item.id} onClick={() => { setEditingItemIndex(index); setEditingInstanceId(item.instanceId || -1); setEditFormData({ remaining_value: item.remaining_value || item.quantity || 0, is_opened: item.is_opened || false, opened_at: item.opened_at || "", expires_at: item.expires_at || item.expiryDate, note: item.note || "" }); }} className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md hover:shadow-lg transition-all min-h-[12rem] cursor-pointer ${hasError ? 'border-red-300 bg-red-50' : isExpired ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}>
-        <div className="absolute top-2 right-2 z-10"><button onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }} className="p-1.5 bg-gray-100 hover:bg-gray-200 rounded" title="스캔 취소"><Trash2 className="w-4 h-4 text-gray-600" /></button></div>
+      <div key={item.id} onClick={() => { setEditingItemIndex(index); setEditingInstanceId(item.instanceId || -1); setEditFormData({ remaining_value: item.remaining_value || item.quantity || 0, is_opened: item.is_opened || false, opened_at: item.opened_at || "", expires_at: item.expires_at || item.expiryDate, note: item.note || "" }); }} className={`relative bg-white border-2 rounded-lg p-3 flex flex-col justify-between shadow-md  transition-all min-h-[12rem] cursor-pointer ${hasError ? 'mac-border-red mac-tint-red' : isExpired ? 'mac-border-red mac-tint-red' : 'border-gray-200'}`}>
+        <div className="absolute top-2 right-2 z-10"><button onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }} className="p-1.5 bg-gray-100  rounded" title="스캔 취소"><Trash2 className="w-4 h-4 text-gray-600" /></button></div>
         <div>
           <div className="relative mb-2 pr-8">
             <h4 className="font-bold text-lg line-clamp-2">{item.name}</h4>
-            {item.masterStatus === 'loading' && <span className="text-sm text-blue-500">로딩 중...</span>}
-            {item.masterStatus === 'missing' && <span className="text-sm text-red-500">(미등록)</span>}
+            {item.masterStatus === 'loading' && <span className="text-sm mac-text-blue">로딩 중...</span>}
+            {item.masterStatus === 'missing' && <span className="text-sm mac-text-red">(미등록)</span>}
           </div>
           <div className="space-y-1 text-sm">
             <div className="flex items-center gap-2"><span className="text-gray-600">잔량:</span><span className="font-semibold">{item.quantity}%</span></div>
-            <div className="flex items-center gap-1"><CalendarIcon className="w-3 h-3 text-gray-500" /><span className="text-gray-600">유효기한:</span><span className={`font-semibold ${isExpired ? 'text-red-600' : ''}`}>{item.expiryDate}</span></div>
+            <div className="flex items-center gap-1"><CalendarIcon className="w-3 h-3 text-gray-500" /><span className="text-gray-600">유효기한:</span><span className={`font-semibold ${isExpired ? 'mac-text-red' : ''}`}>{item.expiryDate}</span></div>
             <div className="text-gray-600">바코드: <span className="font-semibold text-xs break-all">{item.rawBarcode || item.barcode}</span></div>
           </div>
           <div className="flex flex-wrap gap-1 mt-2">
-            {item.isControlled && (<span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded"><Shield className="w-2.5 h-2.5" />향정</span>)}
-            {isExpired && (<span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-600 text-white text-xs font-bold rounded"><XCircle className="w-2.5 h-2.5" />경과</span>)}
+            {item.isControlled && (<span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded"><Shield className="w-2.5 h-2.5" />향정</span>)}
+            {isExpired && (<span className="inline-flex items-center gap-1 px-1.5 py-0.5 mac-solid-red text-white text-xs font-bold rounded"><XCircle className="w-2.5 h-2.5" />경과</span>)}
           </div>
-          {hasError && (<div className="mt-2 p-1.5 bg-red-100 border border-red-300 rounded text-xs text-red-700"><strong>오류:</strong> {lineError}</div>)}
+          {hasError && (<div className="mt-2 p-1.5 mac-tint-red border mac-border-red rounded text-xs mac-text-red"><strong>오류:</strong> {lineError}</div>)}
         </div>
       </div>
     );
   };
 
-  if (startMutation.isPending) return <div className="flex items-center justify-center h-full"><Loader2 className="w-12 h-12 text-blue-600 animate-spin" /><p className="ml-4 text-lg font-semibold">세션을 시작하는 중입니다...</p></div>;
-  if (!sessionId) return <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] gap-6"><h2 className="text-2xl font-bold">입고 시작</h2><p className="text-gray-600">카드를 태그하여 사용자를 인증해주세요.</p>{startMutation.error && <div className="bg-yellow-50 border-2 border-yellow-300 text-yellow-800 px-4 py-3 rounded-lg">세션 시작 실패: {(startMutation.error as any).message}</div>}</div>;
+  if (startMutation.isPending) return <div className="flex items-center justify-center h-full"><Loader2 className="w-12 h-12 mac-text-blue animate-spin" /><p className="ml-4 text-lg font-semibold">세션을 시작하는 중입니다...</p></div>;
+  if (!sessionId) return <div className="flex flex-col items-center justify-center h-[calc(100vh-180px)] gap-6"><h2 className="text-2xl font-bold">입고 시작</h2><p className="text-gray-600">카드를 태그하여 사용자를 인증해주세요.</p>{startMutation.error && <div className="mac-tint-yellow border-2 mac-border-yellow text-yellow-800 px-4 py-3 rounded-lg">세션 시작 실패: {(startMutation.error as any).message}</div>}</div>;
   if (showSummary) return <ReceivingSummaryScreen onBack={() => setShowSummary(false)} onConfirm={handleFinalConfirm} />;
 
   return (
@@ -631,7 +631,7 @@ export function ReceivingScanScreen() {
 
       <AlertDialog open={isBackConfirmModalOpen} onOpenChange={setIsBackConfirmModalOpen}>
         <AlertDialogContent>
-          <AlertDialogHeader><div className="flex items-start gap-4"><div className="flex-shrink-0 p-3 bg-red-100 rounded-full"><AlertTriangle className="w-6 h-6 text-red-600" /></div><div className="flex-1"><AlertDialogTitle className="text-xl font-bold">업무를 중단하시겠습니까?</AlertDialogTitle><AlertDialogDescription className="mt-2 text-base text-gray-600">현재 스캔한 입고 목록이 모두 삭제됩니다. 정말로 뒤로 가시겠습니까?</AlertDialogDescription></div></div></AlertDialogHeader>
+          <AlertDialogHeader><div className="flex items-start gap-4"><div className="flex-shrink-0 p-3 mac-tint-red rounded-full"><AlertTriangle className="w-6 h-6 mac-text-red" /></div><div className="flex-1"><AlertDialogTitle className="text-xl font-bold">업무를 중단하시겠습니까?</AlertDialogTitle><AlertDialogDescription className="mt-2 text-base text-gray-600">현재 스캔한 입고 목록이 모두 삭제됩니다. 정말로 뒤로 가시겠습니까?</AlertDialogDescription></div></div></AlertDialogHeader>
           <AlertDialogFooter className="mt-6 sm:justify-end gap-3">
             <AlertDialogCancel className="w-full sm:w-auto px-8 py-3 text-lg">취소</AlertDialogCancel>
             <AlertDialogAction onClick={() => { setIsBackConfirmModalOpen(false); goHome(); }} className="w-full sm:w-auto px-8 py-3 text-lg bg-black text-white hover:bg-gray-800">확인</AlertDialogAction>
@@ -654,19 +654,19 @@ export function ReceivingScanScreen() {
                   <button
                     type="button"
                     onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: Math.max(0, prev.remaining_value - 1) }))}
-                    class="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-[0.98] transition"
+                    class="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700  active:scale-[0.98] transition"
                     aria-label="minus 1"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
                   <div class="min-w-[56px] text-center">
                     <div class="text-[11px] text-gray-500 leading-none">현재</div>
-                    <div class="text-base font-extrabold text-blue-700 leading-tight">{editFormData.remaining_value}%</div>
+                    <div class="text-base font-extrabold mac-text-blue leading-tight">{editFormData.remaining_value}%</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: Math.min(100, prev.remaining_value + 1) }))}
-                    class="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:scale-[0.98] transition"
+                    class="h-9 w-9 inline-flex items-center justify-center rounded-full border border-gray-200 bg-white text-gray-700  active:scale-[0.98] transition"
                     aria-label="plus 1"
                   >
                     <Plus className="w-4 h-4" />
@@ -681,8 +681,8 @@ export function ReceivingScanScreen() {
                     onClick={() => setEditFormData(prev => ({ ...prev, remaining_value: percent }))}
                     class={`h-9 rounded-md border text-xs font-extrabold transition ${
                       editFormData.remaining_value === percent
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                        ? 'mac-solid-blue text-white mac-border-blue shadow-sm'
+                        : 'bg-white text-gray-700 border-gray-200 '
                     }`}
                   >
                     {percent}%
@@ -706,7 +706,7 @@ export function ReceivingScanScreen() {
                   }
                   setEditFormData(prev => ({ ...prev, is_opened: isChecked, opened_at: openedAtValue }));
                 }}
-                className="h-6 w-6 rounded text-blue-600 focus:ring-blue-500" // Larger checkbox
+                className="h-6 w-6 rounded mac-text-blue focus:ring-blue-500" // Larger checkbox
               />
               <label htmlFor="is_opened_checkbox" className="text-lg font-semibold cursor-pointer">개봉 여부</label> {/* Larger clickable label */}
             </div>
@@ -717,7 +717,7 @@ export function ReceivingScanScreen() {
                 type="datetime-local" // Reverted to datetime-local
                 value={editFormData.opened_at}
                 onChange={(e) => setEditFormData({ ...editFormData, opened_at: e.target.value })}
-                className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500" // Larger input field
+                className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:mac-border-blue" // Larger input field
                 disabled={!editFormData.is_opened}
                 max={new Date().toISOString().slice(0, 16)} // Added max attribute
               />
@@ -728,7 +728,7 @@ export function ReceivingScanScreen() {
               <Popover>
                 <PopoverTrigger asChild>
                   <button
-                    className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:border-blue-500 flex justify-between items-center"
+                    className="w-full px-4 py-3 border-3 border-gray-300 rounded-lg text-base focus:outline-none focus:mac-border-blue flex justify-between items-center"
                   >
                     {editFormData.expires_at ? format(new Date(editFormData.expires_at), "yyyy-MM-dd") : "날짜 선택"}
                     <CalendarIcon className="ml-auto h-4 w-4 opacity-50" /> {/* Changed to CalendarIcon */}
@@ -754,7 +754,7 @@ export function ReceivingScanScreen() {
                 e.preventDefault();
                 await handleSaveItemEdit();
               }}
-              className="w-full sm:w-auto px-8 py-4 text-lg bg-blue-600 hover:bg-blue-700 text-white" // Larger button
+              className="w-full sm:w-auto px-8 py-4 text-lg mac-solid-blue  text-white" // Larger button
             >
               저장
             </AlertDialogAction>

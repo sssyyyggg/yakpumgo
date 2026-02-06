@@ -58,6 +58,8 @@ export function ChatbotButton() {
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const objectUrlsRef = useRef<string[]>([]);
+  const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const pendingAutoPlayIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -69,6 +71,20 @@ export function ChatbotButton() {
       objectUrlsRef.current = [];
     };
   }, []);
+
+  const stopAllAudio = () => {
+    audioElementsRef.current.forEach((audio) => {
+      audio.pause();
+      audio.currentTime = 0;
+    });
+  };
+
+  useEffect(() => {
+    if (!isOpen) {
+      pendingAutoPlayIdRef.current = null;
+      stopAllAudio();
+    }
+  }, [isOpen]);
 
   const addMessage = (message: ChatMessage) => {
     setMessages((prev) => [...prev, message]);
@@ -222,8 +238,12 @@ export function ChatbotButton() {
         objectUrlsRef.current.push(result.audioUrl);
       }
 
+      const assistantId = `${Date.now()}-assistant`;
+      if (result.audioUrl && isOpen) {
+        pendingAutoPlayIdRef.current = assistantId;
+      }
       addMessage({
-        id: `${Date.now()}-assistant`,
+        id: assistantId,
         role: "assistant",
         text: result.text,
         audioUrl: result.audioUrl,
@@ -302,12 +322,42 @@ export function ChatbotButton() {
                       <p className="text-sm leading-relaxed">{message.text}</p>
                     )}
                     {message.audioUrl && (
-                      <audio
-                        className="mt-2 w-full"
-                        controls
-                        autoPlay
-                        src={message.audioUrl}
-                      />
+                      <div className="mt-2 flex items-center gap-2">
+                        <audio
+                          autoPlay={message.id === pendingAutoPlayIdRef.current}
+                          ref={(element) => {
+                            if (element) {
+                              audioElementsRef.current.set(message.id, element);
+                            } else {
+                              audioElementsRef.current.delete(message.id);
+                            }
+                          }}
+                          onPlay={() => {
+                            if (pendingAutoPlayIdRef.current === message.id) {
+                              pendingAutoPlayIdRef.current = null;
+                            }
+                            audioElementsRef.current.forEach((audio, audioId) => {
+                              if (audioId !== message.id) {
+                                audio.pause();
+                                audio.currentTime = 0;
+                              }
+                            });
+                          }}
+                          src={message.audioUrl}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const audio = audioElementsRef.current.get(message.id);
+                            if (!audio) return;
+                            audio.currentTime = 0;
+                            audio.play().catch(() => {});
+                          }}
+                          className="px-3 py-1 text-xs font-semibold border-2 border-gray-300 rounded-md bg-white"
+                        >
+                          다시듣기
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>

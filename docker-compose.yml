@@ -18,6 +18,10 @@ services:
     environment:
       - TZ=Asia/Seoul
 
+
+    extra_hosts:
+      - "ssafya101ai.duckdns.org:${N8N_TAILSCALE_IP}"
+
   vision:
     container_name: fridge-vision
     build:
@@ -36,3 +40,4 @@ services:
 
     devices:
       - /dev/video0:/dev/video0
+

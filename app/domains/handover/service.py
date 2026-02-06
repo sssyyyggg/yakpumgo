@@ -320,11 +320,16 @@ def confirm_handover(
                 if exp.tzinfo is None:
                     exp = exp.replace(tzinfo=timezone.utc)
 
+                qty = float(it.remaining_percent or 100.0)
+                qty_int = int(round(qty))
+                opened = (qty_int != 100)
+                
                 payload = {
                     "barcode": p["gtin"],
                     "rawBarcode": raw,
                     "expiry_date": exp,
                     "quantity": int(round(float(it.remaining_percent or 100.0))),
+                    "is_opened": opened,
                     "note": note,
                 }
                 inbound_items.append(InboundItemIn.model_validate(payload))
@@ -347,6 +352,8 @@ def confirm_handover(
 
         # 5) 잔량 업데이트
         if remaining_updates:
+            now = datetime.now(timezone.utc)
+
             update_map = {u.barcode_id: float(u.remaining_percent) for u in remaining_updates}
 
             invalid = [b for b in update_map.keys() if b not in scanned_set]
@@ -374,16 +381,40 @@ def confirm_handover(
                     },
                 )
 
+            item_ids = sorted({int(meta_by_barcode[b]["item_id"]) for b in update_map.keys()})
+            paos_map = repository.fetch_paos_hours_map_by_item_ids(db, item_ids)
+
             updates = []
             for barcode_id, percent in update_map.items():
                 m = meta_by_barcode[barcode_id]
+                instance_id = int(m["instance_id"])
+                item_id = int(m["item_id"])
+
+                next_remain = max(0.0, min(100.0, float(percent)))
+                should_open = (round(next_remain) != 100)
+
+                next_is_opened = True if should_open else None
+
+                opened_at_to_set = None
+                expires_at_to_set = None
+                if should_open and not bool(m.get("is_opened")):
+                    opened_at_to_set = now
+                    paos_hours = paos_map.get(item_id)
+                    if paos_hours is not None:
+                        expires_at_to_set = now + timedelta(hours=int(paos_hours))
+
                 updates.append(
                     {
-                        "instance_id": int(m["instance_id"]),
-                        "remaining_value": max(0.0, min(100.0, float(percent))),
+                        "instance_id": instance_id,
+                        "remaining_value": next_remain,
+                        "is_opened": next_is_opened,
+                        "opened_at": opened_at_to_set,
+                        "expires_at": expires_at_to_set,
                     }
                 )
+
             repository.bulk_update_inventory_remaining_values(db, updates)
+
 
         # 6) 전수조사 폐기 커밋
         if adjust_disposal:

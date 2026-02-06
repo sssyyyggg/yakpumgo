@@ -18,6 +18,7 @@ import {
 import { exportReport, type ReportCode, type ReportType } from '@/api/reports';
 import { getUserById } from '@/api/user';
 import { useAuth } from '@/providers/AuthProvider';
+import { ReportPdfModal } from '@/components/common/ReportPdfModal';
 
 type AdminTab = 'policy' | 'logs' | 'reports';
 
@@ -201,11 +202,22 @@ export function AdminScreen() {
   const [reportStatus, setReportStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [reportMessage, setReportMessage] = useState<string | null>(null);
   const [generatingReportCode, setGeneratingReportCode] = useState<ReportCode | null>(null);
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [pdfTitle, setPdfTitle] = useState('');
+  const [pdfUrl, setPdfUrl] = useState('');
+
+  const buildPdfUrl = (code: ReportCode, type: ReportType) => {
+    const base = import.meta.env.VITE_BACKEND_BASE; 
+    const params = new URLSearchParams();
+    params.set('code', code);
+    params.set('type', type);
+    return `${base}/reports/export/pdf?${params.toString()}`;
+  };
+
 
   const latestPolicyQuery = useQuery({
     queryKey: ['admin', 'policies', 'latest'],
     queryFn: fetchLatestPolicy,
-    onError: (error) => console.error('Latest policy fetch failed:', error),
   });
 
   const createPolicyMutation = useMutation({
@@ -218,25 +230,21 @@ export function AdminScreen() {
   const policyListQuery = useQuery({
     queryKey: ['admin', 'policies', 'list'],
     queryFn: fetchPolicyList,
-    onError: (error) => console.error('Policy list fetch failed:', error),
   });
 
   const logSummaryQuery = useQuery({
     queryKey: ['admin', 'log', 'summary'],
     queryFn: () => fetchAdminLogSummary(formatDateForApi(new Date())),
-    onError: (error) => console.error('Admin log summary fetch failed:', error),
   });
 
   const recentWarningsQuery = useQuery({
     queryKey: ['admin', 'log', 'recent-warnings'],
     queryFn: fetchAdminLogRecentWarnings,
-    onError: (error) => console.error('Admin recent warnings fetch failed:', error),
   });
 
   const adminLogsQuery = useQuery({
     queryKey: ['admin', 'log', 'list'],
     queryFn: fetchAdminLogs,
-    onError: (error) => console.error('Admin log list fetch failed:', error),
   });
 
   const reportExportMutation = useMutation({
@@ -320,12 +328,17 @@ export function AdminScreen() {
     setReportStatus('idle');
     setReportMessage(null);
     setGeneratingReportCode(code);
+
     try {
       const reportType: ReportType = 'DAILY';
-      const { blob, filename } = await reportExportMutation.mutateAsync({ code, type: reportType });
-      downloadBlob(blob, filename);
+
+      const url = buildPdfUrl(code, reportType);
+      setPdfTitle(`${label} 보고서 (PDF)`);
+      setPdfUrl(url);
+      setPdfOpen(true);
+
       setReportStatus('success');
-      setReportMessage(`${label} 보고서가 다운로드되었습니다.`);
+      setReportMessage(`${label} 보고서를 열었습니다.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : '보고서 생성에 실패했습니다.';
       setReportStatus('error');
@@ -334,6 +347,7 @@ export function AdminScreen() {
       setGeneratingReportCode(null);
     }
   };
+
   // 정책 관리 탭
   const renderPolicyTab = () => (
     <div>
@@ -861,6 +875,13 @@ export function AdminScreen() {
         {activeTab === 'logs' && renderLogsTab()}
         {activeTab === 'reports' && renderReportsTab()}
       </div>
+
+      <ReportPdfModal
+        open={pdfOpen}
+        title={pdfTitle}
+        url={pdfUrl}
+        onClose={() => setPdfOpen(false)}
+      />
     </div>
   );
 }

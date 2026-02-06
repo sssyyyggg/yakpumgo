@@ -178,3 +178,7 @@ export const fetchInventoryTimeline = (instanceId: number): Promise<InventoryTim
 export const commitStocktake = (payload: StocktakeCommitIn): Promise<StocktakeCommitOut> => {
   return post<StocktakeCommitOut>(`${BASE_PATH}/stocktake/commit`, payload);
 };
+
+export const fetchExpiredMedicinesCount = (): Promise<number> => {
+  return get<number>(`${BASE_PATH}/expired-count`);
+};

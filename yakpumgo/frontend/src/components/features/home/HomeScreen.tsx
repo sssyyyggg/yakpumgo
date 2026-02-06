@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ActionButtons } from "@/components/common/layout/ActionButtons";
 import { StatusSummary } from "@/components/features/management/StatusSummary";
 import { fetchTemperatureEvents, type TemperatureEvents } from "@/api/temperature";
+import { fetchExpiredMedicinesCount } from "@/api/inventory";
 import { useTemperatureAlert } from "@/providers/TemperatureAlertProvider";
 
 export function HomeScreen() {
@@ -20,6 +21,12 @@ export function HomeScreen() {
     enabled: isSummaryOpen,
   });
 
+  const expiredMedicinesQuery = useQuery({
+    queryKey: ["inventory", "expired-medicines-count"],
+    queryFn: fetchExpiredMedicinesCount,
+    enabled: isSummaryOpen,
+  });
+
   useEffect(() => {
     if (eventsQuery.data) setEvents(eventsQuery.data);
   }, [eventsQuery.data]);
@@ -28,15 +35,16 @@ export function HomeScreen() {
   useEffect(() => {
     if (!isSummaryOpen) return;
     void eventsQuery.refetch();
+    void expiredMedicinesQuery.refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSummaryOpen]);
 
-  const isLoading = eventsQuery.isLoading;
+  const isLoading = eventsQuery.isLoading || expiredMedicinesQuery.isLoading;
 
   const statusDataProps = {
     todayTempIssues: isLoading ? null : events?.total ?? 0, 
     unhandledTempIssues: unresolvedCount,
-    expiredMedicines: 3,
+    expiredMedicines: isLoading ? null : expiredMedicinesQuery.data ?? 0,
   };
 
   return (

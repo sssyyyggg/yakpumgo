@@ -34,6 +34,7 @@ class CameraStream:
                 # Thread-Safe하게 프레임 교체 (가장 최신 1장만 유지)
                 with self.lock:
                     frame = cv2.flip(frame, 1)
+                    frame = cv2.resize(frame, (640, 480))
                     self.current_frame = frame
 
                 if self.debug_mode:

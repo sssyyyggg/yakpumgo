@@ -9,7 +9,29 @@ type ChatMessage = {
   role: "user" | "assistant" | "system";
   text?: string;
   audioUrl?: string;
+  tableData?: TableBlock[];
 };
+
+type TableBlock = {
+  type?: string;
+  title?: string;
+  html?: string;
+};
+
+const stripTableHeading = (html: string) =>
+  html.replace(/<h3[^>]*>[\s\S]*?<\/h3>/i, "");
+
+const addTableClass = (html: string) => {
+  if (/<table[^>]*class=/.test(html)) {
+    return html.replace(
+      /<table([^>]*?)class=(["'])([^"']*)(\2)([^>]*?)>/i,
+      '<table$1class=$2$3 chatbot-table$4$5>'
+    );
+  }
+  return html.replace(/<table(\s|>)/i, '<table class="chatbot-table"$1');
+};
+
+const formatTableHtml = (html: string) => addTableClass(stripTableHeading(html));
 
 const resolveChatBase = () => {
   const direct = import.meta.env.VITE_CHAT_ENDPOINT as string | undefined;
@@ -57,6 +79,8 @@ export function ChatbotButton() {
   const [isRecording, setIsRecording] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isTableModalOpen, setIsTableModalOpen] = useState(false);
+  const [modalTables, setModalTables] = useState<TableBlock[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -154,6 +178,9 @@ export function ChatbotButton() {
             : typeof payload.text === "string"
             ? payload.text
             : undefined;
+        const tableData = Array.isArray(payload.table_data)
+          ? (payload.table_data as TableBlock[])
+          : undefined;
         const userText =
           typeof payload.user_msg === "string"
             ? payload.user_msg
@@ -182,6 +209,7 @@ export function ChatbotButton() {
         return {
           text: text || "Empty text response.",
           audioUrl,
+          tableData,
           userText,
           revoke: audioUrl?.startsWith("blob:"),
         };
@@ -303,6 +331,7 @@ export function ChatbotButton() {
         role: "assistant",
         text: result.text,
         audioUrl: result.audioUrl,
+        tableData: result.tableData,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Chat request failed.";
@@ -377,42 +406,59 @@ export function ChatbotButton() {
                     {message.text && (
                       <p className="text-sm leading-relaxed">{message.text}</p>
                     )}
-                    {message.audioUrl && (
+                    {(message.audioUrl ||
+                      (message.tableData && message.tableData.length > 0)) && (
                       <div className="mt-2 flex items-center gap-2">
-                        <audio
-                          autoPlay={message.id === pendingAutoPlayIdRef.current}
-                          ref={(element) => {
-                            if (element) {
-                              audioElementsRef.current.set(message.id, element);
-                            } else {
-                              audioElementsRef.current.delete(message.id);
-                            }
-                          }}
-                          onPlay={() => {
-                            if (pendingAutoPlayIdRef.current === message.id) {
-                              pendingAutoPlayIdRef.current = null;
-                            }
-                            audioElementsRef.current.forEach((audio, audioId) => {
-                              if (audioId !== message.id) {
-                                audio.pause();
+                        {message.audioUrl && (
+                          <>
+                            <audio
+                              autoPlay={message.id === pendingAutoPlayIdRef.current}
+                              ref={(element) => {
+                                if (element) {
+                                  audioElementsRef.current.set(message.id, element);
+                                } else {
+                                  audioElementsRef.current.delete(message.id);
+                                }
+                              }}
+                              onPlay={() => {
+                                if (pendingAutoPlayIdRef.current === message.id) {
+                                  pendingAutoPlayIdRef.current = null;
+                                }
+                                audioElementsRef.current.forEach((audio, audioId) => {
+                                  if (audioId !== message.id) {
+                                    audio.pause();
+                                    audio.currentTime = 0;
+                                  }
+                                });
+                              }}
+                              src={message.audioUrl}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const audio = audioElementsRef.current.get(message.id);
+                                if (!audio) return;
                                 audio.currentTime = 0;
-                              }
-                            });
-                          }}
-                          src={message.audioUrl}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const audio = audioElementsRef.current.get(message.id);
-                            if (!audio) return;
-                            audio.currentTime = 0;
-                            audio.play().catch(() => {});
-                          }}
-                          className="px-3 py-1 text-xs font-semibold border-2 border-gray-300 rounded-md bg-white"
-                        >
-                          다시듣기
-                        </button>
+                                audio.play().catch(() => {});
+                              }}
+                              className="px-3 py-1 text-xs font-semibold border-2 border-gray-300 rounded-md bg-white"
+                            >
+                              다시 듣기
+                            </button>
+                          </>
+                        )}
+                        {message.tableData && message.tableData.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModalTables(message.tableData || []);
+                              setIsTableModalOpen(true);
+                            }}
+                            className="px-3 py-1 text-xs font-semibold border-2 border-blue-200 rounded-md bg-blue-50 text-blue-700"
+                          >
+                            참조 데이터 보기
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -493,6 +539,99 @@ export function ChatbotButton() {
                 /> */}
               </div>
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isTableModalOpen && (
+          <motion.div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <motion.div
+              className="w-full max-w-3xl bg-white rounded-xl shadow-2xl border-2 border-gray-200 overflow-hidden"
+              initial={{ y: 20, scale: 0.98 }}
+              animate={{ y: 0, scale: 1 }}
+              exit={{ y: 20, scale: 0.98 }}
+              transition={{ duration: 0.18 }}
+            >
+              <style>{`
+                .chatbot-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                  font-size: 13px;
+                }
+                .chatbot-table thead th {
+                  background: #f8fafc;
+                  color: #334155;
+                  font-weight: 700;
+                  border: 1px solid #e2e8f0;
+                  padding: 8px 10px;
+                  text-align: left;
+                }
+                .chatbot-table tbody td {
+                  border: 1px solid #e2e8f0;
+                  padding: 8px 10px;
+                  color: #0f172a;
+                }
+                .chatbot-table tbody tr:nth-child(even) {
+                  background: #f8fafc;
+                }
+                .chatbot-table tbody tr:hover {
+                  background: #eef2ff;
+                }
+              `}</style>
+              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50">
+                <div>
+                  <h3 className="text-lg font-bold text-gray-800">참조 데이터</h3>
+                  <p className="text-xs text-gray-500">
+                    AI가 참조한 테이블 데이터입니다.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsTableModalOpen(false)}
+                  className="p-2 rounded hover:bg-gray-200"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="max-h-[60vh] overflow-y-auto p-6 space-y-6">
+                {modalTables.length === 0 ? (
+                  <p className="text-sm text-gray-500">표시할 데이터가 없습니다.</p>
+                ) : (
+                  modalTables.map((table, index) => (
+                    <div key={`${table.title || "table"}-${index}`} className="space-y-3">
+                      <h4 className="text-base font-semibold text-gray-800">
+                        {table.title || "참조 데이터"}
+                      </h4>
+                      {table.html ? (
+                        <div
+                          className="rounded-lg border border-gray-200 bg-white p-4 overflow-x-auto"
+                          dangerouslySetInnerHTML={{
+                            __html: formatTableHtml(table.html),
+                          }}
+                        />
+                      ) : (
+                        <p className="text-sm text-gray-500">테이블 HTML이 없습니다.</p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setIsTableModalOpen(false)}
+                  className="px-4 py-2 text-sm font-semibold border-2 border-gray-300 rounded-md bg-white"
+                >
+                  닫기
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

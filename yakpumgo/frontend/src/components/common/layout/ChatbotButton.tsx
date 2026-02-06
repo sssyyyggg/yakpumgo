@@ -281,7 +281,7 @@ export function ChatbotButton() {
                 <div className="flex items-center gap-3">
                   <Volume2 className="w-6 h-6" />
                   <div>
-                    <h3 className="font-bold text-lg">Voice Assistant</h3>
+                    <h3 className="font-bold text-lg">약품봇</h3>
                     <p className="text-xs text-blue-100">
                       음성으로 질문하고 답변을 받아보세요.
                     </p>

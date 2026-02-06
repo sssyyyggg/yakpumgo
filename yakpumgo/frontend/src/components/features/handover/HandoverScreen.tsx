@@ -276,11 +276,10 @@ export function HandoverScreen() {
             <table className="min-w-full text-sm">
               <thead className="bg-gray-100">
                 <tr>
-                  <th className="text-left p-2 border-b border-gray-200">바코드</th>
-                  <th className="text-left p-2 border-b border-gray-200">유효기한</th>
-                  <th className="text-left p-2 border-b border-gray-200">개봉</th>
-                  <th className="text-left p-2 border-b border-gray-200">잔량</th>
-                  <th className="text-left p-2 border-b border-gray-200">메모</th>
+                  <th className="text-center p-2 border-b border-gray-200">유효기한</th>
+                  <th className="text-center p-2 border-b border-gray-200">개봉</th>
+                  <th className="text-center p-2 border-b border-gray-200">잔량</th>
+                  <th className="text-center p-2 border-b border-gray-200">메모</th>
                 </tr>
               </thead>
 
@@ -297,15 +296,9 @@ export function HandoverScreen() {
                       key={`${ins.barcode_id}-${idx}`}
                       className={`border-t border-gray-100 ${isEmpty ? "bg-gray-100 text-gray-400" : ""}`}
                     >
-                      <td className="p-2 align-top">
-                        <div className={`font-semibold break-all ${isEmpty ? "text-gray-400" : ""}`}>
-                          {ins.barcode_id}
-                        </div>
-                      </td>
-
-                      <td className="p-2 align-top whitespace-nowrap">
+                      <td className="p-2 align-top whitespace-nowrap text-center">
                         {exp ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 justify-center">
                             <span className={`font-semibold ${isExpired ? "mac-text-red" : ""}`}>
                               {formatDateToYyyyMmDd(exp)}
                             </span>
@@ -320,7 +313,7 @@ export function HandoverScreen() {
                         )}
                       </td>
 
-                      <td className="p-2 align-top whitespace-nowrap">
+                      <td className="p-2 align-top whitespace-nowrap text-center">
                         {ins.is_opened ? (
                           <div>
                             <span className="inline-flex px-2 py-0.5 mac-tint-yellow text-yellow-800 text-xs font-bold rounded">
@@ -337,13 +330,13 @@ export function HandoverScreen() {
                         )}
                       </td>
 
-                      <td className="p-2 align-top whitespace-nowrap">
+                      <td className="p-2 align-top whitespace-nowrap text-center">
                         <span className={`font-bold ${isEmpty ? "text-gray-400" : ""}`}>{ins.remaining_value}</span>{" "}
                         <span className="text-gray-500">%</span>
                         {isEmpty && <div className="text-xs text-gray-500 mt-1">잔량 없음</div>}
                       </td>
 
-                      <td className="p-2 align-top">
+                      <td className="p-2 align-top text-center">
                         <div className={`break-words whitespace-pre-wrap ${isEmpty ? "text-gray-400" : "text-gray-700"}`}>
                           {ins.note ?? "-"}
                         </div>

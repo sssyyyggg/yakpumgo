@@ -1,4 +1,4 @@
-﻿from sqlalchemy import text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 
@@ -200,3 +200,14 @@ def list_history_lines(db: Session, session_id: str) -> list[dict]:
     )
     rows = db.execute(q, {"session_id": session_id}).mappings().all()
     return [dict(row) for row in rows]
+
+def fetch_paos_hours_by_item_id(db: Session, item_id: int) -> int | None:
+    q = text(
+        """
+        SELECT paos_hours
+        FROM item_master
+        WHERE item_id = :item_id
+        """
+    )
+    row = db.execute(q, {"item_id": item_id}).scalar_one_or_none()
+    return int(row) if row else None

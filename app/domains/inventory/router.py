@@ -11,6 +11,8 @@ from app.domains.inventory.service import (
     get_inventory_timeline,
     check_inventory_existence_by_barcode,
 )
+from app.domains.inventory.repository import count_expired_inventory
+
 from app.domains.inventory.schemas import (
     InventoryListOut,
     InventoryItemDetailOut,
@@ -107,3 +109,11 @@ def check_existence(
     db: Session = Depends(get_db),
 ) -> InventoryExistenceOut:
     return check_inventory_existence_by_barcode(db, payload)
+
+
+@router.get("/expired-count", response_model=int, summary="만료된 약품 개수 조회")
+def read_expired_medicines_count(db: Session = Depends(get_db)):
+    """
+    현재 날짜를 기준으로 유효기한이 경과한 약품의 총 개수를 조회합니다.
+    """
+    return count_expired_inventory(db)

@@ -314,6 +314,20 @@ def bulk_update_remaining_values(db: Session, updates: list[dict]):
     )
 
 
+def count_expired_inventory(db: Session) -> int:
+    """
+    Count items in the inventory table where expires_at is less than the current date.
+    """
+    result = db.execute(
+        text("""
+        SELECT COUNT(*)::int
+        FROM inventory
+        WHERE expires_at < NOW();
+        """)
+    ).scalar_one()
+    return int(result)
+
+
 def insert_inventory_check(db: Session, session_id: str, user_id: int) -> int:
     row = db.execute(
         text("""

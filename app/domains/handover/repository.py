@@ -391,7 +391,9 @@ def get_inventory_meta_by_barcodes(db: Session, barcode_ids: list[str]) -> list[
         SELECT
             i.barcode_id::text AS barcode_id,
             i.instance_id::bigint AS instance_id,
-            i.item_id::bigint AS item_id
+            i.item_id::bigint AS item_id,
+            i.is_opened AS is_opened,
+            i.opened_at AS opened_at
         FROM ypg_db_dev.inventory i
         WHERE i.barcode_id = ANY(:barcode_ids)
         """
@@ -400,25 +402,89 @@ def get_inventory_meta_by_barcodes(db: Session, barcode_ids: list[str]) -> list[
     return [dict(r) for r in rows]
 
 
-
 def bulk_update_inventory_remaining_values(db: Session, updates: list[dict]):
     if not updates:
         return
 
-    case_sql = "CASE instance_id\n" + "\n".join(
+    ids = [int(u["instance_id"]) for u in updates]
+
+    remain_case_sql = "CASE instance_id\n" + "\n".join(
         [f"  WHEN {int(u['instance_id'])} THEN {float(u['remaining_value'])}" for u in updates]
     ) + "\nEND"
 
-    ids = [int(u["instance_id"]) for u in updates]
+    opened_lines = []
+    for u in updates:
+        if u.get("is_opened") is True:
+            opened_lines.append(f"  WHEN {int(u['instance_id'])} THEN TRUE")
+    opened_case_sql = None
+    if opened_lines:
+        opened_case_sql = "CASE instance_id\n" + "\n".join(opened_lines) + "\nELSE is_opened\nEND"
+
+    opened_at_lines = []
+    for u in updates:
+        if u.get("opened_at") is not None:
+            opened_at_lines.append(f"  WHEN {int(u['instance_id'])} THEN :opened_at_{int(u['instance_id'])}")
+    opened_at_case_sql = None
+    if opened_at_lines:
+        opened_at_case_sql = "CASE instance_id\n" + "\n".join(opened_at_lines) + "\nELSE opened_at\nEND"
+
+    expires_at_lines = []
+    for u in updates:
+        if u.get("expires_at") is not None:
+            expires_at_lines.append(f"  WHEN {int(u['instance_id'])} THEN :expires_at_{int(u['instance_id'])}")
+    expires_at_case_sql = None
+    if expires_at_lines:
+        expires_at_case_sql = "CASE instance_id\n" + "\n".join(expires_at_lines) + "\nELSE expires_at\nEND"
+
+    set_parts = [f"remaining_value = {remain_case_sql}"]
+    if opened_case_sql:
+        set_parts.append(f"is_opened = {opened_case_sql}")
+    if opened_at_case_sql:
+        set_parts.append(f"opened_at = {opened_at_case_sql}")
+    if expires_at_case_sql:
+        set_parts.append(f"expires_at = {expires_at_case_sql}")
 
     q = text(
         f"""
         UPDATE ypg_db_dev.inventory
-        SET remaining_value = {case_sql}
+        SET {", ".join(set_parts)}
         WHERE instance_id = ANY(:ids)
         """
     )
-    db.execute(q, {"ids": ids})
+
+    params: dict = {"ids": ids}
+
+    for u in updates:
+        iid = int(u["instance_id"])
+        if u.get("opened_at") is not None:
+            params[f"opened_at_{iid}"] = u["opened_at"]
+        if u.get("expires_at") is not None:
+            params[f"expires_at_{iid}"] = u["expires_at"]
+
+    db.execute(q, params)
+
+
+def fetch_paos_hours_map_by_item_ids(
+    db: Session,
+    item_ids: list[int],
+) -> dict[int, int | None]:
+    if not item_ids:
+        return {}
+
+    q = text(
+        """
+        SELECT
+            im.item_id::bigint AS item_id,
+            im.paos_hours::int AS paos_hours
+        FROM ypg_db_dev.item_master im
+        WHERE im.item_id = ANY(:item_ids)
+        """
+    )
+
+    rows = db.execute(q, {"item_ids": item_ids}).mappings().all()
+
+    return {int(r["item_id"]): r["paos_hours"] for r in rows}
+
 
 def end_current_responsibility_if_matches(db: Session, from_user_id: int) -> int:
     q = text(

@@ -158,6 +158,7 @@ class HandoverAdjustInboundIn(BaseModel):
     expires_at: Optional[datetime] = None
     remaining_percent: float = Field(default=100.0, ge=0, le=100)
     note: Optional[str] = None
+    is_opened: Optional[bool] = None
 
 
 class HandoverAdjustOutboundIn(BaseModel):

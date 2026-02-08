@@ -16246,11 +16246,11 @@ COPY ypg_db_dev.temperature_log (temp_log_id, temperature, recorded_at, is_abnor
 -- Data for Name: users; Type: TABLE DATA; Schema: ypg_db_dev; Owner: -
 --
 
-COPY ypg_db_dev.users (user_id, user_name, role, card_uid) FROM stdin;
-1	박세은	NURSE	CARD000001
-2	손지원	HEAD_NURSE	CARD000002
-3	문지영_막내_간호사	NURSE	ai_newbie
-\.
+INSERT INTO ypg_db_dev.users (user_id, user_name, role, card_uid) VALUES
+-- (0, '안태리', 'NURSE', 'CARD000000'),
+(1, '박세은', 'NURSE', 'CARD000001'),
+(2, '손지원', 'HEAD_NURSE', 'CARD000002'),
+(3, '문지영_막내_간호사', 'NURSE', 'ai_newbie');
 
 
 --

@@ -199,7 +199,7 @@ npm run dev
 ```bash
 curl -X POST "http://localhost:8000/backend/user/tag" \
   -H "Content-Type: application/json" \
-  -d "{\"user_id\": 0}"
+  -d "{\"user_id\": 2}"
 ```
 
 - `user_id` 는 DB `users`에 등록된 사용자 기준 (1, 2, 3 존재)

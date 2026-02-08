@@ -202,5 +202,6 @@ curl -X POST "http://localhost:8000/backend/user/tag" \
   -d "{\"user_id\": 0}"
 ```
 
-- `user_id` 는 DB `users`에 등록된 사용자 기준 (0, 1, 2, 3 존재)
-- ex: `0` -> "안태리"
+- `user_id` 는 DB `users`에 등록된 사용자 기준 (1, 2, 3 존재)
+- ex: `2` -> "손지원"
+- ! 주의 `user_id` = 0 은 없다. 

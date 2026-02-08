@@ -6,15 +6,15 @@
 
 ---
 
-## 사진/다이어그램 위치 제안
+## 사진/다이어그램
 
-아래 위치에 이미지를 넣으면 이해가 빠릅니다. 필요 시 `docs/images/` 경로로 맞춰 교체하세요.
+- 프로젝트 히어로 이미지(제품 사진, 시연 컷): ![hero](docs/hero.jpg)
+- 시스템 아키텍처 다이어그램(서비스 연결 구조): ![architecture](docs/system_diagram.jpg)
+- 주요 화면 캡처(프론트 주요 플로우): ![ui-overview](docs/ui_flow.jpg)
+- 하드웨어 실물/배선(센서, RFID, 서보):
 
-- 프로젝트 히어로 이미지(제품 사진, 시연 컷): `![hero](docs/images/hero.jpg)`
-- 시스템 아키텍처 다이어그램(서비스 연결 구조): `![architecture](docs/images/architecture.png)`
-- 주요 화면 캡처(프론트 주요 플로우): `![ui-overview](docs/images/ui-overview.png)`
-- 하드웨어 실물/배선(센서, RFID, 서보): `![hardware-setup](docs/images/hardware-setup.jpg)`
-- Jetson 카메라 스트림/바코드 인식 예시: `![vision-demo](docs/images/vision-demo.png)`
+-    ![hardware-setup](docs/hw_real.jpg)
+- Jetson 카메라 스트림/바코드 인식 예시: ![vision-demo](docs/qr_tag.jpg)
 
 ---
 
@@ -32,7 +32,7 @@
 - **Frontend**: Vite 6, React 18, TypeScript, Tailwind CSS v4, shadcn/ui, TanStack Query, Zustand
 - **Backend**: FastAPI, SQLAlchemy, PostgreSQL, Redis(선택)
 - **AI / Vision**: Jetson Orin Nano, FastAPI, OpenCV, zxing-cpp, Whisper, Edge-TTS
-- **Hardware**: Arduino (Uno/Nano), Raspberry Pi, RC522 RFID, DHT11, PCA9685, 서보
+- **Hardware**: Arduino (Uno/Nano), Raspberry Pi, RC522 RFID, DHT11, PCA9685, Mini Servo
 
 ---
 
@@ -211,7 +211,7 @@ hardware/
 
 
 ## Team Explanation
-![team_explanation](./README_material/Team_A101_A5_Poster.png)
+![team_explanation](./docs/Team_A101_A5_Poster.png)
 
 ## Ground Rule
-![ground_rule](./README_material/Ground_rule.jpg)
+![ground_rule](./docs/Ground_rule.jpg)

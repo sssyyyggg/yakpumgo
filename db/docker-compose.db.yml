@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:16
+    container_name: ypg-db
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    env_file:
+      - .env.db
+    volumes:
+      - ypg_pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d
+volumes:
+  ypg_pgdata:

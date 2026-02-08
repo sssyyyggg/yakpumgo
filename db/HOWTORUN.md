@@ -12,6 +12,7 @@
 
 (db 설치 및 스키마 초기화)
 ```bash
+docker compose -f docker-compose.db.yml down -v # 기존 컨테이너 내리는 코드
 docker compose -f docker-compose.db.yml up -d
 ```
 ---

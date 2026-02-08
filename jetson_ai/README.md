@@ -1,112 +1,133 @@
-# 스마트 냉장고 음성 챗봇 중앙 서버
-**실시간 음성 대화(Voice Bot) 에이전트**용 중앙 서버입니다.
-FastAPI를 기반으로 N8N 워크플로우와 Edge-TTS를 결합하여 안정적이고 빠른 음성 대화 경험을 제공합니다.
+# 🧊 Smart Refrigerator AI System (Jetson)
 
-## Key Features
+**스마트 냉장고 기능 중 Jetson에 배포되는 시스템**이 여기서 관리됩니다.
+NVIDIA Jetson Orin Nano 환경에서 **음성 대화 서버**와 
+**비전 인식 서버**가 **각각 독립된 Docker 컨테이너**로 구동됩니다.
 
-* **Brain (Python/FastAPI):** STT/TTS 처리 및 N8N 통신 제어.
-* **Tools (n8n):** LLM 에이전트 로직, 외부 서비스 연동 및 워크플로우 처리.
-* **Dockerized:** Docker Compose를 활용한 원터치 배포 환경.
-* **CI/CD Ready:** Jenkins를 통한 자동 빌드 및 배포 파이프라인 구성.
+> **📂 Deployment Context**
+> 이 프로젝트는 `deploy/jetson` 브랜치에서 관리되며, 최종 배포 시 `jetson_ai` 디렉토리 하위에 위치하게 됩니다.
+> `docker-compose`를 통해 두 개의 서비스가 동시에 실행됩니다.
 
-## Tech Stack
+---
 
-* **Language:** Python 3.10
-* **Framework:** FastAPI
-* **AI Agent:** GPT-5.2 (via N8N Workflow), Postgres
-* **STT:** OpenAI Whisper-1
-* **TTS:** Edge-TTS (In-Memory Processing)
-* **Infrastructure:** Docker, Docker Compose, NVIDIA Jetson
-* **CI/CD:** Jenkins
+## 🏗️ System Architecture
 
-## API Documentation
+이 시스템은 두 개의 주요 마이크로서비스로 구성됩니다.
 
-### 1. Voice Chat
+| Service | Role | Container Name | Protocol |
+| --- | --- | --- | --- |
+| **1. Agent Server** | **[Brain]** 음성 인식(STT), 대화 처리(LLM/N8N), 음성 합성(TTS) | `smart-fridge-agent` | HTTP (REST) |
+| **2. Vision Server** | **[Eyes]** 실시간 바코드 스캔, 영상 스트리밍 | `smart-fridge-vision` | WebSocket |
 
-사용자의 음성을 입력받아 STT(Whisper)로 변환하고, AI Agent(n8n)를 통해 **텍스트 답변, 오디오(TTS), 그리고 시각적 데이터(테이블)**를 반환합니다.
+---
 
-* **URL:** `/chat`
-* **Method:** `POST`
-* **Content-Type:** `multipart/form-data`
-* **Query Parameters:**
-* `session_id` (string, required): 대화 컨텍스트 유지를 위한 고유 세션 ID
+## 🚀 Deployment (Docker Compose)
 
+두 서버를 한번에 실행하기 위해 프로젝트 루트(`jetson_ai`)에서 Docker Compose를 사용합니다.
 
-* **Form Data (Body):**
-* `file` (file, required): 사용자 음성 파일 (WAV, MP3, M4A 등)
+```bash
+# 1. 컨테이너 빌드 및 실행 (Background)
+docker-compose up -d --build
 
+# 2. 로그 확인 (Agent)
+docker logs -f fridge-agent
 
-* **Description:**
-1. **STT:** 업로드된 음성 파일을 텍스트로 변환 (OpenAI Whisper)
-2. **Agent:** 변환된 텍스트와 `session_id`를 n8n 워크플로우로 전송
-3. **Parsing:** n8n 응답에서 **음성 안내용 텍스트**와 **조회된 테이블 데이터**를 분리
-4. **TTS:** 텍스트 부분만 추출하여 음성(MP3)으로 변환 후 Base64 인코딩
-5. **Response:** 사용자 발화, 에이전트 텍스트, **테이블 데이터 배열**, 오디오 데이터를 JSON으로 반환
-
-
-* **Response Structure:**
-* `status` (string): 요청 처리 상태 (`success` | `error`)
-* `user_msg` (string): 인식된 사용자 발화 내용
-* `agent_msg` (string): AI의 답변 텍스트 (채팅 말풍선 및 TTS용)
-* `table_data` (array): SQL 조회 결과 등 시각화가 필요한 테이블 데이터 리스트 (없을 경우 빈 배열 `[]`)
-* `type` (string): 데이터 타입 (예: `"table_block"`)
-* `title` (string): 테이블 제목
-* `html` (string): 렌더링 가능한 HTML 문자열
-
-
-* `audio` (string): Base64로 인코딩된 MP3 음성 데이터 (TTS 결과)
-
-
-* *Note:* 처리 중 에러 발생 시, `status`는 "error"가 되며 오류 안내 음성이 `audio` 필드에 포함됩니다.
-
-#### Response Example (JSON)
-
-```json
-{
-  "status": "success",
-  "user_msg": "재고 현황 좀 보여줘",
-  "agent_msg": "네, 현재 확인된 재고 목록과 유효기간 임박 상품을 띄워드릴게요.",
-  "table_data": [
-    {
-      "type": "table_block",
-      "title": "현재 냉장고 재고 목록",
-      "html": "<div class='sql-wrapper'><table><thead><tr><th>품목명</th><th>수량</th></tr></thead><tbody><tr><td>류케란정</td><td>75</td></tr></tbody></table></div>"
-    },
-    {
-      "type": "table_block",
-      "title": "유효기간 임박 리스트 (Top 5)",
-      "html": "<div class='sql-wrapper'><table>...</table></div>"
-    }
-  ],
-  "audio": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4..." 
-}
+# 3. 로그 확인 (Vision)
+docker logs -f fridge-vision
 
 ```
 
 ---
 
-### 2. Reset Memory
+# 🎤 Service 1: Voice Agent Server
 
-특정 세션의 대화 기억(Context)을 초기화합니다. 새로운 주제로 대화를 시작하거나 이전 맥락을 지울 때 사용합니다.
+**실시간 음성 대화(Voice Bot)를 담당하는 중앙 서버**입니다.
+FastAPI를 기반으로 STT/TTS를 처리하며, N8N 워크플로우와 통신하여 지능적인 답변을 생성합니다.
 
-* **URL:** `/chat/reset-memory`
-* **Method:** `GET`
-* **Query Parameters:**
-* `session_id` (string, required): 초기화할 대상 세션 ID
+## Tech Stack (Agent)
 
+* **Framework:** FastAPI (Python 3.10)
+* **AI Logic:** GPT-5.2 (via N8N Workflow)
+* **Audio:** OpenAI Whisper-1 (STT), Edge-TTS (In-Memory Processing)
+* **Infra:** Docker
 
-* **Description:**
-1. n8n의 메모리 초기화 웹훅을 호출하여 Vector DB(또는 Chat Memory)에 저장된 해당 세션의 데이터를 삭제합니다.
-2. 삭제 성공 여부를 반환합니다.
+## API Documentation (REST)
 
+### 1. Voice Chat (`POST /chat`)
 
+사용자의 음성을 입력받아 **텍스트 답변, 오디오(TTS), 시각적 데이터(테이블)**를 반환합니다.
 
-#### Response Example (JSON)
+* **Content-Type:** `multipart/form-data`
+* **Parameters:**
+* `session_id` (Query): 대화 세션 ID
+* `file` (Body): 사용자 음성 파일 (WAV, MP3 등)
+
+**Response Example:**
 
 ```json
 {
   "status": "success",
-  "message": "Session user_123 memory cleared successfully."
+  "user_msg": "재고 현황 좀 보여줘",
+  "agent_msg": "네, 현재 확인된 재고 목록입니다.",
+  "table_data": [
+    {
+      "type": "table_block",
+      "title": "현재 냉장고 재고 목록",
+      "html": "<div class='sql-wrapper'><table>...</table></div>"
+    }
+  ],
+  "audio": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4..."
 }
 
 ```
+
+> *Note:* `audio` 필드는 Base64로 인코딩된 MP3 데이터입니다.
+
+### 2. Reset Memory (`GET /chat/reset-memory`)
+
+특정 세션의 대화 기억(Context)을 초기화합니다.
+
+* **Query:** `session_id`
+
+---
+
+# 📷 Service 2: Vision & Barcode Server
+
+**카메라/영상 처리를 담당하는 서버**입니다.
+Jetson Orin Nano의 자원을 활용하여 바코드를 실시간으로 인식하고, 프론트엔드에 영상 스트림을 송출합니다.
+
+## Tech Stack (Vision)
+
+* **Framework:** Python (Async/WebSocket)
+* **Core:** OpenCV, zxing-cpp(DataMatrix Scanning)
+* **Protocol:** WebSocket (Dual Channel)
+
+## API Documentation (WebSocket)
+
+성능 최적화를 위해 **스캔 제어 채널**과 **영상 스트리밍 채널**이 분리되어 있습니다. 
+프론트엔드는 두 개의 소켓을 연결해야 합니다.
+
+### Channel A: Control & Data (`/ws`)
+
+스캔 로직 제어 및 인식된 바코드 데이터 수신 (JSON 통신).
+
+**Commands (Client → Server):**
+
+* `{"action": "START"}` : 스캔 시작 (기존 기록 리셋)
+* `{"action": "STOP"}` : 스캔 일시 중지 (화면 이탈 시 필수)
+* `{"action": "FORGET", "data": "CODE..."}` : 특정 바코드 재인식을 위해 기록 삭제
+
+**Responses (Server → Client):**
+
+* **`SCAN_RESULT`**: `{"type": "SCAN_RESULT", "data": ["880123...", "880456..."]}`
+
+### Channel B: Video Streaming (`/ws/video`)
+
+실시간 카메라 프리뷰 수신 (Binary/MJPEG).
+
+* **Format:** Motion JPEG (Binary Bytes)
+* **Usage:** 서버에서 오는 Binary Blob을 받아 `<img>` 태그의 `src`로 렌더링.
+
+**Client-side Implementation Note:**
+
+> 메모리 누수 방지를 위해 `URL.createObjectURL(blob)` 사용 시, 이전 프레임의 URL을 반드시 `URL.revokeObjectURL()`로 해제해야 합니다. 또한 컴포넌트 언마운트 시 소켓 연결을 반드시 종료(`close`)해주세요.
